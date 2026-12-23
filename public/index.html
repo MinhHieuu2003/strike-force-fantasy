@@ -3,28 +3,36 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Strike Force: Realmbreakers — 3v3 Online Arena</title>
+  <title>Strike Force: Realmbreakers — 3D 3v3 Online Arena</title>
   <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "/vendor/three/build/three.module.js",
+      "three/addons/": "/vendor/three/examples/jsm/"
+    }
+  }
+  </script>
   <link rel="stylesheet" href="./css/style.css" />
 </head>
-<body class="antialiased p-2 sm:p-3">
-  <div id="appShell" class="max-w-5xl mx-auto space-y-3 transition-all">
+<body class="antialiased p-2.5 sm:p-4">
+  <div id="appShell" class="max-w-5xl mx-auto space-y-3">
 
-    <!-- ==================== COMPACT CLIENT TOP BAR ==================== -->
-    <header class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-700/60">
+    <!-- ==================== CLIENT TOP BAR (Hidden while in-game for 100% fullscreen arena!) ==================== -->
+    <header id="clientHeader" class="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-700/60">
       <div class="flex items-center gap-2.5">
-        <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-sky-500 to-indigo-700 flex items-center justify-center text-base shadow">⚔️</div>
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-700 flex items-center justify-center text-lg shadow-lg">⚔️</div>
         <div>
           <h1 class="text-sm sm:text-base font-black tracking-wide leading-tight bg-gradient-to-r from-white via-sky-200 to-amber-200 bg-clip-text text-transparent">
             STRIKE FORCE: REALMBREAKERS
           </h1>
-          <p class="text-[11px] muted-txt leading-tight">3v3 Arena • 4 Class • 4 Bản Đồ</p>
+          <p class="text-[11px] muted-txt leading-tight">Three.js 3D Arena • 4 Class • 4 Bản Đồ Lớn</p>
         </div>
       </div>
 
       <div class="flex flex-wrap items-center gap-1.5">
-        <button id="btnToggleBgm" class="text-[11px] font-bold px-2.5 py-1 rounded-lg border cursor-pointer pill-idle" title="Bật/Tắt Nhạc nền">🎵 Nhạc: BẬT</button>
-        <button id="btnToggleSfx" class="text-[11px] font-bold px-2.5 py-1 rounded-lg border cursor-pointer pill-idle" title="Bật/Tắt Hiệu ứng âm thanh">🔊 SFX: BẬT</button>
+        <button id="btnToggleBgm" class="text-[11px] font-bold px-2.5 py-1 rounded-lg border cursor-pointer pill-idle">🎵 Nhạc: BẬT</button>
+        <button id="btnToggleSfx" class="text-[11px] font-bold px-2.5 py-1 rounded-lg border cursor-pointer pill-idle">🔊 SFX: BẬT</button>
         <div id="netStatusBadge" class="text-[11px] font-semibold px-2.5 py-1 rounded-lg glass-card flex items-center gap-1.5">
           <span id="netDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
           <span id="netStatusText">Đang kết nối...</span>
@@ -39,9 +47,8 @@
       <button id="btnCloseNotice" class="text-amber-300 hover:text-white font-bold cursor-pointer">×</button>
     </div>
 
-    <!-- ==================== SCREEN 1: SLEEK HOME MENU ==================== -->
+    <!-- ==================== SCREEN 1: HOME MENU ==================== -->
     <section id="screenHome" class="space-y-4 py-2">
-      <!-- Compact Hero Name Bar -->
       <div class="glass-card rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
         <div class="flex flex-wrap items-center gap-2.5">
           <label for="inputPlayerName" class="text-xs font-bold uppercase tracking-wider text-sky-300">Tên Chiến Binh</label>
@@ -49,13 +56,12 @@
             class="px-3 py-1.5 rounded-xl text-sm font-bold bg-slate-950/60 border border-slate-600/70 focus:outline-none focus:ring-2 focus:ring-sky-500 w-56 text-white" />
         </div>
         <div class="text-xs muted-txt">
-          Giữ <kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 font-mono text-slate-200">Tab</kbd> trong trận để xem bảng <b>KDA</b>
+          <kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 font-mono text-slate-200">S×2</kbd> Xuống tầng •
+          <kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 font-mono text-slate-200">Tab</kbd> Xem <b>KDA</b>
         </div>
       </div>
 
-      <!-- 3 Clean Mode Cards -->
       <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <!-- Mode 1: 3v3 Online & BOT -->
         <div class="mode-card glass-card rounded-2xl p-5 flex flex-col justify-between gap-5">
           <div class="space-y-2.5">
             <div class="flex items-center justify-between">
@@ -64,7 +70,7 @@
             </div>
             <h2 class="text-xl font-black text-white">Đấu Đội 3v3</h2>
             <p class="text-xs muted-txt leading-relaxed">
-              Tạo phòng sinh <b>Mã Phòng 6 ký tự</b>, chọn đội Xanh/Đỏ, thêm BOT, chọn 4 bản đồ &amp; thời gian trận.
+              Tạo phòng sinh <b>Mã Phòng 6 ký tự</b>, chọn đội Xanh/Đỏ, thêm BOT, chọn 4 bản đồ 3D lớn &amp; thời gian trận.
             </p>
           </div>
           <div class="space-y-2">
@@ -80,16 +86,15 @@
           </div>
         </div>
 
-        <!-- Mode 2: Practice Sandbox -->
         <div class="mode-card glass-card rounded-2xl p-5 flex flex-col justify-between gap-5">
           <div class="space-y-2.5">
             <div class="flex items-center justify-between">
-              <span class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">SANDBOX</span>
+              <span class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">SANDBOX 3D</span>
               <span class="text-3xl">🎯</span>
             </div>
             <h2 class="text-xl font-black text-white">Phòng Tập</h2>
             <p class="text-xs muted-txt leading-relaxed">
-              Bật/tắt <b>Bất Tử</b>, <b>Vô Hạn Mana/TL</b>, <b>Không Hồi Chiêu</b>, thử tất cả 4 Class, vũ khí &amp; 4 Bản Đồ.
+              Bật/tắt <b>Bất Tử</b>, <b>Vô Hạn Mana/TL</b>, <b>Không CD</b>, thử toàn bộ 4 Class, bộ chiêu mới &amp; 4 Bản Đồ 3D.
             </p>
           </div>
           <button id="btnEnterPractice" class="w-full py-2.5 rounded-xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-500 text-white shadow-md transition cursor-pointer">
@@ -97,7 +102,6 @@
           </button>
         </div>
 
-        <!-- Mode 3: Campaign Stub -->
         <div class="glass-card rounded-2xl p-5 flex flex-col justify-between gap-5 opacity-75">
           <div class="space-y-2.5">
             <div class="flex items-center justify-between">
@@ -118,7 +122,6 @@
 
     <!-- ==================== SCREEN 2: 3v3 ROOM LOBBY ==================== -->
     <section id="screenLobby" class="hidden space-y-3">
-      <!-- Room Code Bar -->
       <div class="glass-card rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-3">
           <div>
@@ -137,7 +140,6 @@
         </div>
       </div>
 
-      <!-- Team Rosters (Blue vs Red) -->
       <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
         <div class="glass-card rounded-2xl p-3.5 space-y-2.5">
           <div class="flex items-center justify-between">
@@ -162,12 +164,10 @@
         </div>
       </div>
 
-      <!-- Map, Duration & Class Selection -->
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
-        <!-- 4 Maps + Duration -->
         <div class="lg:col-span-6 glass-card rounded-2xl p-3.5 space-y-3">
           <div class="space-y-1.5">
-            <div class="text-[11px] font-bold uppercase tracking-wider muted-txt">1. Chọn Bản Đồ (4 Map)</div>
+            <div class="text-[11px] font-bold uppercase tracking-wider muted-txt">1. Chọn Bản Đồ 3D (4 Map Rộng)</div>
             <div id="lobbyMapGrid" class="grid grid-cols-2 gap-2"></div>
           </div>
           <div class="space-y-1.5">
@@ -181,7 +181,6 @@
           </div>
         </div>
 
-        <!-- Class Picker & Start -->
         <div class="lg:col-span-6 glass-card rounded-2xl p-3.5 flex flex-col justify-between gap-3">
           <div class="space-y-2">
             <div class="text-[11px] font-bold uppercase tracking-wider muted-txt">3. Chọn Class Của Bạn</div>
@@ -216,145 +215,143 @@
       </div>
     </section>
 
-    <!-- ==================== SCREEN 3: LARGE LIVE GAME ARENA ==================== -->
-    <section id="screenGame" class="hidden space-y-2">
-      <!-- Practice Toolbar (Only visible in Practice Mode!) -->
-      <div id="practiceToolbar" class="hidden glass-card rounded-xl px-2.5 py-2 flex flex-wrap items-center justify-between gap-2">
-        <div class="flex flex-wrap items-center gap-1.5">
-          <button id="togGodMode" class="text-[11px] font-bold px-2.5 py-1 rounded-lg border cursor-pointer pill-active">♾️ Bất Tử: BẬT</button>
-          <button id="togInfRes" class="text-[11px] font-bold px-2.5 py-1 rounded-lg border cursor-pointer pill-active">⚡ Vô Hạn MP/TL: BẬT</button>
-          <button id="togNoCd" class="text-[11px] font-bold px-2.5 py-1 rounded-lg border cursor-pointer pill-active">⏱️ Không CD: BẬT</button>
-          <button id="togBotFight" class="text-[11px] font-bold px-2.5 py-1 rounded-lg border cursor-pointer pill-idle">🤖 Bot Đánh: TẮT</button>
-          <button id="btnResetPracticeBots" class="text-[11px] font-bold px-2.5 py-1 rounded-lg border cursor-pointer pill-idle">↺ Reset Bia</button>
-        </div>
-        <div class="flex flex-wrap items-center gap-1.5">
-          <select id="pracMapSelect" class="text-[11px] font-bold px-2 py-1 rounded-lg bg-slate-900 border border-slate-600 text-slate-100 cursor-pointer">
-            <option value="village">🌿 Làng Cổ Thần Rừng</option>
-            <option value="liurnia">🏰 Học Viện Sương Mù</option>
-            <option value="erdtree">🌳 Thánh Địa Cây Thần</option>
-            <option value="altus">⛰️ Cao Nguyên Hoàng Kim</option>
-          </select>
-          <div class="flex items-center gap-1">
-            <button data-prac-class="vanguard" class="prac-class-btn text-xs font-bold px-2 py-1 rounded-md border cursor-pointer pill-active">🛡️</button>
-            <button data-prac-class="mage" class="prac-class-btn text-xs font-bold px-2 py-1 rounded-md border cursor-pointer pill-idle">🔮</button>
-            <button data-prac-class="archer" class="prac-class-btn text-xs font-bold px-2 py-1 rounded-md border cursor-pointer pill-idle">🏹</button>
-            <button data-prac-class="cleric" class="prac-class-btn text-xs font-bold px-2 py-1 rounded-md border cursor-pointer pill-idle">📖</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Large Immersive Canvas Viewport -->
-      <div class="relative rounded-2xl overflow-hidden border border-slate-700/80 bg-slate-950 shadow-2xl">
-        <canvas id="gameCanvas" class="block w-full arena-viewport cursor-crosshair"></canvas>
-
-        <!-- Top-Center Scoreboard & Match Clock -->
-        <div id="scoreboardBar" class="pointer-events-none absolute top-2.5 left-1/2 -translate-x-1/2 flex items-center gap-3 bg-slate-950/85 text-white px-4 py-1.5 rounded-xl border border-white/15 shadow-lg text-xs font-bold backdrop-blur-sm">
-          <span class="text-sky-400">XANH</span>
-          <span id="scoreBlue" class="text-lg font-black text-sky-300 tabular-nums px-2 py-0.5 rounded bg-sky-500/20">0</span>
-          <span id="matchClock" class="font-mono text-sm text-amber-300 px-2 py-0.5 rounded bg-white/10">10:00</span>
-          <span id="scoreRed" class="text-lg font-black text-rose-300 tabular-nums px-2 py-0.5 rounded bg-rose-500/20">0</span>
-          <span class="text-rose-400">ĐỎ</span>
-        </div>
-
-        <!-- Top-Left Player Status HUD -->
-        <div class="pointer-events-none absolute top-2.5 left-2.5 bg-slate-950/85 text-white border border-white/15 rounded-xl px-3 py-2 text-xs backdrop-blur-sm min-w-[215px]">
-          <div class="flex items-center justify-between gap-2 font-bold">
-            <span id="hudClassName">🛡️ TIÊN PHONG</span>
-            <span id="hudExtraBadge" class="text-[10px] font-mono text-amber-300"></span>
-          </div>
-          <div class="mt-1.5 space-y-1">
-            <div class="flex items-center gap-1.5">
-              <span class="text-[10px] font-bold text-emerald-300 w-9">HP</span>
-              <div class="flex-1 h-2.5 rounded-full bg-white/15 overflow-hidden">
-                <div id="hudHpBar" class="h-full bg-emerald-500 transition-all duration-100" style="width:100%"></div>
-              </div>
-              <span id="hudHpNum" class="text-[10px] font-mono tabular-nums w-14 text-right">400/400</span>
-            </div>
-            <div class="flex items-center gap-1.5">
-              <span id="hudResName" class="text-[10px] font-bold text-amber-300 w-9">TLỰC</span>
-              <div class="flex-1 h-2.5 rounded-full bg-white/15 overflow-hidden">
-                <div id="hudResBar" class="h-full bg-amber-400 transition-all duration-75" style="width:100%"></div>
-              </div>
-              <span id="hudResNum" class="text-[10px] font-mono tabular-nums w-14 text-right">100/100</span>
-            </div>
-          </div>
-          <div id="hudRegenText" class="mt-1 text-[10px] text-slate-300 flex items-center justify-between gap-2">
-            <span>Hồi: +5/s</span>
-            <span id="hudAmmoText" class="text-amber-300 font-semibold"></span>
-          </div>
-        </div>
-
-        <!-- Top-Right Exit + Tab Hint + Killfeed -->
-        <div class="absolute top-2.5 right-2.5 flex flex-col items-end gap-1.5 max-w-[260px]">
-          <div class="flex items-center gap-1.5">
-            <span class="text-[10px] font-bold px-2 py-1 rounded-lg bg-slate-950/80 text-slate-300 border border-white/15">Tab: KDA</span>
-            <button id="btnExitMatch" class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-slate-950/85 text-rose-300 border border-rose-500/40 hover:bg-rose-600 hover:text-white cursor-pointer">
-              ✖ Rời Trận
-            </button>
-          </div>
-          <div id="killfeed" class="pointer-events-none flex flex-col items-end gap-1"></div>
-        </div>
-
-        <!-- 5-Second Base Spawn Invulnerable Weapon Picker Overlay -->
-        <div id="spawnPrepOverlay" class="hidden absolute top-16 left-1/2 -translate-x-1/2 bg-slate-950/92 border border-amber-400/60 rounded-2xl px-4 py-3 text-white shadow-2xl backdrop-blur-md max-w-xl w-[92%] z-20">
-          <div class="flex items-center justify-between gap-2 mb-2">
-            <div class="text-xs font-black text-amber-300 tracking-wide">
-              🛡️ BẤT TỬ CỨ ĐIỂM — CHỌN VŨ KHÍ CHO MẠNG NÀY (Phím 1 / 2 / 3)
-            </div>
-            <span id="spawnPrepClock" class="font-mono text-sm font-black px-2 py-0.5 rounded bg-amber-500/20 text-amber-300">5.0s</span>
-          </div>
-          <div id="spawnWeaponCards" class="grid grid-cols-3 gap-2"></div>
-        </div>
-
-        <!-- Bottom-Left Compact Weapon Bar (Locked in 3v3 after 5s, clickable in Prep/Practice) -->
-        <div class="absolute bottom-2.5 left-2.5 flex flex-col gap-1 max-w-[340px]">
-          <div id="weaponButtons" class="flex flex-wrap gap-1"></div>
-        </div>
-
-        <!-- Bottom-Center Skill Cooldown HUD -->
-        <div id="skillHudBar" class="absolute bottom-2.5 left-1/2 -translate-x-1/2 flex flex-wrap items-center justify-center gap-1.5 px-2"></div>
-
-        <!-- Hold TAB: KDA Scoreboard Overlay -->
-        <div id="kdaModal" class="hidden pointer-events-none absolute inset-0 bg-slate-950/60 backdrop-blur-[3px] flex items-center justify-center p-4 z-30">
-          <div class="glass-card rounded-2xl p-4 max-w-2xl w-full shadow-2xl space-y-3 border border-slate-500/40">
-            <div class="flex items-center justify-between border-b border-slate-700 pb-2">
-              <div class="font-black text-sm tracking-wide text-amber-300">📊 BẢNG TỔNG KẾT KDA HIỆN TẠI</div>
-              <div id="kdaMapLabel" class="text-xs muted-txt"></div>
-            </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <div class="text-xs font-black text-sky-400 mb-1.5 flex justify-between">
-                  <span>🔵 ĐỘI XANH</span>
-                  <span id="kdaBlueScore">0</span>
-                </div>
-                <div id="kdaBlueTable" class="space-y-1 text-xs"></div>
-              </div>
-              <div>
-                <div class="text-xs font-black text-rose-400 mb-1.5 flex justify-between">
-                  <span>🔴 ĐỘI ĐỎ</span>
-                  <span id="kdaRedScore">0</span>
-                </div>
-                <div id="kdaRedTable" class="space-y-1 text-xs"></div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Match Over Banner -->
-        <div id="centerBanner" class="hidden absolute inset-0 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4 z-40">
-          <div class="glass-card rounded-2xl p-5 max-w-md w-full text-center space-y-3 shadow-2xl border border-amber-400/40">
-            <div id="bannerTitle" class="text-2xl font-black text-amber-300"></div>
-            <p id="bannerSub" class="text-xs muted-txt"></p>
-            <div id="bannerKdaSummary" class="text-left space-y-1 max-h-48 overflow-y-auto bg-slate-950/60 rounded-xl p-2.5 border border-slate-700/60 text-xs"></div>
-            <div class="flex justify-center gap-2 pt-1">
-              <button id="btnBannerReturn" class="px-5 py-2 rounded-xl text-xs font-extrabold border cursor-pointer pill-active">Quay Về Phòng Chờ</button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
   </div>
+
+  <!-- ==================== SCREEN 3: FULLSCREEN EDGE-TO-EDGE 3D GAME ARENA ==================== -->
+  <section id="screenGame" class="hidden fixed inset-0 w-screen h-screen overflow-hidden bg-slate-950 z-30">
+    <!-- Dual Canvas Stack: Three.js WebGL 3D World + Razor-Sharp 2D HUD Overlay -->
+    <canvas id="webglCanvas" class="absolute inset-0 w-full h-full block"></canvas>
+    <canvas id="hudCanvas" class="absolute inset-0 w-full h-full block cursor-crosshair"></canvas>
+
+    <!-- Floating Compact Practice Toolbar (Only in Practice Mode, never shrinks arena!) -->
+    <div id="practiceToolbar" class="hidden absolute top-2.5 left-1/2 -translate-x-1/2 z-20 glass-card rounded-xl px-2.5 py-1.5 flex flex-wrap items-center justify-center gap-1.5 shadow-xl max-w-[780px]">
+      <button id="togGodMode" class="text-[10.5px] font-bold px-2 py-0.5 rounded-md border cursor-pointer pill-active">♾️ Bất Tử</button>
+      <button id="togInfRes" class="text-[10.5px] font-bold px-2 py-0.5 rounded-md border cursor-pointer pill-active">⚡ Vô Hạn</button>
+      <button id="togNoCd" class="text-[10.5px] font-bold px-2 py-0.5 rounded-md border cursor-pointer pill-active">⏱️ 0 CD</button>
+      <button id="togBotFight" class="text-[10.5px] font-bold px-2 py-0.5 rounded-md border cursor-pointer pill-idle">🤖 Bot: TẮT</button>
+      <button id="btnResetPracticeBots" class="text-[10.5px] font-bold px-2 py-0.5 rounded-md border cursor-pointer pill-idle">↺ Reset</button>
+      <select id="pracMapSelect" class="text-[10.5px] font-bold px-1.5 py-0.5 rounded-md bg-slate-900 border border-slate-600 text-slate-100 cursor-pointer">
+        <option value="village">🌿 Làng Cổ</option>
+        <option value="liurnia">🏰 Học Viện</option>
+        <option value="erdtree">🌳 Cây Thần</option>
+        <option value="altus">⛰️ Cao Nguyên</option>
+      </select>
+      <div class="flex items-center gap-1">
+        <button data-prac-class="vanguard" class="prac-class-btn text-xs font-bold px-1.5 py-0.5 rounded border cursor-pointer pill-active" title="Tiên Phong">🛡️</button>
+        <button data-prac-class="mage" class="prac-class-btn text-xs font-bold px-1.5 py-0.5 rounded border cursor-pointer pill-idle" title="Pháp Sư">🔮</button>
+        <button data-prac-class="archer" class="prac-class-btn text-xs font-bold px-1.5 py-0.5 rounded border cursor-pointer pill-idle" title="Cung Thủ">🏹</button>
+        <button data-prac-class="cleric" class="prac-class-btn text-xs font-bold px-1.5 py-0.5 rounded border cursor-pointer pill-idle" title="Tu Sĩ">📖</button>
+      </div>
+    </div>
+
+    <!-- Top-Center Scoreboard & Match Clock (3v3) -->
+    <div id="scoreboardBar" class="pointer-events-none absolute top-2.5 left-1/2 -translate-x-1/2 flex items-center gap-3 bg-slate-950/82 text-white px-4 py-1.5 rounded-xl border border-white/15 shadow-lg text-xs font-bold backdrop-blur-sm z-10">
+      <span class="text-sky-400">XANH</span>
+      <span id="scoreBlue" class="text-lg font-black text-sky-300 tabular-nums px-2 py-0.5 rounded bg-sky-500/20">0</span>
+      <span id="matchClock" class="font-mono text-sm text-amber-300 px-2 py-0.5 rounded bg-white/10">10:00</span>
+      <span id="scoreRed" class="text-lg font-black text-rose-300 tabular-nums px-2 py-0.5 rounded bg-rose-500/20">0</span>
+      <span class="text-rose-400">ĐỎ</span>
+    </div>
+
+    <!-- Top-Left Compact Player Status HUD -->
+    <div class="pointer-events-none absolute top-2.5 left-2.5 bg-slate-950/82 text-white border border-white/15 rounded-xl px-3 py-2 text-xs backdrop-blur-sm min-w-[218px] z-10">
+      <div class="flex items-center justify-between gap-2 font-bold">
+        <span id="hudClassName">🛡️ TIÊN PHONG</span>
+        <span id="hudExtraBadge" class="text-[10px] font-mono text-amber-300"></span>
+      </div>
+      <div class="mt-1.5 space-y-1">
+        <div class="flex items-center gap-1.5">
+          <span class="text-[10px] font-bold text-emerald-300 w-9">HP</span>
+          <div class="flex-1 h-2.5 rounded-full bg-white/15 overflow-hidden">
+            <div id="hudHpBar" class="h-full bg-emerald-500 transition-all duration-100" style="width:100%"></div>
+          </div>
+          <span id="hudHpNum" class="text-[10px] font-mono tabular-nums w-14 text-right">400/400</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span id="hudResName" class="text-[10px] font-bold text-amber-300 w-9">TLỰC</span>
+          <div class="flex-1 h-2.5 rounded-full bg-white/15 overflow-hidden">
+            <div id="hudResBar" class="h-full bg-amber-400 transition-all duration-75" style="width:100%"></div>
+          </div>
+          <span id="hudResNum" class="text-[10px] font-mono tabular-nums w-14 text-right">100/100</span>
+        </div>
+      </div>
+      <div id="hudRegenText" class="mt-1 text-[10px] text-slate-300 flex items-center justify-between gap-2">
+        <span>Hồi: +5/s</span>
+        <span id="hudAmmoText" class="text-amber-300 font-semibold"></span>
+      </div>
+    </div>
+
+    <!-- Top-Right Compact Controls (Fullscreen, Audio, Tab KDA, Exit) + Killfeed -->
+    <div class="absolute top-2.5 right-2.5 flex flex-col items-end gap-1.5 max-w-[300px] z-20">
+      <div class="flex items-center gap-1">
+        <button id="btnGameBgm" class="text-[10.5px] font-bold px-2 py-1 rounded-lg bg-slate-950/80 text-slate-200 border border-white/15 hover:bg-slate-800 cursor-pointer" title="Nhạc nền">🎵</button>
+        <button id="btnGameSfx" class="text-[10.5px] font-bold px-2 py-1 rounded-lg bg-slate-950/80 text-slate-200 border border-white/15 hover:bg-slate-800 cursor-pointer" title="SFX">🔊</button>
+        <button id="btnFullscreen" class="text-[10.5px] font-bold px-2 py-1 rounded-lg bg-slate-950/80 text-sky-300 border border-sky-400/30 hover:bg-sky-600 hover:text-white cursor-pointer" title="Toàn màn hình">⛶ Toàn MH</button>
+        <span class="text-[10px] font-bold px-2 py-1 rounded-lg bg-slate-950/80 text-slate-300 border border-white/15">Tab: KDA</span>
+        <button id="btnExitMatch" class="text-[10.5px] font-bold px-2.5 py-1 rounded-lg bg-slate-950/85 text-rose-300 border border-rose-500/40 hover:bg-rose-600 hover:text-white cursor-pointer">
+          ✖ Rời
+        </button>
+      </div>
+      <div id="killfeed" class="pointer-events-none flex flex-col items-end gap-1"></div>
+    </div>
+
+    <!-- 5-Second Base Spawn Invulnerable Weapon Picker Overlay -->
+    <div id="spawnPrepOverlay" class="hidden absolute top-16 left-1/2 -translate-x-1/2 bg-slate-950/92 border border-amber-400/60 rounded-2xl px-4 py-3 text-white shadow-2xl backdrop-blur-md max-w-2xl w-[92%] z-20">
+      <div class="flex items-center justify-between gap-2 mb-2">
+        <div class="text-xs font-black text-amber-300 tracking-wide">
+          🛡️ BẤT TỬ CỨ ĐIỂM — CHỌN VŨ KHÍ CHO MẠNG NÀY (Phím 1 / 2 / 3)
+        </div>
+        <span id="spawnPrepClock" class="font-mono text-sm font-black px-2 py-0.5 rounded bg-amber-500/20 text-amber-300">5.0s</span>
+      </div>
+      <div id="spawnWeaponCards" class="grid grid-cols-3 gap-2"></div>
+    </div>
+
+    <!-- Bottom-Left Compact Weapon Bar -->
+    <div class="absolute bottom-3 left-3 flex flex-col gap-1 max-w-[380px] z-10">
+      <div id="weaponButtons" class="flex flex-wrap gap-1"></div>
+    </div>
+
+    <!-- Bottom-Center Skill Cooldown HUD -->
+    <div id="skillHudBar" class="absolute bottom-3 left-1/2 -translate-x-1/2 flex flex-wrap items-center justify-center gap-2 px-2 z-10"></div>
+
+    <!-- Hold TAB: KDA Scoreboard Overlay -->
+    <div id="kdaModal" class="hidden pointer-events-none absolute inset-0 bg-slate-950/60 backdrop-blur-[3px] flex items-center justify-center p-4 z-30">
+      <div class="glass-card rounded-2xl p-4 max-w-2xl w-full shadow-2xl space-y-3 border border-slate-500/40">
+        <div class="flex items-center justify-between border-b border-slate-700 pb-2">
+          <div class="font-black text-sm tracking-wide text-amber-300">📊 BẢNG TỔNG KẾT KDA HIỆN TẠI</div>
+          <div id="kdaMapLabel" class="text-xs muted-txt"></div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <div class="text-xs font-black text-sky-400 mb-1.5 flex justify-between">
+              <span>🔵 ĐỘI XANH</span>
+              <span id="kdaBlueScore">0</span>
+            </div>
+            <div id="kdaBlueTable" class="space-y-1 text-xs"></div>
+          </div>
+          <div>
+            <div class="text-xs font-black text-rose-400 mb-1.5 flex justify-between">
+              <span>🔴 ĐỘI ĐỎ</span>
+              <span id="kdaRedScore">0</span>
+            </div>
+            <div id="kdaRedTable" class="space-y-1 text-xs"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Match Over Banner -->
+    <div id="centerBanner" class="hidden absolute inset-0 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4 z-40">
+      <div class="glass-card rounded-2xl p-5 max-w-md w-full text-center space-y-3 shadow-2xl border border-amber-400/40">
+        <div id="bannerTitle" class="text-2xl font-black text-amber-300"></div>
+        <p id="bannerSub" class="text-xs muted-txt"></p>
+        <div id="bannerKdaSummary" class="text-left space-y-1 max-h-48 overflow-y-auto bg-slate-950/60 rounded-xl p-2.5 border border-slate-700/60 text-xs"></div>
+        <div class="flex justify-center gap-2 pt-1">
+          <button id="btnBannerReturn" class="px-5 py-2 rounded-xl text-xs font-extrabold border cursor-pointer pill-active">Quay Về Phòng Chờ</button>
+        </div>
+      </div>
+    </div>
+  </section>
 
   <script type="module" src="./js/main.js"></script>
 </body>

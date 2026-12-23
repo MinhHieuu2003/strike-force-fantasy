@@ -1,7 +1,7 @@
 {
   "name": "strike-force-fantasy-online",
-  "version": "1.0.0",
-  "description": "Strike Force Fantasy 3v3 Online Arena — WebSocket Multiplayer Server & Client",
+  "version": "2.0.0",
+  "description": "Strike Force: Realmbreakers — 2.5D Three.js 3v3 Online Arena",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "express": "^4.19.2",
+    "three": "^0.170.0",
     "ws": "^8.17.0"
   }
 }

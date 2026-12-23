@@ -1,4 +1,4 @@
-// Sloped Platform & Spawn-Wall Physics + Exact Line-Segment Collision
+// Sloped Platform & Spawn-Wall Physics + Double-Tap S Drop-Through + Exact Line-Segment Collision
 
 import {
   WORLD_W, GROUND_Y, GRAVITY, HERO_HALF_W, HERO_STAND_H, HERO_CROUCH_H,
@@ -48,14 +48,12 @@ export function segmentIntersectsRect(x1, y1, x2, y2, r) {
   return t0 <= t1;
 }
 
-// Segment vs Sloped Platform (rotates segment into platform-local axis-aligned box!)
 export function segmentIntersectsSlopedPlatform(x1, y1, x2, y2, p) {
   const dx = p.x2 - p.x1;
   const dy = p.y2 - p.y1;
   const len = Math.hypot(dx, dy);
   if (len < 1) return false;
-  const th = p.thickness || 18;
-  // Quick AABB reject
+  const th = p.thickness || 22;
   const minX = Math.min(p.x1, p.x2) - 4, maxX = Math.max(p.x1, p.x2) + 4;
   const minY = Math.min(p.y1, p.y2) - 4, maxY = Math.max(p.y1, p.y2) + th + 4;
   if (Math.max(x1, x2) < minX || Math.min(x1, x2) > maxX || Math.max(y1, y2) < minY || Math.min(y1, y2) > maxY) {
@@ -73,7 +71,6 @@ export function segmentIntersectsSlopedPlatform(x1, y1, x2, y2, p) {
   return segmentIntersectsRect(lx1, ly1, lx2, ly2, { x: 0, y: 0, w: len, h: th });
 }
 
-// Checks both Spawn Walls AND all sloped/flat walkways on the active map
 export function hitTerrainSegment(x1, y1, x2, y2, mapId) {
   const map = getMap(mapId);
   for (const w of map.spawnWalls) {
@@ -85,7 +82,7 @@ export function hitTerrainSegment(x1, y1, x2, y2, mapId) {
   return null;
 }
 
-// Smooth slope-aware horizontal & vertical hero movement (NO double-tap S drop-through!)
+// Smooth slope-aware physics + restored Double-Tap S drop-through!
 export function stepHeroPhysics(h, dt, mapId, heroes, onVanguardSlam, onJumpPad) {
   const map = getMap(mapId);
   const wasOnGround = h.onGround;
@@ -93,7 +90,7 @@ export function stepHeroPhysics(h, dt, mapId, heroes, onVanguardSlam, onJumpPad)
   const prevY = h.y;
 
   // 1. Horizontal step + Spawn Wall collision
-  const nextX = clamp(h.x + h.vx * dt, 66, WORLD_W - 66);
+  const nextX = clamp(h.x + h.vx * dt, 70, WORLD_W - 70);
   let blockedX = false;
   const heroH = h.crouching ? HERO_CROUCH_H : HERO_STAND_H;
   for (const w of map.spawnWalls) {
@@ -104,30 +101,34 @@ export function stepHeroPhysics(h, dt, mapId, heroes, onVanguardSlam, onJumpPad)
     }
   }
   if (!blockedX) h.x = nextX;
-  else h.vx = 0;
+  else {
+    h.vx = 0;
+    if (h.swordDashTimer > 0) h.swordDashTimer = 0;
+  }
 
-  if (Math.abs(h.vx) > 22 && h.onGround && h.rollTimer <= 0 && h.spawnPrepTimer <= 0) {
-    h.runPhase += dt * (Math.abs(h.vx) * 0.062);
+  if (Math.abs(h.vx) > 22 && h.onGround && h.rollTimer <= 0 && h.spawnPrepTimer <= 0 && h.swordDashTimer <= 0) {
+    h.runPhase += dt * (Math.abs(h.vx) * 0.056);
   }
 
   // 2. Vertical gravity & movement
   if (h.ultFloatTimer > 0) {
     h.vy = ((prevY - 12) - h.y) * 2;
     h.onGround = false;
+  } else if (h.swordDashTimer > 0) {
+    h.vy = 0; // Straight sword dash glides level!
   } else {
     h.vy += GRAVITY * dt;
   }
   h.y += h.vy * dt;
   h.onGround = false;
 
-  // 3. Vanguard R (Xung phong) mid-air homing & contact trigger
+  // 3. Vanguard Hammer R (Xung phong) mid-air homing & contact trigger
   if (h.leapActive && h.leapTargetId) {
     const tgt = heroes.find(t => t.id === h.leapTargetId);
     if (tgt && !tgt.downed) {
-      // Gentle homing steering so jump lands accurately on locked enemy
       const dxT = tgt.x - h.x;
-      h.vx += clamp(dxT * 2.4 - h.vx, -680, 680) * Math.min(1, dt * 4);
-      if (h.vy > -70 && Math.hypot(h.x - tgt.x, h.y - tgt.y) < 52) {
+      h.vx += clamp(dxT * 2.5 - h.vx, -740, 740) * Math.min(1, dt * 4.5);
+      if (h.vy > -70 && Math.hypot(h.x - tgt.x, h.y - tgt.y) < 56) {
         h.y = tgt.y;
         h.vy = 0;
         h.onGround = true;
@@ -137,8 +138,8 @@ export function stepHeroPhysics(h, dt, mapId, heroes, onVanguardSlam, onJumpPad)
     }
   }
 
-  // 4. Landing & smooth walking up/down sloped platforms!
-  if (h.vy >= 0) {
+  // 4. Landing & smooth walking on sloped platforms (skipped during double-tap S dropTimer!)
+  if (h.vy >= 0 && h.dropTimer <= 0) {
     let bestPlat = null;
     let bestSurfY = Infinity;
 
@@ -148,16 +149,13 @@ export function stepHeroPhysics(h, dt, mapId, heroes, onVanguardSlam, onJumpPad)
       const prevSurfY = getPlatformYAt(p, clamp(prevX, p.x1, p.x2));
       const nextSurfY = getPlatformYAt(p, clamp(h.x, p.x1, p.x2));
 
-      // Skip upper bridge if Vanguard is mid-leap aiming at a lower enemy
       if (h.leapActive && h.leapTargetId) {
         const tgt = heroes.find(t => t.id === h.leapTargetId);
-        if (tgt && tgt.y > nextSurfY + 42) continue;
+        if (tgt && tgt.y > nextSurfY + 46) continue;
       }
 
-      // Case A: Crossing down onto platform surface
-      const crossedDown = prevY <= prevSurfY + 12 && h.y >= nextSurfY - 2;
-      // Case B: Already walking on a slope (glue cleanly going downhill without hopping!)
-      const slopeGlue = wasOnGround && h.vy < 180 && Math.abs(prevY - prevSurfY) <= 10 && Math.abs(nextSurfY - prevY) <= 22;
+      const crossedDown = prevY <= prevSurfY + 14 && h.y >= nextSurfY - 2;
+      const slopeGlue = wasOnGround && h.vy < 190 && Math.abs(prevY - prevSurfY) <= 12 && Math.abs(nextSurfY - prevY) <= 26;
 
       if ((crossedDown || slopeGlue) && nextSurfY < bestSurfY) {
         bestSurfY = nextSurfY;
@@ -175,7 +173,7 @@ export function stepHeroPhysics(h, dt, mapId, heroes, onVanguardSlam, onJumpPad)
   // 5. Standing on top of Spawn Walls
   if (h.vy >= 0 && !h.onGround) {
     for (const w of map.spawnWalls) {
-      if (h.x + 11 >= w.x && h.x - 11 <= w.x + w.w && prevY <= w.y + 10 && h.y >= w.y) {
+      if (h.x + 12 >= w.x && h.x - 12 <= w.x + w.w && prevY <= w.y + 12 && h.y >= w.y) {
         h.y = w.y;
         h.vy = 0;
         h.onGround = true;
@@ -184,7 +182,7 @@ export function stepHeroPhysics(h, dt, mapId, heroes, onVanguardSlam, onJumpPad)
     }
   }
 
-  // 6. Ground Floor
+  // 6. Ground Floor (never dropped through!)
   if (h.y >= GROUND_Y) {
     h.y = GROUND_Y;
     h.vy = 0;
@@ -198,7 +196,7 @@ export function stepHeroPhysics(h, dt, mapId, heroes, onVanguardSlam, onJumpPad)
   // 7. Wind-Rune Jump Pads
   if (h.onGround && h.y >= GROUND_Y - 2 && h.spawnPrepTimer <= 0) {
     for (const jp of map.jumpPads) {
-      if (Math.abs(h.x - jp.x) < 30) {
+      if (Math.abs(h.x - jp.x) < 34) {
         h.vy = jp.vy;
         h.onGround = false;
         if (onJumpPad) onJumpPad(jp, h);

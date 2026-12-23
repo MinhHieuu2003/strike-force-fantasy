@@ -194,6 +194,28 @@ class SoundEngine {
       case 'ui_click':
         this.tone(640, 0.05, 'sine', 0.07, 820);
         break;
+      case 'empower':
+        this.tone(330, 0.22, 'triangle', 0.14, 660);
+        this.tone(495, 0.24, 'sine', 0.12, 990, 0.05);
+        break;
+      case 'sword_dash':
+        this.noise(0.18, 2800, 'highpass', 0.17);
+        this.tone(580, 0.18, 'sawtooth', 0.14, 190);
+        break;
+      case 'sword_spin':
+        this.noise(0.28, 1800, 'bandpass', 0.2);
+        this.tone(440, 0.26, 'sawtooth', 0.15, 760);
+        this.tone(660, 0.24, 'triangle', 0.12, 260, 0.06);
+        break;
+      case 'spear_throw':
+        this.noise(0.22, 3400, 'bandpass', 0.18);
+        this.tone(820, 0.22, 'sawtooth', 0.15, 190);
+        break;
+      case 'execute':
+        this.tone(110, 0.45, 'sawtooth', 0.22, 42);
+        this.tone(880, 0.28, 'square', 0.14, 1320, 0.04);
+        this.noise(0.32, 650, 'lowpass', 0.24);
+        break;
     }
   }
 

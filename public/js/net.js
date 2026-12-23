@@ -1,10 +1,6 @@
-// Smooth Low-Latency WebSocket Multiplayer Sync:
-// - 30Hz compact world snapshots + reliable combat FX/SFX/Announcer event queue
-// - Smooth 60/144fps client-side entity interpolation & projectile dead-reckoning
-// - Local aim/weapon responsiveness & RTT ping readout
-// - Clean room cancellation notification ("đã kết thúc")
+// Smooth Low-Latency WebSocket Multiplayer Sync (v6 — 30Hz Compact Snapshots + 60/144fps Interpolation)
 
-import { GROUND_Y } from './constants.js';
+import { GROUND_Y, HERO_SHOULDER_STAND, HERO_SHOULDER_CROUCH } from './constants.js';
 import { state, isRoomHost } from './state.js';
 import { audio } from './audio.js';
 import { finishMatch } from './combat.js';
@@ -37,9 +33,7 @@ export function connectWebSocket(onMatchStart, onReturnLobby) {
       setNetBadge(true, 'Online Sẵn Sàng');
       sendWS({ type: 'ping_rtt', t: performance.now() });
     };
-    ws.onclose = () => {
-      setNetBadge(false, state.onlineConnected ? 'Mất kết nối' : 'Offline (Chơi BOT)');
-    };
+    ws.onclose = () => setNetBadge(false, state.onlineConnected ? 'Mất kết nối' : 'Offline (Chơi BOT)');
     ws.onerror = () => setNetBadge(false, 'Offline (Chơi BOT)');
 
     ws.onmessage = (ev) => {
@@ -59,7 +53,7 @@ export function connectWebSocket(onMatchStart, onReturnLobby) {
       } else if (msg.type === 'room_ended') {
         state.currentRoom = null;
         if (state.uiHooks.onNotice) state.uiHooks.onNotice(msg.message || 'Phòng đã kết thúc và mã phòng đã bị hủy.');
-        if (onReturnLobby) onReturnLobby(true); // force back home
+        if (onReturnLobby) onReturnLobby(true);
       } else if (msg.type === 'room_joined' || msg.type === 'room_update') {
         if (msg.youId) state.myClientId = msg.youId;
         state.currentRoom = msg.room;
@@ -79,6 +73,8 @@ export function connectWebSocket(onMatchStart, onReturnLobby) {
         inp.f = inp.f || prev.f;
         inp.tapAttack = inp.tapAttack || prev.tapAttack;
         inp.bowRelease = inp.bowRelease || prev.bowRelease;
+        inp.dropTap = inp.dropTap || prev.dropTap;
+        inp.spearRelease = inp.spearRelease || prev.spearRelease;
         state.remoteInputs.set(msg.fromId, inp);
       } else if (msg.type === 'world_snapshot' && !isRoomHost() && state.screen === 'game') {
         applyWorldSnapshot(msg.snap);
@@ -89,7 +85,6 @@ export function connectWebSocket(onMatchStart, onReturnLobby) {
   }
 }
 
-// Host builds compact snapshot + drains outgoing FX/SFX/Announcer events
 export function buildWorldSnapshot() {
   const events = state.outgoingNetEvents;
   state.outgoingNetEvents = [];
@@ -115,16 +110,16 @@ export function buildWorldSnapshot() {
       bl: h.blocking ? 1 : 0,
       hp: Math.round(h.hp),
       rs: Math.round(h.res),
-      k: h.kills,
-      d: h.deaths,
-      as: h.assists,
-      cq: +(h.cdQ.toFixed(1)),
-      cr2: +(h.cdR.toFixed(1)),
-      cs: +(h.cdStealth.toFixed(1)),
-      aa: +(h.attackAnim.toFixed(2)),
-      aam: h.attackAnimMax,
-      cb: h.chargingBow ? 1 : 0,
-      bc: +(h.bowCharge.toFixed(2)),
+      k: h.kills, d: h.deaths, as: h.assists,
+      cq: +(h.cdQ.toFixed(1)), cr2: +(h.cdR.toFixed(1)), cs: +(h.cdStealth.toFixed(1)),
+      aa: +(h.attackAnim.toFixed(2)), aam: h.attackAnimMax,
+      qe: +(h.qEmpowerTimer.toFixed(1)),
+      rcw: +(h.rComboWindow.toFixed(1)),
+      sd: +(h.swordDashTimer.toFixed(2)),
+      ss: +(h.swordSpinTimer.toFixed(2)),
+      sua: h.spearUltAiming ? 1 : 0,
+      suc: +(h.spearUltCharge.toFixed(2)),
+      cb: h.chargingBow ? 1 : 0, bc: +(h.bowCharge.toFixed(2)),
       la: h.longAmmo, lr: +(h.longReload.toFixed(1)),
       xa: h.xbowAmmo, xr: +(h.xbowReload.toFixed(1)),
       sa: h.shortAmmo, sr2: +(h.shortReload.toFixed(1)),
@@ -140,7 +135,6 @@ export function buildWorldSnapshot() {
       vx: Math.round(p.vx), vy: Math.round(p.vy),
       g: p.gravity || 0, r: p.r, c: p.color,
     })),
-    sw: state.shieldWalls.map(w => ({ team: w.team, x: Math.round(w.x), y: Math.round(w.y), h: w.h, life: +(w.life.toFixed(1)), facing: w.facing })),
     hc: state.healCircles.map(c => ({ team: c.team, x: Math.round(c.x), y: Math.round(c.y), r: c.r, life: +(c.life.toFixed(1)) })),
     bz: state.blizzardZones.map(b => ({ team: b.team, x: Math.round(b.x), halfW: b.halfW, life: +(b.life.toFixed(2)) })),
     ts: state.thunderStrikes.map(t => ({ x: Math.round(t.x), delay: +(t.delay.toFixed(2)), struck: t.struck, flashLife: +(t.flashLife.toFixed(2)) })),
@@ -149,7 +143,6 @@ export function buildWorldSnapshot() {
   };
 }
 
-// Non-host client applies compact snapshot smoothly (NO teleport stuttering!)
 export function applyWorldSnapshot(snap) {
   state.scoreBlue = snap.sb;
   state.scoreRed = snap.sr;
@@ -169,14 +162,12 @@ export function applyWorldSnapshot(snap) {
     const prevLocked = local.weaponLocked;
     const prevWeapon = local.weaponIdx;
 
-    // Store target positions for smooth 60/144fps interpolation instead of snapping!
     local.netTargetX = sh.x;
     local.netTargetY = sh.y;
     local.vx = sh.vx;
     local.vy = sh.vy;
 
-    // Snap immediately only on huge teleports / respawns (> 210px)
-    if (Math.hypot(sh.x - local.x, sh.y - local.y) > 210) {
+    if (Math.hypot(sh.x - local.x, sh.y - local.y) > 260) {
       local.x = sh.x;
       local.y = sh.y;
     }
@@ -186,7 +177,6 @@ export function applyWorldSnapshot(snap) {
       local.netAimAngle = sh.a;
     }
 
-    // Preserve local player's weapon choice while sending during spawn prep (no flicker!)
     if (isMe && state.desiredWeaponIdx !== null) {
       if (sh.w === state.desiredWeaponIdx || sh.wl) {
         local.weaponIdx = sh.w;
@@ -203,16 +193,16 @@ export function applyWorldSnapshot(snap) {
     local.blocking = !!sh.bl;
     local.hp = sh.hp;
     local.res = sh.rs;
-    local.kills = sh.k;
-    local.deaths = sh.d;
-    local.assists = sh.as;
-    local.cdQ = sh.cq;
-    local.cdR = sh.cr2;
-    local.cdStealth = sh.cs;
-    local.attackAnim = sh.aa;
-    local.attackAnimMax = sh.aam;
-    local.chargingBow = !!sh.cb;
-    local.bowCharge = sh.bc;
+    local.kills = sh.k; local.deaths = sh.d; local.assists = sh.as;
+    local.cdQ = sh.cq; local.cdR = sh.cr2; local.cdStealth = sh.cs;
+    local.attackAnim = sh.aa; local.attackAnimMax = sh.aam;
+    local.qEmpowerTimer = sh.qe || 0;
+    local.rComboWindow = sh.rcw || 0;
+    local.swordDashTimer = sh.sd || 0;
+    local.swordSpinTimer = sh.ss || 0;
+    local.spearUltAiming = !!sh.sua;
+    local.spearUltCharge = sh.suc || 0;
+    local.chargingBow = !!sh.cb; local.bowCharge = sh.bc;
     local.longAmmo = sh.la; local.longReload = sh.lr;
     local.xbowAmmo = sh.xa; local.xbowReload = sh.xr;
     local.shortAmmo = sh.sa; local.shortReload = sh.sr2;
@@ -231,31 +221,28 @@ export function applyWorldSnapshot(snap) {
   state.projectiles = (snap.pr || []).map(p => ({
     kind: p.k, x: p.x, y: p.y, vx: p.vx, vy: p.vy, gravity: p.g, r: p.r, color: p.c,
   }));
-  state.shieldWalls = snap.sw || [];
   state.healCircles = snap.hc || [];
   state.thunderStrikes = snap.ts || [];
   state.healthPickups = snap.pk || [];
 
-  // Preserve visual snowflake arrays for active Blizzard zones smoothly!
   const incomingBliz = snap.bz || [];
   state.blizzardZones = incomingBliz.map((b, idx) => {
     const existing = state.blizzardZones[idx];
-    const flakes = existing && existing.flakes ? existing.flakes : Array.from({ length: 40 }, () => ({
+    const flakes = existing && existing.flakes ? existing.flakes : Array.from({ length: 44 }, () => ({
       ox: (Math.random() - 0.5) * b.halfW * 2,
       y: Math.random() * GROUND_Y,
-      sp: 260 + Math.random() * 240,
-      sz: 2.5 + Math.random() * 4,
+      sp: 290 + Math.random() * 250,
+      sz: 3 + Math.random() * 4.5,
       rot: Math.random() * Math.PI * 2,
     }));
     return { ...b, flakes };
   });
 
-  // Replay reliable one-shot FX, SFX, Floating Texts, Killfeed & Announcer events!
   (snap.ev || []).forEach(ev => {
     if (ev.t === 'sfx') {
       audio.play(ev.n);
     } else if (ev.t === 'txt') {
-      state.floatingTexts.push({ x: ev.x, y: ev.y, vy: -44, text: ev.s, color: ev.c, size: ev.sz, life: 1.05, maxLife: 1.05 });
+      state.floatingTexts.push({ x: ev.x, y: ev.y, vy: -46, text: ev.s, color: ev.c, size: ev.sz, life: 1.08, maxLife: 1.08 });
     } else if (ev.t === 'pt') {
       for (let i = 0; i < ev.n; i++) {
         const a = Math.random() * Math.PI * 2;
@@ -263,7 +250,7 @@ export function applyWorldSnapshot(snap) {
         state.particles.push({
           x: ev.x, y: ev.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 30,
           size: ev.sz * (0.6 + Math.random() * 0.8), color: ev.c, gravity: ev.g,
-          life: 0.26 + Math.random() * 0.34, maxLife: 0.62,
+          life: 0.28 + Math.random() * 0.34, maxLife: 0.64,
         });
       }
     } else if (ev.t === 'sw') {
@@ -294,24 +281,19 @@ export function applyWorldSnapshot(snap) {
   if (hudNeedsRebuild && state.uiHooks.onRebuildHud) state.uiHooks.onRebuildHud();
 }
 
-// Smooth per-frame interpolation & dead-reckoning on Non-Host Clients (eliminates 25Hz stutter!)
 export function stepClientInterpolation(dt) {
   const blend = Math.min(1, dt * 18);
 
   state.heroes.forEach(h => {
-    // Advance target gently using last known velocity between 30Hz packets
     h.netTargetX += h.vx * dt * 0.45;
     h.netTargetY += h.vy * dt * 0.45;
-
-    // Exponential smooth lerp toward authoritative target
     h.x += (h.netTargetX - h.x) * blend;
     h.y += (h.netTargetY - h.y) * blend;
 
     if (h === state.myHero && !h.downed) {
-      // Zero-latency local mouse aim for own hero
-      const sy = h.y - (h.crouching ? 25 : 36);
+      const sy = h.y - (h.crouching ? HERO_SHOULDER_CROUCH : HERO_SHOULDER_STAND);
       h.aimAngle = Math.atan2(state.mouse.wy - sy, state.mouse.wx - h.x);
-      if (h.rollTimer <= 0 && h.spawnPrepTimer <= 0) {
+      if (h.rollTimer <= 0 && h.spawnPrepTimer <= 0 && h.swordDashTimer <= 0) {
         h.facing = Math.cos(h.aimAngle) >= 0 ? 1 : -1;
       }
     } else if (typeof h.netAimAngle === 'number') {
@@ -321,27 +303,26 @@ export function stepClientInterpolation(dt) {
       h.aimAngle += diff * Math.min(1, dt * 16);
     }
 
-    if (Math.abs(h.vx) > 22 && h.onGround && h.rollTimer <= 0 && h.spawnPrepTimer <= 0) {
-      h.runPhase += dt * (Math.abs(h.vx) * 0.062);
+    if (Math.abs(h.vx) > 22 && h.onGround && h.rollTimer <= 0 && h.spawnPrepTimer <= 0 && h.swordDashTimer <= 0) {
+      h.runPhase += dt * (Math.abs(h.vx) * 0.056);
     }
     if (h.spawnPrepTimer > 0) h.spawnPrepTimer = Math.max(0, h.spawnPrepTimer - dt);
     if (h.hitFlash > 0) h.hitFlash = Math.max(0, h.hitFlash - dt);
     if (h.healFlash > 0) h.healFlash = Math.max(0, h.healFlash - dt);
     if (h.attackAnim > 0) h.attackAnim = Math.max(0, h.attackAnim - dt);
+    if (h.swordSpinTimer > 0) h.swordSpinTimer = Math.max(0, h.swordSpinTimer - dt);
   });
 
-  // Smooth projectile motion between packets
   state.projectiles.forEach(p => {
     if (p.gravity) p.vy += p.gravity * dt;
     p.x += p.vx * dt;
     p.y += p.vy * dt;
   });
 
-  // Smooth Blizzard snowflakes
   state.blizzardZones.forEach(bz => {
     (bz.flakes || []).forEach(fl => {
       fl.y += fl.sp * dt;
-      fl.ox -= 75 * dt;
+      fl.ox -= 82 * dt;
       fl.rot += dt * 3.5;
       if (fl.y > GROUND_Y) fl.y = -10;
       if (fl.ox < -bz.halfW) fl.ox = bz.halfW;

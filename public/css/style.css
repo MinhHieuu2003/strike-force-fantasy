@@ -1,13 +1,11 @@
-/* Strike Force: Realmbreakers — Dark-Fantasy Tactical Client Styles */
+/* Strike Force: Realmbreakers — Dark-Fantasy 3D Client & Fullscreen Arena Styles */
 
 :root {
   --bg-deep: #090e1a;
-  --bg-card: rgba(17, 25, 42, 0.86);
-  --border-subtle: rgba(148, 163, 184, 0.2);
+  --bg-card: rgba(15, 23, 42, 0.86);
+  --border-subtle: rgba(148, 163, 184, 0.22);
   --text-main: #f1f5f9;
   --text-muted: #94a3b8;
-  --accent-primary: #2563eb;
-  --accent-gold: #f59e0b;
 }
 
 * {
@@ -18,11 +16,16 @@ body {
   margin: 0;
   min-height: 100vh;
   background:
-    radial-gradient(circle at 18% 12%, rgba(37, 99, 235, 0.16), transparent 42%),
-    radial-gradient(circle at 82% 8%, rgba(217, 119, 6, 0.12), transparent 38%),
+    radial-gradient(circle at 18% 12%, rgba(37, 99, 235, 0.18), transparent 44%),
+    radial-gradient(circle at 82% 8%, rgba(217, 119, 6, 0.14), transparent 40%),
     linear-gradient(180deg, #090e1a 0%, #0f172a 100%);
   color: var(--text-main);
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+body.in-game {
+  overflow: hidden;
+  padding: 0 !important;
 }
 
 .glass-card {
@@ -44,22 +47,22 @@ canvas {
   background: linear-gradient(135deg, #2563eb, #1d4ed8);
   color: #ffffff;
   border-color: #60a5fa;
-  box-shadow: 0 0 14px rgba(37, 99, 235, 0.35);
+  box-shadow: 0 0 14px rgba(37, 99, 235, 0.4);
 }
 
 .pill-idle {
-  background: rgba(15, 23, 42, 0.72);
+  background: rgba(15, 23, 42, 0.78);
   color: #e2e8f0;
-  border-color: rgba(148, 163, 184, 0.24);
+  border-color: rgba(148, 163, 184, 0.25);
 }
 
 .pill-idle:hover:not(:disabled) {
-  background: rgba(30, 41, 59, 0.92);
-  border-color: rgba(148, 163, 184, 0.45);
+  background: rgba(30, 41, 59, 0.94);
+  border-color: rgba(148, 163, 184, 0.5);
 }
 
 .pill-locked {
-  background: rgba(15, 23, 42, 0.48);
+  background: rgba(15, 23, 42, 0.52);
   color: #64748b;
   border-color: rgba(71, 85, 105, 0.32);
   cursor: not-allowed;
@@ -75,18 +78,6 @@ canvas {
 
 .mode-card:hover {
   transform: translateY(-2px);
-  border-color: rgba(96, 165, 250, 0.48);
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
-}
-
-.arena-viewport {
-  height: calc(100vh - 108px);
-  min-height: 540px;
-}
-
-@media (max-width: 768px) {
-  .arena-viewport {
-    height: calc(100vh - 132px);
-    min-height: 440px;
-  }
+  border-color: rgba(96, 165, 250, 0.5);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.38);
 }

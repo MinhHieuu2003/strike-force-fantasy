@@ -1,58 +1,64 @@
-// Main Bootstrap, Input Handling (NO Double-Tap S, Hold Tab for KDA) & 60/144fps Game Loop
+// Main Bootstrap — Three.js 3D Engine + Crisp 2D HUD Overlay + Double-Tap S + 60/144fps Loop
 
-import { WORLD_W, WORLD_H } from './constants.js';
 import { state, isRoomHost } from './state.js';
 import { audio } from './audio.js';
-import { clamp } from './physics.js';
 import { updateHero, updateCombatSystems, stepVisualFX, buildLocalInput, finishMatch } from './combat.js';
 import { updateBotAI } from './ai.js';
-import { renderGame } from './render.js';
 import { connectWebSocket, sendWS, buildWorldSnapshot, stepClientInterpolation } from './net.js';
+import { ThreeGameEngine } from './three/scene.js';
+import { Map3DBuilder } from './three/mapBuilder.js';
+import { Character3DManager } from './three/characters.js';
+import { Vfx3DManager } from './three/vfx.js';
+import { renderHudOverlay } from './hudOverlay.js';
 import {
   bindClientUI, setResizeCallback, showScreen, renderLobby,
   begin3v3MatchFromRoom, updatePlayerHUD, updateScoreAndClock,
   requestWeaponSelect, renderKdaOverlay,
 } from './ui.js';
 
-const canvas = document.getElementById('gameCanvas');
-const ctx = canvas.getContext('2d');
+const webglCanvas = document.getElementById('webglCanvas');
+const hudCanvas = document.getElementById('hudCanvas');
+const hudCtx = hudCanvas.getContext('2d');
 
-function resizeCanvas() {
-  const r = canvas.getBoundingClientRect();
-  if (r.width < 10 || r.height < 10) return;
+// Initialize Three.js 3D Rendering Subsystems
+const engine = new ThreeGameEngine(webglCanvas);
+const mapBuilder = new Map3DBuilder(engine.scene);
+const charManager = new Character3DManager(engine.scene);
+const vfxManager = new Vfx3DManager(engine.scene);
+
+let lastSTapMs = 0; // Double-tap S detector restored!
+
+function resizeCanvases() {
+  const w = Math.max(560, window.innerWidth);
+  const h = Math.max(400, window.innerHeight);
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  state.VW = Math.max(560, Math.floor(r.width));
-  state.VH = Math.max(400, Math.floor(r.height));
-  canvas.width = Math.floor(state.VW * dpr);
-  canvas.height = Math.floor(state.VH * dpr);
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  state.VW = w;
+  state.VH = h;
+
+  hudCanvas.width = Math.floor(w * dpr);
+  hudCanvas.height = Math.floor(h * dpr);
+  hudCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  engine.resize(w, h);
 }
 
-window.addEventListener('resize', resizeCanvas);
-setResizeCallback(resizeCanvas);
+window.addEventListener('resize', resizeCanvases);
+setResizeCallback(resizeCanvases);
 
-function updateCameraAndHUD(dt) {
-  const { myHero, cam, mouse, VW, VH } = state;
-  if (!myHero) return;
+// Wire Three.js Map Rebuilder whenever match/practice loads a map!
+state.uiHooks.onMapLoaded = (mapId) => {
+  engine.applyBiomeLighting(mapId);
+  mapBuilder.build(mapId);
+  charManager.clearAll();
+};
 
-  // Wider sniper zoom when Archer is in Vô Hình or Tàng Hình!
-  cam.targetZoom = (myHero.cls === 'archer' && myHero.stealthMode !== 'none') ? 0.78 : 1.0;
-  cam.zoom += (cam.targetZoom - cam.zoom) * Math.min(1, dt * 5);
-  cam.x += (myHero.x + (mouse.sx - VW * 0.5) * 0.18 - cam.x) * Math.min(1, dt * 7);
-  cam.y += (myHero.y - 68 + (mouse.sy - VH * 0.5) * 0.13 - cam.y) * Math.min(1, dt * 7);
-
-  const halfW = (VW * 0.5) / cam.zoom;
-  const halfH = (VH * 0.5) / cam.zoom;
-  cam.x = clamp(cam.x, halfW, Math.max(halfW, WORLD_W - halfW));
-  cam.y = clamp(cam.y, halfH, Math.max(halfH, WORLD_H - halfH));
-
-  mouse.wx = cam.x + (mouse.sx - VW * 0.5) / cam.zoom;
-  mouse.wy = cam.y + (mouse.sy - VH * 0.5) / cam.zoom;
-  updatePlayerHUD();
+function syncMouseWorld() {
+  const pt = engine.screenToWorld2D(state.mouse.sx, state.mouse.sy);
+  state.mouse.wx = pt.wx;
+  state.mouse.wy = pt.wy;
 }
 
 function updateWorld(dt) {
-  // Periodic RTT ping measurement every 3 seconds when online
   if (state.onlineConnected) {
     state.pingTimer += dt;
     if (state.pingTimer >= 3.0) {
@@ -65,21 +71,24 @@ function updateWorld(dt) {
   state.time += dt;
   if (state.screenShake > 0) state.screenShake = Math.max(0, state.screenShake - dt * 28);
 
-  // Non-Host Online Client: stream inputs at 30Hz + interpolate smoothly at 60/144fps!
+  // Keep world mouse accurate as camera smoothly tracks
+  syncMouseWorld();
+
+  // Non-Host Online Client: 30Hz input stream + smooth 60/144fps interpolation!
   if (state.onlineConnected && state.playMode === '3v3' && !isRoomHost()) {
     state.netSyncTimer += dt;
     if (state.netSyncTimer >= 0.033 && state.myHero) {
       state.netSyncTimer = 0;
       sendWS({ type: 'player_input', input: buildLocalInput(state.myHero) });
-      state.pendingActions = { q: false, r: false, f: false, tapAttack: false, bowRelease: false };
+      state.pendingActions = { q: false, r: false, f: false, tapAttack: false, bowRelease: false, dropTap: false, spearRelease: false };
     }
     stepClientInterpolation(dt);
     stepVisualFX(dt);
-    updateCameraAndHUD(dt);
+    engine.updateCamera(dt);
+    updatePlayerHUD();
     return;
   }
 
-  // Host / Local Match Timer (3v3)
   if (state.playMode === '3v3' && !state.matchOver) {
     state.matchTimeLeft = Math.max(0, state.matchTimeLeft - dt);
     updateScoreAndClock();
@@ -88,12 +97,10 @@ function updateWorld(dt) {
     }
   }
 
-  // Authoritative simulation on Host / Local
   state.heroes.forEach(h => updateHero(h, dt, updateBotAI));
   updateCombatSystems(dt);
   stepVisualFX(dt);
 
-  // Host broadcasts compact world snapshot + reliable FX/SFX event queue at 30Hz!
   if (state.onlineConnected && state.playMode === '3v3' && isRoomHost()) {
     state.netSyncTimer += dt;
     if (state.netSyncTimer >= 0.033) {
@@ -102,10 +109,11 @@ function updateWorld(dt) {
     }
   }
 
-  updateCameraAndHUD(dt);
+  engine.updateCamera(dt);
+  updatePlayerHUD();
 }
 
-// --- KEYBOARD & MOUSE INPUTS (NO double-tap S drop-through! Hold Tab = KDA!) ---
+// --- KEYBOARD & MOUSE INPUTS (Double-Tap S Restored! Hold Tab = KDA!) ---
 window.addEventListener('keydown', (e) => {
   if (state.screen !== 'game') return;
 
@@ -120,6 +128,17 @@ window.addEventListener('keydown', (e) => {
 
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
     e.preventDefault();
+  }
+
+  // Double-Tap S (or ArrowDown) within 330ms drops down through platform!
+  if ((e.code === 'KeyS' || e.code === 'ArrowDown') && !e.repeat) {
+    const now = performance.now();
+    if (now - lastSTapMs < 330) {
+      state.pendingActions.dropTap = true;
+      lastSTapMs = 0;
+    } else {
+      lastSTapMs = now;
+    }
   }
 
   state.keys[e.code] = true;
@@ -152,17 +171,16 @@ window.addEventListener('blur', () => {
 });
 
 function updateMouse(e) {
-  const r = canvas.getBoundingClientRect();
+  const r = hudCanvas.getBoundingClientRect();
   if (r.width < 10) return;
   state.mouse.sx = (e.clientX - r.left) * (state.VW / r.width);
   state.mouse.sy = (e.clientY - r.top) * (state.VH / r.height);
-  state.mouse.wx = state.cam.x + (state.mouse.sx - state.VW * 0.5) / state.cam.zoom;
-  state.mouse.wy = state.cam.y + (state.mouse.sy - state.VH * 0.5) / state.cam.zoom;
+  syncMouseWorld();
 }
 
-canvas.addEventListener('mousemove', updateMouse);
-canvas.addEventListener('contextmenu', e => e.preventDefault());
-canvas.addEventListener('mousedown', (e) => {
+hudCanvas.addEventListener('mousemove', updateMouse);
+hudCanvas.addEventListener('contextmenu', e => e.preventDefault());
+hudCanvas.addEventListener('mousedown', (e) => {
   if (state.screen !== 'game') return;
   audio.unlock();
   updateMouse(e);
@@ -179,11 +197,13 @@ window.addEventListener('mouseup', (e) => {
   if (e.button === 0) {
     state.mouse.down = false;
     state.pendingActions.bowRelease = true;
+    state.pendingActions.spearRelease = true;
   }
 });
 
 // --- BOOTSTRAP ---
 bindClientUI();
+resizeCanvases();
 connectWebSocket(
   (room) => begin3v3MatchFromRoom(room),
   (forceHome) => {
@@ -196,8 +216,17 @@ let lastTs = performance.now();
 function loop(ts) {
   const dt = Math.min(0.05, (ts - lastTs) / 1000);
   lastTs = ts;
+
   updateWorld(dt);
-  renderGame(ctx);
+
+  if (state.screen === 'game') {
+    mapBuilder.update(state.time);
+    charManager.syncHeroes(dt, state.time);
+    vfxManager.update(state.time);
+    engine.render();
+    renderHudOverlay(hudCtx, engine);
+  }
+
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);

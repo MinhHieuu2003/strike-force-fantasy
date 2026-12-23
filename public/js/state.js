@@ -1,4 +1,4 @@
-// Centralized Client, Network, Match, Entity & FX State
+// Centralized Client, Network, Match, Entity & FX State (v6 Three.js 3400x1200 Edition)
 
 import { CLASSES, SPAWN_PREP_TIME } from './constants.js';
 import { getMap } from './maps.js';
@@ -7,8 +7,8 @@ let nextHeroId = 1;
 
 export const state = {
   // Viewport dimensions
-  VW: 1200,
-  VH: 640,
+  VW: 1280,
+  VH: 720,
 
   // Client navigation & network state
   screen: 'home', // 'home' | 'lobby' | 'game'
@@ -16,13 +16,13 @@ export const state = {
   ws: null,
   onlineConnected: false,
   myClientId: 'LOCAL_HOST',
-  currentRoom: null, // { code, hostId, mapId, durationMin, status, slots }
+  currentRoom: null,
   remoteInputs: new Map(),
   netSyncTimer: 0,
   rttMs: 0,
   pingTimer: 0,
 
-  // Local non-host desired weapon index during spawn prep (prevents snapshot flicker)
+  // Non-host local desired weapon index during spawn prep
   desiredWeaponIdx: null,
 
   // Practice Sandbox options
@@ -43,7 +43,7 @@ export const state = {
   matchOver: false,
   time: 0,
   screenShake: 0,
-  cam: { x: 400, y: 480, zoom: 1.0, targetZoom: 1.0 },
+  cam: { x: 600, y: 700, zoom: 1.0, targetZoom: 1.0 },
 
   // Live world entities & VFX
   projectiles: [],
@@ -59,19 +59,23 @@ export const state = {
   killfeedItems: [],
   healthPickups: [],
 
-  // Epic Announcer banner state ({ title, sub, color, life, maxLife })
+  // Epic Announcer banner state
   announcerBanner: null,
 
-  // One-shot combat events queued by Host & flushed to peers on next snapshot
+  // Reliable one-shot events queued by Host & flushed to peers on 30Hz snapshots
   outgoingNetEvents: [],
 
-  // Input state
+  // Input state (double-tap S drop-through restored!)
   keys: {},
   tabHeld: false,
-  mouse: { sx: 600, sy: 300, wx: 600, wy: 300, down: false, rightDown: false },
-  pendingActions: { q: false, r: false, f: false, tapAttack: false, bowRelease: false },
+  mouse: { sx: 640, sy: 360, wx: 640, wy: 700, down: false, rightDown: false },
+  pendingActions: {
+    q: false, r: false, f: false,
+    tapAttack: false, bowRelease: false,
+    dropTap: false, spearRelease: false,
+  },
 
-  // Callbacks wired by UI module to avoid circular DOM coupling
+  // Callbacks wired by UI & Three.js scene
   uiHooks: {
     onScoreClock: null,
     onKillfeed: null,
@@ -80,6 +84,7 @@ export const state = {
     onRoomUpdate: null,
     onError: null,
     onNotice: null,
+    onMapLoaded: null,
   },
 };
 
@@ -126,6 +131,7 @@ export function createHero(slot, mapId = state.activeMapId, withSpawnPrep = fals
     aimAngle: slot.team === 'blue' ? 0 : Math.PI,
     onGround: false,
     crouching: false,
+    dropTimer: 0, // Restored double-tap S drop-through timer!
     blocking: false,
 
     // 5s Base Spawn Prep & Weapon Lock
@@ -143,8 +149,8 @@ export function createHero(slot, mapId = state.activeMapId, withSpawnPrep = fals
     kills: 0,
     deaths: 0,
     assists: 0,
-    damageLog: {}, // attackerId -> lastTimestamp
-    lastHealedBy: null, // { id, t }
+    damageLog: {},
+    lastHealedBy: null,
     multiKillCount: 0,
     multiKillTimer: 0,
 
@@ -156,7 +162,17 @@ export function createHero(slot, mapId = state.activeMapId, withSpawnPrep = fals
     attackAnim: 0,
     attackAnimMax: 0.35,
 
-    // Archer ammo & stealth tiers ('none' | 'stealth' | 'invisible')
+    // v6 Vanguard Empower & 3 Weapon Ultimates
+    qEmpowerTimer: 0,      // Q empowers next basic attack of Sword / Spear / Hammer (+dmg & self-heal!)
+    rComboWindow: 0,       // 3.0s window for Sword R stage 2 circular AoE spin!
+    swordDashTimer: 0,     // Sword R stage 1 straight thrust dash
+    swordDashDir: 1,
+    swordDashHitIds: null,
+    swordSpinTimer: 0,     // Sword R stage 2 360° circular AoE spin visual
+    spearUltAiming: false, // Spear R hold-mouse range charging mode
+    spearUltCharge: 0,     // 0..1 charge (280px -> 1020px)
+
+    // Archer ammo & 2-tier stealth ('none' | 'stealth' | 'invisible')
     chargingBow: false,
     bowCharge: 0,
     bowStaminaSpent: 0,
@@ -233,13 +249,15 @@ export function resetMatchWorld(slots, mode, mapId, durationMin) {
   state.myHero = state.heroes.find(h => h.clientId === state.myClientId) || state.heroes[0];
 
   if (mode === 'practice') {
-    state.heroes[0].x = 650; state.heroes[0].y = 480;
-    if (state.heroes[1]) { state.heroes[1].x = 500; state.heroes[1].y = 480; }
-    if (state.heroes[2]) { state.heroes[2].x = 1160; state.heroes[2].y = 550; }
-    if (state.heroes[3]) { state.heroes[3].x = 1320; state.heroes[3].y = 550; }
+    state.heroes[0].x = 920; state.heroes[0].y = 635;
+    if (state.heroes[1]) { state.heroes[1].x = 760; state.heroes[1].y = 635; }
+    if (state.heroes[2]) { state.heroes[2].x = 1620; state.heroes[2].y = 720; }
+    if (state.heroes[3]) { state.heroes[3].x = 1840; state.heroes[3].y = 720; }
     state.heroes.forEach(h => { h.netTargetX = h.x; h.netTargetY = h.y; });
   }
 
   state.cam.x = state.myHero.x;
-  state.cam.y = state.myHero.y - 55;
+  state.cam.y = state.myHero.y - 70;
+
+  if (state.uiHooks.onMapLoaded) state.uiHooks.onMapLoaded(state.activeMapId);
 }
