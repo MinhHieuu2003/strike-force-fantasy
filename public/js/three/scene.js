@@ -15,28 +15,28 @@ const _projPt = new THREE.Vector3();
 
 const BIOME_LIGHTING = {
   village: {
-    bg: 0x67d4f2, fog: 0x7bdcf0, fogDensity: 0.0055,
-    sunColor: 0xfff5dc, sunIntensity: 2.35, sunPos: [26, 38, 22],
-    hemiSky: 0xa6ecff, hemiGround: 0x2d5e4c, hemiIntensity: 0.95,
-    fillColor: 0x7dd3fc, fillIntensity: 0.45,
+    bg: 0x67d4f2, fog: 0x7bdcf0, fogDensity: 0.0044,
+    sunColor: 0xfff5dc, sunIntensity: 2.38, sunPos: [26, 38, 22],
+    hemiSky: 0xa6ecff, hemiGround: 0x2d5e4c, hemiIntensity: 0.96,
+    fillColor: 0x7dd3fc, fillIntensity: 0.46,
   },
   liurnia: {
-    bg: 0x3b4d70, fog: 0x4b5d80, fogDensity: 0.0075,
-    sunColor: 0xdbeafe, sunIntensity: 1.85, sunPos: [-22, 34, 24],
-    hemiSky: 0x93b4e8, hemiGround: 0x1e293b, hemiIntensity: 0.95,
-    fillColor: 0xfbbf24, fillIntensity: 0.35,
+    bg: 0x304063, fog: 0x41547c, fogDensity: 0.0048,
+    sunColor: 0xdbeafe, sunIntensity: 1.95, sunPos: [-22, 34, 24],
+    hemiSky: 0x9cbbe8, hemiGround: 0x1e293b, hemiIntensity: 0.96,
+    fillColor: 0xfbbf24, fillIntensity: 0.38,
   },
   erdtree: {
-    bg: 0x245448, fog: 0x2b6254, fogDensity: 0.0068,
-    sunColor: 0xfef08a, sunIntensity: 2.45, sunPos: [8, 42, 20],
-    hemiSky: 0xfef9c3, hemiGround: 0x1b3d33, hemiIntensity: 0.98,
-    fillColor: 0x6ee7b7, fillIntensity: 0.42,
+    bg: 0x1e4c40, fog: 0x26594c, fogDensity: 0.0046,
+    sunColor: 0xfef08a, sunIntensity: 2.5, sunPos: [8, 42, 20],
+    hemiSky: 0xfef9c3, hemiGround: 0x1b3d33, hemiIntensity: 1.0,
+    fillColor: 0x6ee7b7, fillIntensity: 0.45,
   },
   altus: {
-    bg: 0xa67017, fog: 0xb88122, fogDensity: 0.0065,
-    sunColor: 0xffdf8e, sunIntensity: 2.55, sunPos: [28, 34, 22],
-    hemiSky: 0xfde68a, hemiGround: 0x452c14, hemiIntensity: 0.95,
-    fillColor: 0xf97316, fillIntensity: 0.38,
+    bg: 0x996412, fog: 0xb0781b, fogDensity: 0.0045,
+    sunColor: 0xffdf8e, sunIntensity: 2.6, sunPos: [28, 34, 22],
+    hemiSky: 0xfde68a, hemiGround: 0x452c14, hemiIntensity: 0.96,
+    fillColor: 0xf97316, fillIntensity: 0.46,
   },
 };
 
@@ -139,7 +139,8 @@ export class ThreeGameEngine {
     const visHalfH = Math.tan(THREE.MathUtils.degToRad(this.camera.fov * 0.5)) * this.cameraZ / METER_SCALE;
     const visHalfW = visHalfH * this.camera.aspect;
     cam.x = clamp(cam.x, Math.min(WORLD_W * 0.5, visHalfW * 0.85), Math.max(WORLD_W * 0.5, WORLD_W - visHalfW * 0.85));
-    cam.y = clamp(cam.y, Math.min(WORLD_H * 0.5, visHalfH * 0.72), Math.max(WORLD_H * 0.5, GROUND_Y + 95 - visHalfH * 0.75));
+    const botExtra = (state.activeMapId === 'liurnia' || state.activeMapId === 'altus') ? 155 : 95;
+    cam.y = clamp(cam.y, Math.min(WORLD_H * 0.5, visHalfH * 0.72), Math.max(WORLD_H * 0.5, GROUND_Y + botExtra - visHalfH * 0.75));
 
     const cam3DX = cam.x * METER_SCALE;
     const cam3DY = (GROUND_Y - cam.y) * METER_SCALE;

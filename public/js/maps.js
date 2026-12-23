@@ -1,5 +1,10 @@
-// 4 Grand Spacious Sloped Maps (3400 x 1200) — Strike Force Heroes Proportions!
-// Single Source of Truth shared 1:1 between 2D Physics Collision & Three.js 3D Map Builder!
+// 4 Redesigned Spacious Sloped Maps (3400 x 1200) — Smooth Flexible Vertical Paths & Environmental Hazards!
+// Max Hero Jump = ~172px (JUMP_VEL -690, GRAVITY 1380).
+// Every vertical step between adjacent tiers is 95–125px so jumping UP and moving DOWN is super fluid (NO Sx2 needed!).
+// - village : Làng Cổ Thần Rừng (Safe ground + Lagoon + Sloped timber bridges & stilt huts)
+// - liurnia : Học Viện Sương Mù (ENTIRE BOTTOM IS DEADLY ABYSS VOID — connected multi-tier stone viaducts!)
+// - erdtree : Thánh Địa Cây Thần (Safe mossy floor + Colossal golden Erdtree + stepped marble sanctuary!)
+// - altus   : Cao Nguyên Hoàng Kim (CENTER BOTTOM [1140..2260] IS DEADLY VOLCANIC LAVA PIT — bridged fortress ramps!)
 
 import { GROUND_Y } from './constants.js';
 
@@ -8,221 +13,248 @@ export const MAP_LIST = [
     id: 'village',
     name: 'Làng Cổ Thần Rừng',
     icon: '🌿',
-    tag: 'Cầu gỗ dốc rộng • Đầm phá 3D',
+    tag: 'Cầu gỗ dốc linh hoạt • Đầm phá 3D',
     previewGrad: 'linear-gradient(135deg, #0ea5e9 0%, #2dd4bf 55%, #166534 100%)',
   },
   {
     id: 'liurnia',
     name: 'Học Viện Sương Mù',
     icon: '🏰',
-    tag: 'Cầu đá cổ • Tháp Gothic 3D',
-    previewGrad: 'linear-gradient(135deg, #312e81 0%, #475569 58%, #f59e0b 100%)',
+    tag: 'Vực sâu rơi là chết • Cầu đá Gothic',
+    previewGrad: 'linear-gradient(135deg, #1e1b4b 0%, #475569 58%, #f59e0b 100%)',
   },
   {
     id: 'erdtree',
     name: 'Thánh Địa Cây Thần',
     icon: '🌳',
-    tag: 'Cây Thần Hoàng Kim • Bậc thang 3D',
+    tag: 'Đại thụ Hoàng Kim • Đền cổ bậc thang',
     previewGrad: 'linear-gradient(135deg, #065f46 0%, #10b981 48%, #fde047 100%)',
   },
   {
     id: 'altus',
     name: 'Cao Nguyên Hoàng Kim',
-    icon: '⛰️',
-    tag: 'Đỉnh núi đen • Đồi thu & cờ thần 3D',
-    previewGrad: 'linear-gradient(135deg, #78350f 0%, #d97706 52%, #fef08a 100%)',
+    icon: '🌋',
+    tag: 'Núi nham thạch giữa map • Rơi là chết',
+    previewGrad: 'linear-gradient(135deg, #7c2d12 0%, #ea580c 52%, #fde047 100%)',
   },
 ];
 
-// All maps share 3400 x 1200 world dimensions (GROUND_Y = 1080)
-// Generous vertical tier separation (~140-170px, >2x hero height) & wide sightlines like SFH!
 export const MAPS = {
   // =========================================================================
-  // MAP 1: Làng Cổ Thần Rừng (SFH Lagoon Stilt Village — 3400x1200)
+  // MAP 1: Làng Cổ Thần Rừng (Flexible 110px stepped sloped timber village)
   // =========================================================================
   village: {
     id: 'village',
     name: 'Làng Cổ Thần Rừng',
     biome: 'village',
     groundY: GROUND_Y,
-    spawnBlue: { xMin: 120, xMax: 350, y: 760 },
-    spawnRed:  { xMin: 3050, xMax: 3280, y: 760 },
+    hasBottomVoid: false,
+    lavaPit: null,
+    spawnBlue: { xMin: 120, xMax: 340, y: 845 },
+    spawnRed:  { xMin: 3060, xMax: 3280, y: 845 },
     platforms: [
-      // Left Spawn Deck -> Sloped Bridge up to Stilt Village Hut Deck -> Sloped Ascent to Central Watchtower
-      { x1: 60,   y1: 768, x2: 450,  y2: 768, thickness: 22, kind: 'spawn' },
-      { x1: 450,  y1: 768, x2: 720,  y2: 655, thickness: 22, kind: 'log', railing: true },
-      { x1: 720,  y1: 655, x2: 1180, y2: 655, thickness: 22, kind: 'log', railing: true },
-      { x1: 1180, y1: 655, x2: 1470, y2: 495, thickness: 22, kind: 'log', railing: true },
+      // Left Spawn Deck (y=855 -> easy 115px step from/to ground 1080 via lower ramp 965!)
+      { x1: 60,   y1: 855, x2: 430,  y2: 855, thickness: 22, kind: 'spawn' },
+      // Gentle slope down to ground floor on left side
+      { x1: 430,  y1: 855, x2: 680,  y2: 965, thickness: 20, kind: 'log', railing: true },
+      // Mid-left Village Hut Deck (y=745 — only 110px above spawn deck!)
+      { x1: 610,  y1: 745, x2: 1120, y2: 745, thickness: 22, kind: 'log', railing: true },
+      // Sloped bridge up from Hut Deck (745) -> Upper Mid Perch (630)
+      { x1: 1120, y1: 745, x2: 1380, y2: 630, thickness: 22, kind: 'log', railing: true },
 
-      // Lower Left Lagoon Sloped Walkways
-      { x1: 540,  y1: 935, x2: 960,  y2: 835, thickness: 20, kind: 'log', railing: true },
-      { x1: 960,  y1: 835, x2: 1380, y2: 890, thickness: 20, kind: 'log' },
+      // Lower mid-lagoon cross walkway (y=960 — only 120px above ground!)
+      { x1: 890,  y1: 960, x2: 1360, y2: 905, thickness: 20, kind: 'log' },
+      { x1: 1480, y1: 840, x2: 1920, y2: 840, thickness: 20, kind: 'log', railing: true },
+      { x1: 2040, y1: 905, x2: 2510, y2: 960, thickness: 20, kind: 'log' },
 
-      // Center Multi-Tier Bridges + High Central Sniper Watchtower
-      { x1: 1410, y1: 745, x2: 1990, y2: 745, thickness: 20, kind: 'log', railing: true },
-      { x1: 1460, y1: 410, x2: 1940, y2: 410, thickness: 24, kind: 'tower', railing: true },
+      // Central Watchtower (y=520 — only 110px above 630 ramps!)
+      { x1: 1470, y1: 520, x2: 1930, y2: 520, thickness: 24, kind: 'tower', railing: true },
 
       // Right Mirrored Sloped Bridges & Hut Deck
-      { x1: 1930, y1: 495, x2: 2220, y2: 655, thickness: 22, kind: 'log', railing: true },
-      { x1: 2220, y1: 655, x2: 2680, y2: 655, thickness: 22, kind: 'log', railing: true },
-      { x1: 2680, y1: 655, x2: 2950, y2: 768, thickness: 22, kind: 'log', railing: true },
-
-      // Lower Right Lagoon Walkways
-      { x1: 2020, y1: 890, x2: 2440, y2: 835, thickness: 20, kind: 'log' },
-      { x1: 2440, y1: 835, x2: 2860, y2: 935, thickness: 20, kind: 'log', railing: true },
-
-      // Right Spawn Deck
-      { x1: 2950, y1: 768, x2: 3340, y2: 768, thickness: 22, kind: 'spawn' },
+      { x1: 2020, y1: 630, x2: 2280, y2: 745, thickness: 22, kind: 'log', railing: true },
+      { x1: 2280, y1: 745, x2: 2790, y2: 745, thickness: 22, kind: 'log', railing: true },
+      { x1: 2720, y1: 965, x2: 2970, y2: 855, thickness: 20, kind: 'log', railing: true },
+      { x1: 2970, y1: 855, x2: 3340, y2: 855, thickness: 22, kind: 'spawn' },
     ],
     spawnWalls: [
-      { x: 410,  y: 652, w: 32, h: 116, side: 'blue' },
-      { x: 2958, y: 652, w: 32, h: 116, side: 'red' },
+      { x: 392,  y: 743, w: 30, h: 112, side: 'blue' },
+      { x: 2978, y: 743, w: 30, h: 112, side: 'red' },
     ],
-    // Grand SFH-proportioned huts (doorways ~100px tall = 1.55x hero height!)
     huts: [
-      { x: 760,  y: 655, w: 360, h: 245, side: 'blue' },
-      { x: 2280, y: 655, w: 360, h: 245, side: 'red' },
+      { x: 690,  y: 745, w: 355, h: 240, side: 'blue' },
+      { x: 2355, y: 745, w: 355, h: 240, side: 'red' },
     ],
     jumpPads: [
-      { x: 490,  y: GROUND_Y, vy: -920 },
-      { x: 1320, y: GROUND_Y, vy: -970 },
-      { x: 2080, y: GROUND_Y, vy: -970 },
-      { x: 2910, y: GROUND_Y, vy: -920 },
+      { x: 740,  y: GROUND_Y, vy: -960 },
+      { x: 1420, y: GROUND_Y, vy: -990 },
+      { x: 1980, y: GROUND_Y, vy: -990 },
+      { x: 2660, y: GROUND_Y, vy: -960 },
     ],
-    pickupLeft:  [{ x: 940, y: 615 }, { x: 960, y: 795 }, { x: 1330, y: 530 }, { x: 820, y: GROUND_Y - 32 }, { x: 1540, y: 705 }],
-    pickupRight: [{ x: 2460, y: 615 }, { x: 2440, y: 795 }, { x: 2070, y: 530 }, { x: 2580, y: GROUND_Y - 32 }, { x: 1860, y: 705 }],
+    pickupLeft:  [{ x: 870, y: 705 }, { x: 1120, y: 895 }, { x: 1270, y: 635 }, { x: 1020, y: GROUND_Y - 32 }, { x: 1620, y: 800 }],
+    pickupRight: [{ x: 2530, y: 705 }, { x: 2280, y: 895 }, { x: 2130, y: 635 }, { x: 2380, y: GROUND_Y - 32 }, { x: 1780, y: 800 }],
   },
 
   // =========================================================================
-  // MAP 2: Học Viện Sương Mù (Liurnia Gothic Citadel — 3400x1200)
+  // MAP 2: Học Viện Sương Mù — FULL BOTTOM ABYSS VOID (Fall = Instant Death!)
+  // Interconnected multi-tier gothic stone bridges & aqueducts with fair jumpable gaps!
   // =========================================================================
   liurnia: {
     id: 'liurnia',
     name: 'Học Viện Sương Mù',
     biome: 'liurnia',
     groundY: GROUND_Y,
-    spawnBlue: { xMin: 120, xMax: 350, y: 745 },
-    spawnRed:  { xMin: 3050, xMax: 3280, y: 745 },
+    hasBottomVoid: true, // ENTIRE BOTTOM IS DEADLY CHASM!
+    lavaPit: null,
+    spawnBlue: { xMin: 120, xMax: 340, y: 820 },
+    spawnRed:  { xMin: 3060, xMax: 3280, y: 820 },
     platforms: [
-      { x1: 60,   y1: 752, x2: 450,  y2: 752, thickness: 24, kind: 'stone_spawn' },
-      { x1: 450,  y1: 752, x2: 860,  y2: 615, thickness: 24, kind: 'stone', railing: true },
-      { x1: 860,  y1: 615, x2: 1260, y2: 615, thickness: 24, kind: 'stone' },
-      { x1: 1200, y1: 615, x2: 1460, y2: 455, thickness: 22, kind: 'stone' },
+      // === LOWER MAIN STONE AQUEDUCT LINE (Primary safety deck above the abyss!) ===
+      // Left Spawn Bastion (y=830) -> Sloped Viaduct down to Lower Courtyard (y=925)
+      { x1: 60,   y1: 830, x2: 450,  y2: 830, thickness: 26, kind: 'stone_spawn' },
+      { x1: 450,  y1: 830, x2: 680,  y2: 925, thickness: 24, kind: 'stone', railing: true },
+      { x1: 680,  y1: 925, x2: 1180, y2: 925, thickness: 26, kind: 'stone' },
+      // Tactical Chasm Gap #1 (1180 -> 1330 = 150px, easy jump! Max horiz jump is 320px!)
+      // Central Grand Academy Bridge Plaza over the Abyss (y=915)
+      { x1: 1330, y1: 915, x2: 2070, y2: 915, thickness: 28, kind: 'stone', railing: true },
+      // Tactical Chasm Gap #2 (2070 -> 2220 = 150px, easy jump!)
+      { x1: 2220, y1: 925, x2: 2720, y2: 925, thickness: 26, kind: 'stone' },
+      { x1: 2720, y1: 925, x2: 2950, y2: 830, thickness: 24, kind: 'stone', railing: true },
+      { x1: 2950, y1: 830, x2: 3340, y2: 830, thickness: 26, kind: 'stone_spawn' },
 
-      // Lower misty cliff shelves
-      { x1: 540,  y1: 925, x2: 1180, y2: 870, thickness: 22, kind: 'rock' },
+      // === MID TIER GOTHIC BRIDGES (y=800 -> y=700, smooth 105-115px jumps!) ===
+      { x1: 580,  y1: 725, x2: 960,  y2: 725, thickness: 22, kind: 'stone', railing: true },
+      { x1: 960,  y1: 725, x2: 1220, y2: 805, thickness: 22, kind: 'stone' },
+      // Central Mid Balcony (y=790 — 125px above 915 plaza, open sides for easy drop!)
+      { x1: 1460, y1: 790, x2: 1940, y2: 790, thickness: 22, kind: 'stone' },
+      { x1: 2180, y1: 805, x2: 2440, y2: 725, thickness: 22, kind: 'stone' },
+      { x1: 2440, y1: 725, x2: 2820, y2: 725, thickness: 22, kind: 'stone', railing: true },
 
-      // Central Academy Balcony (2 Grand Tiers)
-      { x1: 1340, y1: 740, x2: 2060, y2: 740, thickness: 24, kind: 'stone', railing: true },
-      { x1: 1450, y1: 455, x2: 1950, y2: 455, thickness: 24, kind: 'stone', railing: true },
-
-      // Right Mirrored Academy Viaduct
-      { x1: 1940, y1: 455, x2: 2200, y2: 615, thickness: 22, kind: 'stone' },
-      { x1: 2140, y1: 615, x2: 2540, y2: 615, thickness: 24, kind: 'stone' },
-      { x1: 2540, y1: 615, x2: 2950, y2: 752, thickness: 24, kind: 'stone', railing: true },
-      { x1: 2220, y1: 870, x2: 2860, y2: 925, thickness: 22, kind: 'rock' },
-      { x1: 2950, y1: 752, x2: 3340, y2: 752, thickness: 24, kind: 'stone_spawn' },
+      // === UPPER ACADEMY SPIRE BALCONY (y=605 -> y=515, smooth 105px steps!) ===
+      { x1: 1120, y1: 665, x2: 1430, y2: 575, thickness: 22, kind: 'stone', railing: true },
+      { x1: 1480, y1: 545, x2: 1920, y2: 545, thickness: 24, kind: 'stone', railing: true },
+      { x1: 1970, y1: 575, x2: 2280, y2: 665, thickness: 22, kind: 'stone', railing: true },
     ],
     spawnWalls: [
-      { x: 410,  y: 636, w: 32, h: 116, side: 'blue' },
-      { x: 2958, y: 636, w: 32, h: 116, side: 'red' },
+      { x: 405,  y: 718, w: 30, h: 112, side: 'blue' },
+      { x: 2965, y: 718, w: 30, h: 112, side: 'red' },
     ],
     huts: [],
+    // Jump pads seated ON the solid stone decks (never floating in the void!)
     jumpPads: [
-      { x: 490,  y: GROUND_Y, vy: -920 },
-      { x: 1300, y: GROUND_Y, vy: -980 },
-      { x: 2100, y: GROUND_Y, vy: -980 },
-      { x: 2910, y: GROUND_Y, vy: -920 },
+      { x: 820,  y: 925, vy: -860 },
+      { x: 1410, y: 915, vy: -900 },
+      { x: 1990, y: 915, vy: -900 },
+      { x: 2580, y: 925, vy: -860 },
     ],
-    pickupLeft:  [{ x: 1050, y: 575 }, { x: 880, y: 845 }, { x: 1550, y: 415 }, { x: 740, y: GROUND_Y - 32 }, { x: 1500, y: 700 }],
-    pickupRight: [{ x: 2350, y: 575 }, { x: 2520, y: 845 }, { x: 1850, y: 415 }, { x: 2660, y: GROUND_Y - 32 }, { x: 1900, y: 700 }],
+    pickupLeft:  [{ x: 770, y: 685 }, { x: 960, y: 885 }, { x: 1270, y: 580 }, { x: 1550, y: 750 }, { x: 1540, y: 875 }],
+    pickupRight: [{ x: 2630, y: 685 }, { x: 2440, y: 885 }, { x: 2130, y: 580 }, { x: 1850, y: 750 }, { x: 1860, y: 875 }],
   },
 
   // =========================================================================
-  // MAP 3: Thánh Địa Cây Thần (Erdtree Sanctuary — 3400x1200)
+  // MAP 3: Thánh Địa Cây Thần (Stepped Mossy Sanctuary — Smooth 110px Tiers!)
   // =========================================================================
   erdtree: {
     id: 'erdtree',
     name: 'Thánh Địa Cây Thần',
     biome: 'erdtree',
     groundY: GROUND_Y,
-    spawnBlue: { xMin: 120, xMax: 350, y: 775 },
-    spawnRed:  { xMin: 3050, xMax: 3280, y: 775 },
+    hasBottomVoid: false,
+    lavaPit: null,
+    spawnBlue: { xMin: 120, xMax: 340, y: 850 },
+    spawnRed:  { xMin: 3060, xMax: 3280, y: 850 },
     platforms: [
-      { x1: 60,   y1: 782, x2: 450,  y2: 782, thickness: 24, kind: 'marble_spawn' },
-      { x1: 450,  y1: 782, x2: 830,  y2: 640, thickness: 24, kind: 'marble' },
-      { x1: 830,  y1: 640, x2: 1240, y2: 640, thickness: 24, kind: 'marble', railing: true },
+      // Left Spawn Terrace (y=860) + gentle descent ramp to mossy ground
+      { x1: 60,   y1: 860, x2: 430,  y2: 860, thickness: 24, kind: 'marble_spawn' },
+      { x1: 430,  y1: 860, x2: 690,  y2: 965, thickness: 22, kind: 'marble' },
+      // Mid-left Temple Colonade Terrace (y=750 — 110px above spawn!)
+      { x1: 610,  y1: 750, x2: 1090, y2: 750, thickness: 24, kind: 'marble', railing: true },
+      // Sloped mossy stone stair ascending to Upper Erdtree Root Deck (y=635)
+      { x1: 1090, y1: 750, x2: 1380, y2: 635, thickness: 22, kind: 'marble' },
 
-      // Sacred high root-canopy sanctuary bridge
-      { x1: 1020, y1: 495, x2: 1460, y2: 415, thickness: 22, kind: 'marble' },
-      { x1: 1460, y1: 415, x2: 1940, y2: 415, thickness: 24, kind: 'marble', railing: true },
-      { x1: 1940, y1: 415, x2: 2380, y2: 495, thickness: 22, kind: 'marble' },
+      // Lower Sanctuary Root Steps (y=960 -> y=855 -> y=960)
+      { x1: 880,  y1: 965, x2: 1280, y2: 890, thickness: 22, kind: 'rock' },
+      { x1: 1410, y1: 845, x2: 1990, y2: 845, thickness: 24, kind: 'marble', railing: true },
+      { x1: 2120, y1: 890, x2: 2520, y2: 965, thickness: 22, kind: 'rock' },
 
-      // Central altar & mossy root slopes
-      { x1: 1280, y1: 810, x2: 2120, y2: 810, thickness: 24, kind: 'marble', railing: true },
-      { x1: 600,  y1: 955, x2: 1140, y2: 855, thickness: 22, kind: 'rock' },
-      { x1: 2260, y1: 855, x2: 2800, y2: 955, thickness: 22, kind: 'rock' },
+      // High Sacred Altar Bridge before the Golden Erdtree (y=530 — 105px above 635!)
+      { x1: 1460, y1: 530, x2: 1940, y2: 530, thickness: 24, kind: 'marble', railing: true },
 
-      // Right mirrored temple steps
-      { x1: 2160, y1: 640, x2: 2570, y2: 640, thickness: 24, kind: 'marble', railing: true },
-      { x1: 2570, y1: 640, x2: 2950, y2: 782, thickness: 24, kind: 'marble' },
-      { x1: 2950, y1: 782, x2: 3340, y2: 782, thickness: 24, kind: 'marble_spawn' },
+      // Right Mirrored Temple Stairs
+      { x1: 2020, y1: 635, x2: 2310, y2: 750, thickness: 22, kind: 'marble' },
+      { x1: 2310, y1: 750, x2: 2790, y2: 750, thickness: 24, kind: 'marble', railing: true },
+      { x1: 2710, y1: 965, x2: 2970, y2: 860, thickness: 22, kind: 'marble' },
+      { x1: 2970, y1: 860, x2: 3340, y2: 860, thickness: 24, kind: 'marble_spawn' },
     ],
     spawnWalls: [
-      { x: 410,  y: 666, w: 32, h: 116, side: 'blue' },
-      { x: 2958, y: 666, w: 32, h: 116, side: 'red' },
+      { x: 392,  y: 748, w: 30, h: 112, side: 'blue' },
+      { x: 2978, y: 748, w: 30, h: 112, side: 'red' },
     ],
     huts: [],
     jumpPads: [
-      { x: 500,  y: GROUND_Y, vy: -930 },
-      { x: 1220, y: GROUND_Y, vy: -975 },
-      { x: 2180, y: GROUND_Y, vy: -975 },
-      { x: 2900, y: GROUND_Y, vy: -930 },
+      { x: 750,  y: GROUND_Y, vy: -950 },
+      { x: 1360, y: GROUND_Y, vy: -990 },
+      { x: 2040, y: GROUND_Y, vy: -990 },
+      { x: 2650, y: GROUND_Y, vy: -950 },
     ],
-    pickupLeft:  [{ x: 1030, y: 600 }, { x: 880, y: 860 }, { x: 1550, y: 375 }, { x: 740, y: GROUND_Y - 32 }, { x: 1460, y: 770 }],
-    pickupRight: [{ x: 2370, y: 600 }, { x: 2520, y: 860 }, { x: 1850, y: 375 }, { x: 2660, y: GROUND_Y - 32 }, { x: 1940, y: 770 }],
+    pickupLeft:  [{ x: 850, y: 710 }, { x: 1090, y: 880 }, { x: 1540, y: 490 }, { x: 960, y: GROUND_Y - 32 }, { x: 1550, y: 805 }],
+    pickupRight: [{ x: 2550, y: 710 }, { x: 2310, y: 880 }, { x: 1860, y: 490 }, { x: 2440, y: GROUND_Y - 32 }, { x: 1850, y: 805 }],
   },
 
   // =========================================================================
-  // MAP 4: Cao Nguyên Hoàng Kim (Altus Plateau — 3400x1200)
+  // MAP 4: Cao Nguyên Hoàng Kim — CENTRAL VOLCANIC LAVA CALDERA [1140..2260]!
+  // Falling into the molten lava volcano in the center bottom = Instant Death!
+  // Safe solid ground on left [0..1140] & right [2260..3400] + logical lava-crossing bridges!
   // =========================================================================
   altus: {
     id: 'altus',
     name: 'Cao Nguyên Hoàng Kim',
     biome: 'altus',
     groundY: GROUND_Y,
-    spawnBlue: { xMin: 120, xMax: 350, y: 730 },
-    spawnRed:  { xMin: 3050, xMax: 3280, y: 730 },
+    hasBottomVoid: false,
+    lavaPit: { x1: 1140, x2: 2260 }, // CENTRAL VOLCANIC LAVA PIT — FALLING IN = INSTANT DEATH!
+    spawnBlue: { xMin: 120, xMax: 340, y: 840 },
+    spawnRed:  { xMin: 3060, xMax: 3280, y: 840 },
     platforms: [
-      { x1: 60,   y1: 738, x2: 450,  y2: 738, thickness: 24, kind: 'gold_spawn' },
-      // Sweeping autumn ridge trails dipping into central golden valley
-      { x1: 450,  y1: 738, x2: 1040, y2: 885, thickness: 24, kind: 'ridge' },
-      { x1: 1040, y1: 885, x2: 1560, y2: 795, thickness: 24, kind: 'ridge' },
+      // Left Highland Spawn & Sloped Ridge descending to safe basalt shore (x=0..1140)
+      { x1: 60,   y1: 850, x2: 430,  y2: 850, thickness: 24, kind: 'gold_spawn' },
+      { x1: 430,  y1: 850, x2: 720,  y2: 965, thickness: 24, kind: 'ridge' },
 
-      // High fortress ramparts & central citadel arch
-      { x1: 660,  y1: 580, x2: 1220, y2: 535, thickness: 22, kind: 'fortress', railing: true },
-      { x1: 1430, y1: 440, x2: 1970, y2: 440, thickness: 24, kind: 'fortress', railing: true },
-      { x1: 2180, y1: 535, x2: 2740, y2: 580, thickness: 22, kind: 'fortress', railing: true },
-      { x1: 1400, y1: 675, x2: 2000, y2: 675, thickness: 22, kind: 'fortress' },
+      // Left Volcanic Rim Bastion (y=740) -> Sloped Stone Arch Crossing into Lava Zone
+      { x1: 580,  y1: 740, x2: 1050, y2: 740, thickness: 22, kind: 'fortress', railing: true },
+      // Lower Volcanic Basalt Stepping Bridge across the Lava Pit! (y=935 -> Central Obsidian Island y=910 -> y=935)
+      { x1: 990,  y1: 955, x2: 1380, y2: 925, thickness: 24, kind: 'rock' },
+      // Tactical lava vent gap (1380 -> 1510 = 130px easy jump!)
+      { x1: 1510, y1: 910, x2: 1890, y2: 910, thickness: 26, kind: 'rock', railing: true },
+      // Tactical lava vent gap (1890 -> 2020 = 130px easy jump!)
+      { x1: 2020, y1: 925, x2: 2410, y2: 955, thickness: 24, kind: 'rock' },
 
-      // Right sweeping autumn trail
-      { x1: 1840, y1: 795, x2: 2360, y2: 885, thickness: 24, kind: 'ridge' },
-      { x1: 2360, y1: 885, x2: 2950, y2: 738, thickness: 24, kind: 'ridge' },
-      { x1: 2950, y1: 738, x2: 3340, y2: 738, thickness: 24, kind: 'gold_spawn' },
+      // Mid-Height Lava Viaduct Span (y=765 — safely spans over the molten caldera!)
+      { x1: 1180, y1: 785, x2: 1530, y2: 745, thickness: 22, kind: 'fortress', railing: true },
+      { x1: 1870, y1: 745, x2: 2220, y2: 785, thickness: 22, kind: 'fortress', railing: true },
+
+      // Upper Golden Citadel Bridge over the Volcano (y=615 — 125px above 740!)
+      { x1: 1380, y1: 615, x2: 2020, y2: 615, thickness: 24, kind: 'fortress', railing: true },
+
+      // Right Mirrored Highland Fortress & Basalt Shore (x=2260..3400)
+      { x1: 2350, y1: 740, x2: 2820, y2: 740, thickness: 22, kind: 'fortress', railing: true },
+      { x1: 2680, y1: 965, x2: 2970, y2: 850, thickness: 24, kind: 'ridge' },
+      { x1: 2970, y1: 850, x2: 3340, y2: 850, thickness: 24, kind: 'gold_spawn' },
     ],
     spawnWalls: [
-      { x: 410,  y: 622, w: 32, h: 116, side: 'blue' },
-      { x: 2958, y: 622, w: 32, h: 116, side: 'red' },
+      { x: 392,  y: 738, w: 30, h: 112, side: 'blue' },
+      { x: 2978, y: 738, w: 30, h: 112, side: 'red' },
     ],
     huts: [],
+    // Jump pads placed safely on solid shores & central obsidian island!
     jumpPads: [
-      { x: 560,  y: GROUND_Y, vy: -950 },
-      { x: 1340, y: GROUND_Y, vy: -985 },
-      { x: 2060, y: GROUND_Y, vy: -985 },
-      { x: 2840, y: GROUND_Y, vy: -950 },
+      { x: 840,  y: GROUND_Y, vy: -950 },
+      { x: 1090, y: GROUND_Y, vy: -920 },
+      { x: 1700, y: 910,      vy: -900 },
+      { x: 2310, y: GROUND_Y, vy: -920 },
+      { x: 2560, y: GROUND_Y, vy: -950 },
     ],
-    pickupLeft:  [{ x: 940, y: 515 }, { x: 1050, y: 845 }, { x: 1540, y: 400 }, { x: 820, y: GROUND_Y - 32 }, { x: 1500, y: 635 }],
-    pickupRight: [{ x: 2460, y: 515 }, { x: 2350, y: 845 }, { x: 1860, y: 400 }, { x: 2580, y: GROUND_Y - 32 }, { x: 1900, y: 635 }],
+    pickupLeft:  [{ x: 820, y: 700 }, { x: 1190, y: 895 }, { x: 1360, y: 720 }, { x: 1520, y: 575 }, { x: 960, y: GROUND_Y - 32 }],
+    pickupRight: [{ x: 2580, y: 700 }, { x: 2210, y: 895 }, { x: 2040, y: 720 }, { x: 1880, y: 575 }, { x: 2440, y: GROUND_Y - 32 }],
   },
 };
 

@@ -1,6 +1,6 @@
 // Client UI Screens, Lobby, Practice Sandbox, 5s Spawn Loadout Picker, Dynamic HUD, Fullscreen & Tab KDA
 
-import { CLASS_LIST, CLASSES, getDynamicUltMeta } from './constants.js';
+import { CLASS_LIST, CLASSES, getDynamicSkillMeta } from './constants.js';
 import { MAP_LIST, getMap } from './maps.js';
 import { audio } from './audio.js';
 import { state, isRoomHost, resetMatchWorld } from './state.js';
@@ -131,7 +131,7 @@ export function requestWeaponSelect(idx) {
 
   h.weaponIdx = idx;
   h.chargingBow = false; h.bowCharge = 0; h.bowStaminaSpent = 0;
-  h.spearUltAiming = false; h.spearUltCharge = 0; h.rComboWindow = 0;
+  h.spearUltAiming = false; h.spearUltCharge = 0; h.swordSpinTimer = 0; h.swordDashTimer = 0; h.qEmpowerTimer = 0;
   if (state.onlineConnected && !isRoomHost()) {
     state.desiredWeaponIdx = idx;
   }
@@ -176,33 +176,43 @@ export function rebuildGameHUD() {
     prepCards.appendChild(card);
   });
 
-  // Dynamic R Skill Name & Color for BOTH Vanguard & Mage weapons!
+  // Dynamic Q & R Skill Names, Colors & Passives for Vanguard & Mage weapons!
   const sh = document.getElementById('skillHudBar');
   sh.innerHTML = '';
   def.skills.forEach(sk => {
-    let displayName = sk.name;
-    let displayColor = sk.color;
-    if (sk.slot === 'R') {
-      const dyn = getDynamicUltMeta(h.cls, h.weaponIdx);
-      displayName = dyn.name;
-      displayColor = dyn.color;
-    }
+    const dyn = getDynamicSkillMeta(h.cls, h.weaponIdx, sk.slot);
+    const displayName = dyn.name || sk.name;
+    const displayColor = dyn.color || sk.color;
+    const isPassive = !!(sk.passive || dyn.passive);
+    const subCost = (isPassive && sk.slot === 'Q') ? 'Luôn bật • Đánh lan + Choáng' : `${sk.cost} • CD ${sk.cd}s`;
     const btn = document.createElement('button');
-    btn.className = 'relative overflow-hidden text-left px-3 py-1.5 rounded-xl bg-slate-950/90 text-white border border-white/20 shadow-lg min-w-[146px] cursor-pointer hover:brightness-110 active:scale-95 transition backdrop-blur-sm';
+    btn.className = `relative overflow-hidden text-left px-3 py-1.5 rounded-xl bg-slate-950/90 text-white border border-white/20 shadow-lg min-w-[152px] ${isPassive ? 'cursor-default' : 'cursor-pointer hover:brightness-110 active:scale-95'} transition backdrop-blur-sm`;
     btn.innerHTML = `
       <div id="skillCdFill_${sk.slot}" class="cd-bar pointer-events-none absolute inset-y-0 left-0 bg-white/15" style="width:0%"></div>
       <div class="relative flex items-center justify-between gap-2 text-[10px] font-bold">
-        <span class="px-1.5 py-0.2 rounded" style="background:${displayColor}">${sk.passive ? 'NỘI TẠI' : sk.slot}</span>
-        <span id="skillCdText_${sk.slot}" class="font-mono text-emerald-300">SẴN SÀNG</span>
+        <span class="px-1.5 py-0.2 rounded" style="background:${displayColor}">${isPassive ? 'NỘI TẠI' : sk.slot}</span>
+        <span id="skillCdText_${sk.slot}" class="font-mono text-emerald-300">${isPassive ? 'LUÔN BẬT' : 'SẴN SÀNG'}</span>
       </div>
       <div class="relative text-xs font-black mt-0.5 truncate">${displayName}</div>
-      <div class="relative text-[10px] text-slate-300">${sk.cost} • CD ${sk.cd}s</div>
+      <div class="relative text-[10px] text-slate-300">${subCost}</div>
     `;
-    if (!sk.passive) {
-      btn.onclick = () => {
-        if (sk.slot === 'Q') state.pendingActions.q = true;
-        else if (sk.slot === 'R') state.pendingActions.r = true;
-      };
+    if (!isPassive) {
+      if (h.cls === 'vanguard' && dyn.id === 'spear' && sk.slot === 'R') {
+        btn.onmousedown = () => { state.keys['KeyR'] = true; state.pendingActions.r = true; };
+        const releaseR = () => {
+          if (state.keys['KeyR']) {
+            state.keys['KeyR'] = false;
+            state.pendingActions.rRelease = true;
+          }
+        };
+        btn.onmouseup = releaseR;
+        btn.onmouseleave = releaseR;
+      } else {
+        btn.onclick = () => {
+          if (sk.slot === 'Q') state.pendingActions.q = true;
+          else if (sk.slot === 'R') state.pendingActions.r = true;
+        };
+      }
     }
     sh.appendChild(btn);
   });
@@ -246,11 +256,12 @@ export function updatePlayerHUD() {
 
   const badges = [];
   if (h.spawnPrepTimer > 0) badges.push(`🛡️ ${h.spawnPrepTimer.toFixed(1)}s`);
-  if (h.qEmpowerTimer > 0) badges.push('✨ Q Cường hóa');
+  if (h.qEmpowerTimer > 0) badges.push('✨ Thương Sáng');
+  if (h.swordSpinTimer > 0) badges.push(`🌀 Xoay ${h.swordSpinTimer.toFixed(1)}s`);
   if (h.freeze > 0) badges.push('🧊 Băng');
   if (h.burn > 0) badges.push('🔥 Cháy');
   if (h.antiHeal > 0) badges.push('💔 -30%');
-  if (h.stealthMode === 'invisible') badges.push('👻 Vô hình');
+  if (h.stealthMode === 'invisible') badges.push('👻 Vô hình (+Tầm)');
   else if (h.stealthMode === 'stealth') badges.push('🌫️ Tàng hình');
   document.getElementById('hudExtraBadge').textContent = badges.join(' ');
 
@@ -262,26 +273,34 @@ export function updatePlayerHUD() {
   }
 
   def.skills.forEach(sk => {
+    const dyn = getDynamicSkillMeta(h.cls, h.weaponIdx, sk.slot);
+    const isPassive = !!(sk.passive || dyn.passive);
     const cdVal = sk.slot === 'Q' ? h.cdQ : (sk.slot === 'R' ? h.cdR : h.cdStealth);
     const fillEl = document.getElementById(`skillCdFill_${sk.slot}`);
     const textEl = document.getElementById(`skillCdText_${sk.slot}`);
     if (!fillEl || !textEl) return;
 
-    if (sk.slot === 'Q' && h.cls === 'vanguard' && h.qEmpowerTimer > 0) {
-      fillEl.style.width = `${(h.qEmpowerTimer / 6.5) * 100}%`;
-      textEl.textContent = '✨ CƯỜNG HÓA!';
+    if (sk.slot === 'Q' && h.cls === 'vanguard' && isPassive) {
+      fillEl.style.width = '100%';
+      textEl.textContent = 'LUÔN BẬT';
       textEl.className = 'font-mono text-amber-300';
       return;
     }
-    if (sk.slot === 'R' && h.cls === 'vanguard' && h.rComboWindow > 0) {
-      fillEl.style.width = `${(h.rComboWindow / 3.0) * 100}%`;
-      textEl.textContent = `LẦN 2 (${h.rComboWindow.toFixed(1)}s)`;
+    if (sk.slot === 'Q' && h.cls === 'vanguard' && h.qEmpowerTimer > 0) {
+      fillEl.style.width = `${(h.qEmpowerTimer / 2.0) * 100}%`;
+      textEl.textContent = `✨ SÁNG ${h.qEmpowerTimer.toFixed(1)}s`;
+      textEl.className = 'font-mono text-amber-300';
+      return;
+    }
+    if (sk.slot === 'R' && h.cls === 'vanguard' && h.swordSpinTimer > 0) {
+      fillEl.style.width = `${(h.swordSpinTimer / 3.0) * 100}%`;
+      textEl.textContent = `🌀 XOAY ${h.swordSpinTimer.toFixed(1)}s`;
       textEl.className = 'font-mono text-sky-300';
       return;
     }
     if (sk.slot === 'R' && h.cls === 'vanguard' && h.spearUltAiming) {
       fillEl.style.width = `${h.spearUltCharge * 100}%`;
-      textEl.textContent = `GIỮ CHUỘT ${Math.round(h.spearUltCharge * 100)}%`;
+      textEl.textContent = `GIỮ R: ${Math.round(h.spearUltCharge * 100)}%`;
       textEl.className = 'font-mono text-rose-300';
       return;
     }
@@ -292,7 +311,7 @@ export function updatePlayerHUD() {
       textEl.className = 'font-mono text-amber-300';
     } else {
       fillEl.style.width = '0%';
-      if (sk.passive) {
+      if (isPassive) {
         const waitSec = CLASSES.archer.stealthWaitSec;
         if (h.stealthMode === 'invisible') textEl.textContent = 'VÔ HÌNH!';
         else if (h.stealthMode === 'stealth') textEl.textContent = 'TÀNG HÌNH';
@@ -662,7 +681,7 @@ export function bindClientUI() {
     h.maxHp = def.maxHp; h.hp = def.maxHp;
     h.maxRes = def.maxRes; h.res = def.maxRes;
     h.cdQ = 0; h.cdR = 0; h.cdStealth = 0;
-    h.qEmpowerTimer = 0; h.rComboWindow = 0; h.spearUltAiming = false; h.spearUltCharge = 0;
+    h.qEmpowerTimer = 0; h.swordSpinTimer = 0; h.swordDashTimer = 0; h.spearUltAiming = false; h.spearUltCharge = 0; h.spearThrowAnim = 0;
     h.longAmmo = 1; h.longReload = 0; h.xbowAmmo = 4; h.xbowReload = 0; h.shortAmmo = 8; h.shortReload = 0;
     h.chargingBow = false; h.bowCharge = 0; h.stealthMode = 'none'; h.stealthLevel = 0; h.crouchStillTimer = 0; h.blocking = false;
     rebuildGameHUD();

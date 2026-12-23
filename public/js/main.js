@@ -1,4 +1,4 @@
-// Main Bootstrap — Three.js 3D Engine + Crisp 2D HUD Overlay + Double-Tap S + 60/144fps Loop
+// Main Bootstrap — Three.js 3D Engine + Crisp 2D HUD Overlay + Hold-R Spear + NO Double-Tap S + 60/144fps Loop
 
 import { state, isRoomHost } from './state.js';
 import { audio } from './audio.js';
@@ -25,8 +25,6 @@ const engine = new ThreeGameEngine(webglCanvas);
 const mapBuilder = new Map3DBuilder(engine.scene);
 const charManager = new Character3DManager(engine.scene);
 const vfxManager = new Vfx3DManager(engine.scene);
-
-let lastSTapMs = 0; // Double-tap S detector restored!
 
 function resizeCanvases() {
   const w = Math.max(560, window.innerWidth);
@@ -80,7 +78,7 @@ function updateWorld(dt) {
     if (state.netSyncTimer >= 0.033 && state.myHero) {
       state.netSyncTimer = 0;
       sendWS({ type: 'player_input', input: buildLocalInput(state.myHero) });
-      state.pendingActions = { q: false, r: false, f: false, tapAttack: false, bowRelease: false, dropTap: false, spearRelease: false };
+      state.pendingActions = { q: false, r: false, rRelease: false, f: false, tapAttack: false, bowRelease: false };
     }
     stepClientInterpolation(dt);
     stepVisualFX(dt);
@@ -113,7 +111,7 @@ function updateWorld(dt) {
   updatePlayerHUD();
 }
 
-// --- KEYBOARD & MOUSE INPUTS (Double-Tap S Restored! Hold Tab = KDA!) ---
+// --- KEYBOARD & MOUSE INPUTS (NO Double-Tap S! Hold R for Vanguard Spear Ult! Hold Tab = KDA!) ---
 window.addEventListener('keydown', (e) => {
   if (state.screen !== 'game') return;
 
@@ -130,26 +128,15 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
   }
 
-  // Double-Tap S (or ArrowDown) within 330ms drops down through platform!
-  if ((e.code === 'KeyS' || e.code === 'ArrowDown') && !e.repeat) {
-    const now = performance.now();
-    if (now - lastSTapMs < 330) {
-      state.pendingActions.dropTap = true;
-      lastSTapMs = 0;
-    } else {
-      lastSTapMs = now;
-    }
-  }
-
   state.keys[e.code] = true;
   if (!state.myHero || state.myHero.downed) return;
 
   if (e.code === 'Digit1') requestWeaponSelect(0);
   if (e.code === 'Digit2') requestWeaponSelect(1);
   if (e.code === 'Digit3') requestWeaponSelect(2);
-  if (e.code === 'KeyQ') state.pendingActions.q = true;
-  if (e.code === 'KeyR') state.pendingActions.r = true;
-  if (e.code === 'KeyF') state.pendingActions.f = true;
+  if (e.code === 'KeyQ' && !e.repeat) state.pendingActions.q = true;
+  if (e.code === 'KeyR' && !e.repeat) state.pendingActions.r = true;
+  if (e.code === 'KeyF' && !e.repeat) state.pendingActions.f = true;
 });
 
 window.addEventListener('keyup', (e) => {
@@ -159,10 +146,14 @@ window.addEventListener('keyup', (e) => {
     renderKdaOverlay();
     return;
   }
+  if (e.code === 'KeyR' && state.keys['KeyR']) {
+    state.pendingActions.rRelease = true;
+  }
   state.keys[e.code] = false;
 });
 
 window.addEventListener('blur', () => {
+  if (state.keys['KeyR']) state.pendingActions.rRelease = true;
   Object.keys(state.keys).forEach(k => state.keys[k] = false);
   state.mouse.down = false;
   state.mouse.rightDown = false;
@@ -197,7 +188,6 @@ window.addEventListener('mouseup', (e) => {
   if (e.button === 0) {
     state.mouse.down = false;
     state.pendingActions.bowRelease = true;
-    state.pendingActions.spearRelease = true;
   }
 });
 

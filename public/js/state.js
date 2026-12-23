@@ -1,4 +1,4 @@
-// Centralized Client, Network, Match, Entity & FX State (v6 Three.js 3400x1200 Edition)
+// Centralized Client, Network, Match, Entity & FX State (v7 — Solid Maps, Hazards & Refined Skills)
 
 import { CLASSES, SPAWN_PREP_TIME } from './constants.js';
 import { getMap } from './maps.js';
@@ -6,13 +6,11 @@ import { getMap } from './maps.js';
 let nextHeroId = 1;
 
 export const state = {
-  // Viewport dimensions
   VW: 1280,
   VH: 720,
 
-  // Client navigation & network state
   screen: 'home', // 'home' | 'lobby' | 'game'
-  playMode: '3v3', // '3v3' | 'practice'
+  playMode: '3v3',
   ws: null,
   onlineConnected: false,
   myClientId: 'LOCAL_HOST',
@@ -21,11 +19,8 @@ export const state = {
   netSyncTimer: 0,
   rttMs: 0,
   pingTimer: 0,
-
-  // Non-host local desired weapon index during spawn prep
   desiredWeaponIdx: null,
 
-  // Practice Sandbox options
   practiceOpts: {
     godMode: true,
     infRes: true,
@@ -33,7 +28,6 @@ export const state = {
     botFight: false,
   },
 
-  // Active Match state
   activeMapId: 'village',
   heroes: [],
   myHero: null,
@@ -43,9 +37,8 @@ export const state = {
   matchOver: false,
   time: 0,
   screenShake: 0,
-  cam: { x: 600, y: 700, zoom: 1.0, targetZoom: 1.0 },
+  cam: { x: 600, y: 740, zoom: 1.0, targetZoom: 1.0 },
 
-  // Live world entities & VFX
   projectiles: [],
   shieldWalls: [],
   healCircles: [],
@@ -59,23 +52,18 @@ export const state = {
   killfeedItems: [],
   healthPickups: [],
 
-  // Epic Announcer banner state
   announcerBanner: null,
-
-  // Reliable one-shot events queued by Host & flushed to peers on 30Hz snapshots
   outgoingNetEvents: [],
 
-  // Input state (double-tap S drop-through restored!)
+  // Input state (NO double-tap S! Added rHeld & rRelease for Vanguard Spear Hold-R Ultimate!)
   keys: {},
   tabHeld: false,
-  mouse: { sx: 640, sy: 360, wx: 640, wy: 700, down: false, rightDown: false },
+  mouse: { sx: 640, sy: 360, wx: 640, wy: 740, down: false, rightDown: false },
   pendingActions: {
-    q: false, r: false, f: false,
+    q: false, r: false, rRelease: false, f: false,
     tapAttack: false, bowRelease: false,
-    dropTap: false, spearRelease: false,
   },
 
-  // Callbacks wired by UI & Three.js scene
   uiHooks: {
     onScoreClock: null,
     onKillfeed: null,
@@ -131,30 +119,26 @@ export function createHero(slot, mapId = state.activeMapId, withSpawnPrep = fals
     aimAngle: slot.team === 'blue' ? 0 : Math.PI,
     onGround: false,
     crouching: false,
-    dropTimer: 0, // Restored double-tap S drop-through timer!
     blocking: false,
 
-    // 5s Base Spawn Prep & Weapon Lock
     spawnPrepTimer: withSpawnPrep ? SPAWN_PREP_TIME : 0,
     weaponLocked: false,
 
-    // Vitals & Resources
     hp: def.maxHp,
     maxHp: def.maxHp,
     res: def.maxRes,
     maxRes: def.maxRes,
     killBoostTimer: 0,
 
-    // KDA & Multi-Kill tracking
     kills: 0,
     deaths: 0,
     assists: 0,
     damageLog: {},
+    lastDamagedBy: null, // { id, t } for environmental Lava/Abyss kill credit!
     lastHealedBy: null,
     multiKillCount: 0,
     multiKillTimer: 0,
 
-    // Cooldowns & Attack animation
     cdQ: 0,
     cdR: 0,
     cdStealth: 0,
@@ -162,17 +146,19 @@ export function createHero(slot, mapId = state.activeMapId, withSpawnPrep = fals
     attackAnim: 0,
     attackAnimMax: 0.35,
 
-    // v6 Vanguard Empower & 3 Weapon Ultimates
-    qEmpowerTimer: 0,      // Q empowers next basic attack of Sword / Spear / Hammer (+dmg & self-heal!)
-    rComboWindow: 0,       // 3.0s window for Sword R stage 2 circular AoE spin!
-    swordDashTimer: 0,     // Sword R stage 1 straight thrust dash
+    // v7 Vanguard Weapon-Specific Q & R states:
+    qEmpowerTimer: 0,      // Spear Q: 2.0s weapon glow empowering next basic thrust
+    swordDashTimer: 0,     // Sword Q: short thrust dash
     swordDashDir: 1,
     swordDashHitIds: null,
-    swordSpinTimer: 0,     // Sword R stage 2 360° circular AoE spin visual
-    spearUltAiming: false, // Spear R hold-mouse range charging mode
-    spearUltCharge: 0,     // 0..1 charge (280px -> 1020px)
+    swordSpinTimer: 0,     // Sword R: 3.0s mobile horizontal sword spin!
+    swordSpinElapsed: 0,
+    swordSpinTick: 0,
+    spearUltAiming: false, // Spear R: hold R to raise spear & grow lock range -> release R to hurl guaranteed hit!
+    spearUltCharge: 0,
+    spearThrowAnim: 0,     // Post-release spear throwing follow-through pose!
 
-    // Archer ammo & 2-tier stealth ('none' | 'stealth' | 'invisible')
+    // Archer ammo & stealth ('none' | 'stealth' | 'invisible')
     chargingBow: false,
     bowCharge: 0,
     bowStaminaSpent: 0,
@@ -199,9 +185,10 @@ export function createHero(slot, mapId = state.activeMapId, withSpawnPrep = fals
     marked: 0, markedByTeam: null,
     antiHeal: 0,
 
-    // Downed & Visual polish
+    // Downed & Hazard death state
     downed: false,
     downedTimer: 0,
+    hazardDead: false, // If killed by Lava/Abyss, cannot be revived inside hazard!
     runPhase: 0,
     hitFlash: 0,
     healFlash: 0,
@@ -249,15 +236,29 @@ export function resetMatchWorld(slots, mode, mapId, durationMin) {
   state.myHero = state.heroes.find(h => h.clientId === state.myClientId) || state.heroes[0];
 
   if (mode === 'practice') {
-    state.heroes[0].x = 920; state.heroes[0].y = 635;
-    if (state.heroes[1]) { state.heroes[1].x = 760; state.heroes[1].y = 635; }
-    if (state.heroes[2]) { state.heroes[2].x = 1620; state.heroes[2].y = 720; }
-    if (state.heroes[3]) { state.heroes[3].x = 1840; state.heroes[3].y = 720; }
+    const map = getMap(state.activeMapId);
+    // Safe elevated practice coordinates that work cleanly on ALL 4 maps (even Liurnia abyss & Altus lava!)
+    if (map.id === 'liurnia') {
+      state.heroes[0].x = 880; state.heroes[0].y = 900;
+      if (state.heroes[1]) { state.heroes[1].x = 740; state.heroes[1].y = 900; }
+      if (state.heroes[2]) { state.heroes[2].x = 1580; state.heroes[2].y = 890; }
+      if (state.heroes[3]) { state.heroes[3].x = 1820; state.heroes[3].y = 890; }
+    } else if (map.id === 'altus') {
+      state.heroes[0].x = 840; state.heroes[0].y = 720;
+      if (state.heroes[1]) { state.heroes[1].x = 690; state.heroes[1].y = 720; }
+      if (state.heroes[2]) { state.heroes[2].x = 1640; state.heroes[2].y = 890; }
+      if (state.heroes[3]) { state.heroes[3].x = 1800; state.heroes[3].y = 890; }
+    } else {
+      state.heroes[0].x = 880; state.heroes[0].y = 720;
+      if (state.heroes[1]) { state.heroes[1].x = 730; state.heroes[1].y = 720; }
+      if (state.heroes[2]) { state.heroes[2].x = 1600; state.heroes[2].y = 820; }
+      if (state.heroes[3]) { state.heroes[3].x = 1810; state.heroes[3].y = 820; }
+    }
     state.heroes.forEach(h => { h.netTargetX = h.x; h.netTargetY = h.y; });
   }
 
   state.cam.x = state.myHero.x;
-  state.cam.y = state.myHero.y - 70;
+  state.cam.y = state.myHero.y - 75;
 
   if (state.uiHooks.onMapLoaded) state.uiHooks.onMapLoaded(state.activeMapId);
 }

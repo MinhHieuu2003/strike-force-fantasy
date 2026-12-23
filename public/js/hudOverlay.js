@@ -1,10 +1,13 @@
-// Crisp 2D Transparent HUD Overlay Projected 1:1 Over Three.js 3D Scene:
-// - Zero-blur Overhead HP bars, Names, Reload/Charge/Stealth bars, Status badges, Floating Damage Texts
-// - Live Skill Targeting Telegraphs (Vanguard Spear Charge Range + <10% Execute Indicator, Sword Spin Preview, Hammer Lock, Cleric Lock)
-// - Epic Announcer Banner (DOUBLE KILL / TRIPLE KILL / CLEAN!), Sloped 3400x1200 Mini-map & SFH Crosshair!
+// v7 Crisp 2D Transparent HUD Overlay Projected 1:1 Over Three.js 3D Scene:
+// - Vanguard Spear Hold-R Expanding Lock Range + Pulsing 100%-Hit Reticle + <10% Execute Marker
+// - Vanguard Sword R 3.0s Spinning Escalating Countdown Halo
+// - Archer Vô Hình Extended Sniper Sightline (1350px boosted range!)
+// - Bright 2D Additive Lightning Glow Pass (ensures Mage Lightning & Thunderstorm pop vividly over any bright sky!)
+// - Overhead HP bars, Names, Reload/Charge/Stealth bars, Status badges, Floating Damage Texts
+// - Sloped 3400x1200 Mini-map with Volcanic Lava Pit (Altus) & Abyss Void (Liurnia) Hazard Indicators!
 
 import {
-  WORLD_W, WORLD_H, INK, CLASSES,
+  WORLD_W, WORLD_H, GROUND_Y, INK, CLASSES,
   HERO_SHOULDER_STAND, HERO_SHOULDER_CROUCH,
 } from './constants.js';
 import { getMap } from './maps.js';
@@ -17,52 +20,114 @@ export function renderHudOverlay(ctx, engine) {
   const { VW, VH, mouse, myHero } = state;
   ctx.clearRect(0, 0, VW, VH);
 
+  // 0. Additive Electric Lightning Flash Pass (makes Mage Lightning & Sấm Sét ultra-clear over bright skies!)
+  if (state.lightningArcs.length > 0) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (const arc of state.lightningArcs) {
+      if (!arc.pts || arc.pts.length < 2) continue;
+      const a = clamp(arc.life / arc.maxLife, 0, 1);
+      const scrPts = [];
+      for (let k = 0; k < arc.pts.length - 1; k++) {
+        const p1 = arc.pts[k], p2 = arc.pts[k + 1];
+        const sub = 4;
+        const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y) || 1;
+        const nx = -(p2.y - p1.y) / dist, ny = (p2.x - p1.x) / dist;
+        if (k === 0) scrPts.push(engine.world2DToScreen(p1.x, p1.y, 0.55));
+        for (let s = 1; s <= sub; s++) {
+          const t = s / sub;
+          const off = s === sub ? 0 : Math.sin(s * 13.7 + k * 7.1 + Math.floor(state.time * 32)) * 20;
+          scrPts.push(engine.world2DToScreen(p1.x + (p2.x - p1.x) * t + nx * off, p1.y + (p2.y - p1.y) * t + ny * off, 0.55));
+        }
+      }
+      ctx.globalAlpha = a * 0.62;
+      ctx.strokeStyle = arc.color || '#38bdf8';
+      ctx.lineWidth = (arc.width || 8) * 1.45;
+      ctx.beginPath();
+      scrPts.forEach((sp, idx) => idx === 0 ? ctx.moveTo(sp.x, sp.y) : ctx.lineTo(sp.x, sp.y));
+      ctx.stroke();
+
+      ctx.globalAlpha = a * 0.92;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = Math.max(2.2, (arc.width || 8) * 0.42);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   // 1. Live Skill Targeting Telegraphs in Projected 3D Screen Space!
   if (myHero && !myHero.downed && myHero.spawnPrepTimer <= 0) {
     const wId = CLASSES[myHero.cls].weapons[myHero.weaponIdx].id;
 
-    // A. Vanguard Spear R: Growing Range Aiming Telegraph + <10% HP Execute Markers!
+    // A. Vanguard Spear Hold-R: Expanding Range Circle + Cursor-Locked Guaranteed Hit Reticle!
     if (myHero.cls === 'vanguard' && wId === 'spear' && myHero.spearUltAiming) {
       const sy = myHero.y - (myHero.crouching ? HERO_SHOULDER_CROUCH : HERO_SHOULDER_STAND);
       const range = CLASSES.vanguard.spearMinRange + myHero.spearUltCharge * (CLASSES.vanguard.spearMaxRange - CLASSES.vanguard.spearMinRange);
-      const endX = myHero.x + Math.cos(myHero.aimAngle) * range;
-      const endY = sy + Math.sin(myHero.aimAngle) * range;
-      const p0 = engine.world2DToScreen(myHero.x, sy, 0.2);
-      const p1 = engine.world2DToScreen(endX, endY, 0.2);
+      const c = engine.world2DToScreen(myHero.x, sy, 0.2);
+      const edge = engine.world2DToScreen(myHero.x + range, sy, 0.2);
+      const rPx = Math.abs(edge.x - c.x);
+
+      const locked = findVanguardUltTarget(myHero, mouse.wx, mouse.wy, range);
+      const endPt = locked
+        ? engine.world2DToScreen(locked.x, locked.y - 36, 0.25)
+        : engine.world2DToScreen(myHero.x + Math.cos(myHero.aimAngle) * range, sy + Math.sin(myHero.aimAngle) * range, 0.2);
 
       ctx.save();
-      const grad = ctx.createLinearGradient(p0.x, p0.y, p1.x, p1.y);
-      grad.addColorStop(0, 'rgba(251, 191, 36, 0.9)');
-      grad.addColorStop(1, 'rgba(244, 63, 94, 0.95)');
+      // Expanding range boundary ring
+      ctx.strokeStyle = 'rgba(251, 113, 133, 0.42)';
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([10, 7]);
+      ctx.beginPath(); ctx.arc(c.x, c.y, rPx, 0, Math.PI * 2); ctx.stroke();
+
+      // Glowing spear throw trajectory line
+      const grad = ctx.createLinearGradient(c.x, c.y, endPt.x, endPt.y);
+      grad.addColorStop(0, 'rgba(253, 224, 71, 0.95)');
+      grad.addColorStop(1, 'rgba(244, 63, 94, 0.98)');
       ctx.strokeStyle = grad;
       ctx.lineWidth = 4 + myHero.spearUltCharge * 3;
-      ctx.setLineDash([12, 6]);
-      ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
+      ctx.setLineDash(locked ? [] : [12, 6]);
+      ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.lineTo(endPt.x, endPt.y); ctx.stroke();
       ctx.setLineDash([]);
 
-      // Spear destination ring
-      ctx.strokeStyle = '#fb7185'; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.arc(p1.x, p1.y, 16 + Math.sin(state.time * 12) * 3, 0, Math.PI * 2); ctx.stroke();
-      ctx.font = '900 12px sans-serif'; ctx.textAlign = 'center'; ctx.strokeStyle = INK; ctx.lineWidth = 3;
-      const lbl = `🔱 TẦM ${Math.round(range / 36)}m (${Math.round(myHero.spearUltCharge * 100)}%) • Thả chuột phóng!`;
-      ctx.strokeText(lbl, p1.x, p1.y - 24);
-      ctx.fillStyle = '#fda4af'; ctx.fillText(lbl, p1.x, p1.y - 24);
+      if (locked) {
+        const isExec = (locked.hp / locked.maxHp) < 0.10;
+        const pulseR = 30 + Math.sin(state.time * 14) * 4;
+        ctx.strokeStyle = isExec ? '#f43f5e' : '#fde047';
+        ctx.lineWidth = 3.6;
+        ctx.beginPath(); ctx.arc(endPt.x, endPt.y, pulseR, 0, Math.PI * 2); ctx.stroke();
+        ctx.font = '900 12px sans-serif'; ctx.textAlign = 'center'; ctx.strokeStyle = INK; ctx.lineWidth = 3.5;
+        const lbl = isExec ? `💀 THẢ R: KẾT LIỄU ${locked.name}!` : `🔱 KHÓA ${locked.name} (TRÚNG 100%) — THẢ R!`;
+        ctx.strokeText(lbl, endPt.x, endPt.y - 38);
+        ctx.fillStyle = isExec ? '#fb7185' : '#fde047';
+        ctx.fillText(lbl, endPt.x, endPt.y - 38);
+      } else {
+        ctx.font = '900 12px sans-serif'; ctx.textAlign = 'center'; ctx.strokeStyle = INK; ctx.lineWidth = 3.2;
+        const lbl = `🔱 GIỮ R VẬN SỨC: ${Math.round(myHero.spearUltCharge * 100)}% (${Math.round(range / 36)}m)`;
+        ctx.strokeText(lbl, endPt.x, endPt.y - 22);
+        ctx.fillStyle = '#fda4af'; ctx.fillText(lbl, endPt.x, endPt.y - 22);
+      }
       ctx.restore();
     }
 
-    // B. Vanguard Sword R Stage 2 Preview Ring (3s window!)
-    if (myHero.cls === 'vanguard' && wId === 'sword' && myHero.rComboWindow > 0) {
-      const c = engine.world2DToScreen(myHero.x, myHero.y - 34, 0.1);
-      const edge = engine.world2DToScreen(myHero.x + 168, myHero.y - 34, 0.1);
+    // B. Vanguard Sword R Active 3.0s Mobile Spin Countdown Ring!
+    if (myHero.cls === 'vanguard' && wId === 'sword' && myHero.swordSpinTimer > 0) {
+      const c = engine.world2DToScreen(myHero.x, myHero.y - 34, 0.2);
+      const edge = engine.world2DToScreen(myHero.x + 152, myHero.y - 34, 0.2);
       const rPx = Math.abs(edge.x - c.x);
+      const prog = clamp(1 - myHero.swordSpinTimer / 3.0, 0, 1);
       ctx.save();
-      ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.5; ctx.setLineDash([8, 6]);
+      ctx.strokeStyle = prog > 0.6 ? '#fde047' : '#38bdf8';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([12, 6]);
       ctx.beginPath(); ctx.arc(c.x, c.y, rPx, 0, Math.PI * 2); ctx.stroke();
       ctx.setLineDash([]);
-      ctx.font = '900 12px sans-serif'; ctx.textAlign = 'center'; ctx.strokeStyle = INK; ctx.lineWidth = 3;
-      const lbl = `🌀 NHẤN R LẦN 2: XOAY KIẾM (${myHero.rComboWindow.toFixed(1)}s)`;
+      ctx.font = '900 12px sans-serif'; ctx.textAlign = 'center'; ctx.strokeStyle = INK; ctx.lineWidth = 3.2;
+      const lbl = `🌀 BÃO KIẾM XOAY: ${myHero.swordSpinTimer.toFixed(1)}s • ST TĂNG DẦN!`;
       ctx.strokeText(lbl, c.x, c.y - rPx - 8);
-      ctx.fillStyle = '#7dd3fc'; ctx.fillText(lbl, c.x, c.y - rPx - 8);
+      ctx.fillStyle = prog > 0.6 ? '#fde047' : '#7dd3fc';
+      ctx.fillText(lbl, c.x, c.y - rPx - 8);
       ctx.restore();
     }
 
@@ -101,13 +166,17 @@ export function renderHudOverlay(ctx, engine) {
       }
     }
 
-    // E. Archer Sniper Sightline while Vô Hình / Tàng Hình
+    // E. Archer Sniper Sightline (Extended 1350px boosted range while Vô Hình!)
     if (myHero.cls === 'archer' && myHero.stealthMode !== 'none') {
       const sy = myHero.y - (myHero.crouching ? HERO_SHOULDER_CROUCH : HERO_SHOULDER_STAND);
+      const isInvis = myHero.stealthMode === 'invisible';
+      const sightLen = isInvis ? 1350 : 780;
       const p0 = engine.world2DToScreen(myHero.x, sy, 0.2);
-      const p1 = engine.world2DToScreen(myHero.x + Math.cos(myHero.aimAngle) * 850, sy + Math.sin(myHero.aimAngle) * 850, 0.2);
+      const p1 = engine.world2DToScreen(myHero.x + Math.cos(myHero.aimAngle) * sightLen, sy + Math.sin(myHero.aimAngle) * sightLen, 0.2);
       ctx.save();
-      ctx.strokeStyle = 'rgba(94, 234, 212, 0.55)'; ctx.lineWidth = 2; ctx.setLineDash([8, 6]);
+      ctx.strokeStyle = isInvis ? 'rgba(94, 234, 212, 0.72)' : 'rgba(94, 234, 212, 0.42)';
+      ctx.lineWidth = isInvis ? 2.5 : 1.8;
+      ctx.setLineDash([10, 6]);
       ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
       ctx.restore();
     }
@@ -116,6 +185,7 @@ export function renderHudOverlay(ctx, engine) {
   // 2. Overhead Hero HP Bars, Names, Reload/Charge/Stealth Bars & Status Indicators
   state.heroes.forEach(h => {
     const isEnemy = myHero && h.team !== myHero.team;
+    if (h.hazardDead && h.downed) return;
     if (h.cls === 'archer' && h.stealthMode !== 'none' && isEnemy && h.marked <= 0) return;
 
     const headScr = engine.world2DToScreen(h.x, h.y - 76, 0.2);
@@ -131,7 +201,6 @@ export function renderHudOverlay(ctx, engine) {
       return;
     }
 
-    // Execute indicator (<10% HP) when myHero is Vanguard with Spear!
     const showExec = myHero && myHero.cls === 'vanguard' && CLASSES.vanguard.weapons[myHero.weaponIdx].id === 'spear' && isEnemy && (h.hp / h.maxHp) < 0.10;
 
     // HP Bar
@@ -151,7 +220,6 @@ export function renderHudOverlay(ctx, engine) {
       ctx.fillStyle = '#fb7185'; ctx.fillText('💀 KẾT LIỄU (<10%)', sx, sy - 18);
     }
 
-    // Spawn Invulnerability Countdown
     if (h.spawnPrepTimer > 0) {
       ctx.font = 'bold 10px sans-serif';
       const txt = `🛡️ BẤT TỬ ${h.spawnPrepTimer.toFixed(1)}s`;
@@ -178,12 +246,13 @@ export function renderHudOverlay(ctx, engine) {
 
     // Status pills
     const pills = [];
-    if (h.qEmpowerTimer > 0) pills.push('✨Q');
+    if (h.qEmpowerTimer > 0) pills.push('✨THƯƠNG SÁNG');
+    if (h.swordSpinTimer > 0) pills.push('🌀XOAY');
     if (h.stun > 0) pills.push('⚡CHOÁNG');
     if (h.freeze > 0) pills.push('🧊BĂNG');
     if (h.antiHeal > 0 || h.burn > 0) pills.push('💔-30%');
     if (h.cls === 'archer' && !isEnemy && h.stealthMode !== 'none') {
-      pills.push(h.stealthMode === 'invisible' ? '👻VÔ HÌNH' : '🌫️TÀNG HÌNH');
+      pills.push(h.stealthMode === 'invisible' ? '👻VÔ HÌNH (+TẦM)' : '🌫️TÀNG HÌNH');
     }
     if (pills.length > 0) {
       ctx.font = 'bold 9.5px sans-serif';
@@ -193,7 +262,6 @@ export function renderHudOverlay(ctx, engine) {
       ctx.fillText(stTxt, sx, sy - (rp !== null ? 27 : 18));
     }
 
-    // Crimson Mark Eye
     if (h.marked > 0) {
       const pulse = 1 + Math.sin(state.time * 10) * 0.14;
       ctx.save(); ctx.translate(sx, sy - 32); ctx.scale(pulse, pulse);
@@ -217,7 +285,7 @@ export function renderHudOverlay(ctx, engine) {
     ctx.restore();
   });
 
-  // 4. Epic Killstreak Announcer Banner (DOUBLE KILL / TRIPLE KILL / CLEAN!)
+  // 4. Epic Killstreak Announcer Banner
   if (state.announcerBanner) {
     const ab = state.announcerBanner;
     const fadeIn = clamp((ab.maxLife - ab.life) / 0.18, 0, 1);
@@ -228,9 +296,9 @@ export function renderHudOverlay(ctx, engine) {
     ctx.globalAlpha = alpha;
     ctx.translate(VW * 0.5, 96);
     ctx.scale(popScale, popScale);
-    ctx.fillStyle = 'rgba(15,23,42,0.82)';
+    ctx.fillStyle = 'rgba(15,23,42,0.84)';
     ctx.strokeStyle = ab.color; ctx.lineWidth = 2.6;
-    ctx.beginPath(); ctx.roundRect(-200, -28, 400, 64, 14); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(-205, -28, 410, 64, 14); ctx.fill(); ctx.stroke();
     ctx.font = '900 26px sans-serif'; ctx.textAlign = 'center';
     ctx.lineWidth = 5; ctx.strokeStyle = INK;
     ctx.strokeText(ab.title, 0, 4);
@@ -240,13 +308,33 @@ export function renderHudOverlay(ctx, engine) {
     ctx.restore();
   }
 
-  // 5. Sloped 3400x1200 Mini-map (bottom-right)
+  // 5. Sloped 3400x1200 Mini-map with Volcanic Lava Pit & Abyss Void Hazard Indicators!
   const map = getMap(state.activeMapId);
-  const mw = 212, mh = 68, mx = VW - mw - 14, my = VH - mh - 14;
+  const mw = 216, mh = 70, mx = VW - mw - 14, my = VH - mh - 14;
   ctx.save();
-  ctx.fillStyle = 'rgba(9,14,26,0.82)'; ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = 1.5;
+  ctx.fillStyle = 'rgba(9,14,26,0.84)'; ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.roundRect(mx, my, mw, mh, 9); ctx.fill(); ctx.stroke();
-  ctx.strokeStyle = 'rgba(217,178,124,0.88)'; ctx.lineWidth = 2;
+
+  // Hazard floor indicator on Mini-map!
+  const gRowY = my + (GROUND_Y / WORLD_H) * mh;
+  if (map.hasBottomVoid) {
+    ctx.fillStyle = 'rgba(99, 102, 241, 0.42)';
+    ctx.fillRect(mx + 2, gRowY - 1, mw - 4, mh - (gRowY - my) - 1);
+  } else if (map.lavaPit) {
+    // Solid shores + molten lava pit in center!
+    const lx1 = mx + (map.lavaPit.x1 / WORLD_W) * mw;
+    const lx2 = mx + (map.lavaPit.x2 / WORLD_W) * mw;
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.5)';
+    ctx.fillRect(mx + 2, gRowY, lx1 - mx - 2, 3);
+    ctx.fillRect(lx2, gRowY, (mx + mw - 2) - lx2, 3);
+    ctx.fillStyle = '#f97316';
+    ctx.fillRect(lx1, gRowY - 1, lx2 - lx1, 5);
+  } else {
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.45)';
+    ctx.fillRect(mx + 2, gRowY, mw - 4, 2.5);
+  }
+
+  ctx.strokeStyle = 'rgba(217,178,124,0.9)'; ctx.lineWidth = 2;
   map.platforms.forEach(p => {
     ctx.beginPath();
     ctx.moveTo(mx + (p.x1 / WORLD_W) * mw, my + (p.y1 / WORLD_H) * mh);
