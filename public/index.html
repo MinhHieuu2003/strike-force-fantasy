@@ -3,219 +3,175 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Strike Force: Realmbreakers — 3v3 Online Client</title>
+  <title>Strike Force: Realmbreakers — 3v3 Online Arena</title>
   <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
-  <style>
-    :root {
-      --bg-fallback: #0f172a;
-    }
-    body {
-      background: var(--background, #0f172a);
-      color: var(--foreground, #f8fafc);
-      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-    }
-    .surface-card {
-      background: var(--card, #1e293b);
-      border-color: var(--border, #334155);
-    }
-    .muted-txt {
-      color: var(--muted-foreground, #94a3b8);
-    }
-    canvas { touch-action: none; user-select: none; }
-    .pill-active { background: var(--primary, #2563eb); color: var(--primary-foreground, #ffffff); border-color: var(--primary, #2563eb); }
-    .pill-idle { background: var(--card, #1e293b); color: var(--foreground, #f8fafc); border-color: var(--border, #334155); }
-    .pill-idle:hover { filter: brightness(1.12); }
-    .cd-bar { transition: width 80ms linear; }
-  </style>
+  <link rel="stylesheet" href="./css/style.css" />
 </head>
-<body class="antialiased min-h-screen p-2.5 sm:p-4">
-  <div class="max-w-6xl mx-auto space-y-3">
+<body class="antialiased p-2 sm:p-3">
+  <div id="appShell" class="max-w-5xl mx-auto space-y-3 transition-all">
 
-    <!-- ==================== CLIENT TOP BAR ==================== -->
-    <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[var(--border,#334155)]">
+    <!-- ==================== COMPACT CLIENT TOP BAR ==================== -->
+    <header class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-700/60">
       <div class="flex items-center gap-2.5">
-        <span class="text-xl">⚔️</span>
+        <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-sky-500 to-indigo-700 flex items-center justify-center text-base shadow">⚔️</div>
         <div>
-          <h1 class="text-base sm:text-lg font-black tracking-tight leading-tight">STRIKE FORCE: REALMBREAKERS</h1>
-          <p class="text-xs muted-txt">Client 3v3 Online • 4 Class Giả Tưởng • Làng Cổ Thần Rừng</p>
+          <h1 class="text-sm sm:text-base font-black tracking-wide leading-tight bg-gradient-to-r from-white via-sky-200 to-amber-200 bg-clip-text text-transparent">
+            STRIKE FORCE: REALMBREAKERS
+          </h1>
+          <p class="text-[11px] muted-txt leading-tight">3v3 Arena • 4 Class • 4 Bản Đồ</p>
         </div>
       </div>
-      <div class="flex flex-wrap items-center gap-2">
-        <div id="netStatusBadge" class="text-xs font-semibold px-2.5 py-1 rounded-full surface-card border flex items-center gap-1.5">
+
+      <div class="flex flex-wrap items-center gap-1.5">
+        <button id="btnToggleBgm" class="text-[11px] font-bold px-2.5 py-1 rounded-lg border cursor-pointer pill-idle" title="Bật/Tắt Nhạc nền">🎵 Nhạc: BẬT</button>
+        <button id="btnToggleSfx" class="text-[11px] font-bold px-2.5 py-1 rounded-lg border cursor-pointer pill-idle" title="Bật/Tắt Hiệu ứng âm thanh">🔊 SFX: BẬT</button>
+        <div id="netStatusBadge" class="text-[11px] font-semibold px-2.5 py-1 rounded-lg glass-card flex items-center gap-1.5">
           <span id="netDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
-          <span id="netStatusText">Đang kiểm tra máy chủ...</span>
+          <span id="netStatusText">Đang kết nối...</span>
         </div>
-        <button id="btnBackHomeTop" class="hidden text-xs font-semibold px-3 py-1.5 rounded-lg border cursor-pointer pill-idle">🏠 Về Màn Hình Chính</button>
+        <button id="btnBackHomeTop" class="hidden text-[11px] font-bold px-2.5 py-1 rounded-lg border cursor-pointer pill-idle">🏠 Trang Chủ</button>
       </div>
+    </header>
+
+    <!-- Global Toast / Room Notice Banner -->
+    <div id="globalNotice" class="hidden px-3.5 py-2 rounded-xl bg-amber-500/15 border border-amber-400/40 text-amber-200 text-xs font-semibold flex items-center justify-between gap-2">
+      <span id="globalNoticeText"></span>
+      <button id="btnCloseNotice" class="text-amber-300 hover:text-white font-bold cursor-pointer">×</button>
     </div>
 
-    <!-- ==================== SCREEN 1: HOME MENU ==================== -->
-    <section id="screenHome" class="space-y-4">
-      <!-- Player Name Bar -->
-      <div class="surface-card border rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+    <!-- ==================== SCREEN 1: SLEEK HOME MENU ==================== -->
+    <section id="screenHome" class="space-y-4 py-2">
+      <!-- Compact Hero Name Bar -->
+      <div class="glass-card rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
         <div class="flex flex-wrap items-center gap-2.5">
-          <label for="inputPlayerName" class="text-xs font-bold uppercase tracking-wider muted-txt">Tên người chơi:</label>
+          <label for="inputPlayerName" class="text-xs font-bold uppercase tracking-wider text-sky-300">Tên Chiến Binh</label>
           <input id="inputPlayerName" type="text" maxlength="18" placeholder="Nhập tên của bạn..."
-            class="px-3 py-1.5 rounded-lg text-sm font-bold bg-black/20 border border-[var(--border,#475569)] focus:outline-none focus:ring-2 focus:ring-sky-500 w-52" />
+            class="px-3 py-1.5 rounded-xl text-sm font-bold bg-slate-950/60 border border-slate-600/70 focus:outline-none focus:ring-2 focus:ring-sky-500 w-56 text-white" />
         </div>
         <div class="text-xs muted-txt">
-          Nhấn <kbd class="px-1.5 py-0.5 rounded border border-[var(--border,#475569)] font-mono">S</kbd> 2 lần để xuống tầng • Mời bạn khác mạng bằng <b>Tên + Mã Phòng</b>
+          Giữ <kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 font-mono text-slate-200">Tab</kbd> trong trận để xem bảng <b>KDA</b>
         </div>
       </div>
 
-      <!-- 3 Main Mode Cards -->
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-        <!-- Mode 1: 3v3 Team Match + Room Code -->
-        <div class="surface-card border rounded-2xl p-4 flex flex-col justify-between gap-4 shadow-sm">
-          <div class="space-y-2">
+      <!-- 3 Clean Mode Cards -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <!-- Mode 1: 3v3 Online & BOT -->
+        <div class="mode-card glass-card rounded-2xl p-5 flex flex-col justify-between gap-5">
+          <div class="space-y-2.5">
             <div class="flex items-center justify-between">
-              <span class="text-xs font-bold px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-400 border border-sky-500/30">ONLINE &amp; BOT</span>
-              <span class="text-2xl">⚔️</span>
+              <span class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-400/30">ONLINE &amp; BOT</span>
+              <span class="text-3xl">⚔️</span>
             </div>
-            <h2 class="text-lg font-black">Đấu Đội 3v3</h2>
+            <h2 class="text-xl font-black text-white">Đấu Đội 3v3</h2>
             <p class="text-xs muted-txt leading-relaxed">
-              Tạo phòng có <b>Mã Phòng 6 ký tự</b> để bạn bè khác mạng nhập vào chơi cùng. Tự do chọn Đội Xanh/Đỏ, thêm BOT, chọn Map, thời gian trận (mặc định 10 phút) và chọn Class.
+              Tạo phòng sinh <b>Mã Phòng 6 ký tự</b>, chọn đội Xanh/Đỏ, thêm BOT, chọn 4 bản đồ &amp; thời gian trận.
             </p>
           </div>
           <div class="space-y-2">
-            <button id="btnCreateRoom" class="w-full py-2.5 rounded-xl text-xs font-bold border cursor-pointer pill-active">
+            <button id="btnCreateRoom" class="w-full py-2.5 rounded-xl text-xs font-extrabold border cursor-pointer pill-active">
               ➕ Tạo Phòng 3v3 Mới
             </button>
             <div class="flex gap-1.5">
-              <input id="inputJoinCode" type="text" maxlength="8" placeholder="Nhập Mã Phòng..."
-                class="flex-1 px-2.5 py-2 rounded-xl text-xs font-mono uppercase font-bold bg-black/20 border border-[var(--border,#475569)] focus:outline-none focus:ring-2 focus:ring-sky-500" />
-              <button id="btnJoinRoom" class="px-3.5 py-2 rounded-xl text-xs font-bold border cursor-pointer pill-idle">Vào Phòng</button>
+              <input id="inputJoinCode" type="text" maxlength="8" placeholder="Nhập mã phòng..."
+                class="flex-1 px-3 py-2 rounded-xl text-xs font-mono uppercase font-bold bg-slate-950/60 border border-slate-600/70 focus:outline-none focus:ring-2 focus:ring-sky-500 text-white" />
+              <button id="btnJoinRoom" class="px-4 py-2 rounded-xl text-xs font-bold border cursor-pointer pill-idle">Vào</button>
             </div>
             <div id="homeJoinErr" class="hidden text-xs text-rose-400 font-semibold"></div>
           </div>
         </div>
 
-        <!-- Mode 2: Practice Mode -->
-        <div class="surface-card border rounded-2xl p-4 flex flex-col justify-between gap-4 shadow-sm">
-          <div class="space-y-2">
+        <!-- Mode 2: Practice Sandbox -->
+        <div class="mode-card glass-card rounded-2xl p-5 flex flex-col justify-between gap-5">
+          <div class="space-y-2.5">
             <div class="flex items-center justify-between">
-              <span class="text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">SANDBOX</span>
-              <span class="text-2xl">🎯</span>
+              <span class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">SANDBOX</span>
+              <span class="text-3xl">🎯</span>
             </div>
-            <h2 class="text-lg font-black">Phòng Tập</h2>
+            <h2 class="text-xl font-black text-white">Phòng Tập</h2>
             <p class="text-xs muted-txt leading-relaxed">
-              Thử nghiệm thoải mái tất cả vũ khí &amp; chiêu thức với bộ công cụ bật/tắt trực tiếp: <b>Bất Tử</b>, <b>Không Hao Mana/Thể Lực</b>, <b>Không Hồi Chiêu</b> và <b>Đổi Class Luân Phiên</b> ngay trong sân tập.
+              Bật/tắt <b>Bất Tử</b>, <b>Vô Hạn Mana/TL</b>, <b>Không Hồi Chiêu</b>, thử tất cả 4 Class, vũ khí &amp; 4 Bản Đồ.
             </p>
           </div>
-          <button id="btnEnterPractice" class="w-full py-2.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition cursor-pointer">
-            🎯 Vào Phòng Tập Ngay
+          <button id="btnEnterPractice" class="w-full py-2.5 rounded-xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-500 text-white shadow-md transition cursor-pointer">
+            🎯 Vào Phòng Tập
           </button>
         </div>
 
-        <!-- Mode 3: Campaign (Not Yet Developed) -->
-        <div class="surface-card border rounded-2xl p-4 flex flex-col justify-between gap-4 opacity-80 shadow-sm">
-          <div class="space-y-2">
+        <!-- Mode 3: Campaign Stub -->
+        <div class="glass-card rounded-2xl p-5 flex flex-col justify-between gap-5 opacity-75">
+          <div class="space-y-2.5">
             <div class="flex items-center justify-between">
-              <span class="text-xs font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/30">CHƯA PHÁT TRIỂN</span>
-              <span class="text-2xl">📜</span>
+              <span class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-400/30">COMING SOON</span>
+              <span class="text-3xl">📜</span>
             </div>
-            <h2 class="text-lg font-black">Cốt Truyện</h2>
+            <h2 class="text-xl font-black text-white">Cốt Truyện</h2>
             <p class="text-xs muted-txt leading-relaxed">
-              Chế độ Chiến Dịch theo chương &amp; đấu Trùm cùng 4 anh hùng hiện <b>chưa phát triển</b>. Sẽ được mở khóa trong bản cập nhật tiếp theo!
+              Chế độ Chiến Dịch &amp; Đấu Trùm hiện <b>chưa phát triển</b>.
             </p>
           </div>
-          <button id="btnCampaignStub" class="w-full py-2.5 rounded-xl text-xs font-bold border border-dashed border-[var(--border,#475569)] muted-txt cursor-not-allowed">
-            🚧 Đang Phát Triển (Coming Soon)
+          <button disabled class="w-full py-2.5 rounded-xl text-xs font-bold border border-dashed border-slate-600 text-slate-400 cursor-not-allowed">
+            🚧 Chưa Phát Triển
           </button>
-        </div>
-      </div>
-
-      <!-- Quick Class Showcase Strip -->
-      <div class="surface-card border rounded-2xl p-3.5">
-        <div class="text-xs font-bold uppercase tracking-wider muted-txt mb-2">Thông số 4 Class phiên bản mới nhất</div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
-          <div class="p-2.5 rounded-xl bg-black/15 border border-white/10 space-y-1">
-            <div class="font-bold">🛡️ Tiên Phong <span class="text-sky-400">400 HP</span></div>
-            <p class="text-[11px] muted-txt">Kiếm 25% Hút máu • Thương giảm 25% CD Q/R • Búa lan đẩy lùi + 25% Choáng • Khát máu +25 HP.</p>
-          </div>
-          <div class="p-2.5 rounded-xl bg-black/15 border border-white/10 space-y-1">
-            <div class="font-bold">🔮 Pháp Sư <span class="text-violet-400">200 HP</span></div>
-            <p class="text-[11px] muted-txt">Lửa 25% Thiêu đốt 3s &amp; -30% hồi máu mọi nguồn • Băng 25% Đóng băng 1s • Sét lan • Q/R xuyên tường.</p>
-          </div>
-          <div class="p-2.5 rounded-xl bg-black/15 border border-white/10 space-y-1">
-            <div class="font-bold">🏹 Cung Thủ <span class="text-emerald-400">150 HP</span></div>
-            <p class="text-[11px] muted-txt">Cung Dài nạp 1s • Nỏ xuyên Khiên &amp; -30% hồi máu mọi nguồn • Ngồi Tàng hình • R 3 tia Đánh Dấu.</p>
-          </div>
-          <div class="p-2.5 rounded-xl bg-black/15 border border-white/10 space-y-1">
-            <div class="font-bold">📖 Tu Sĩ <span class="text-amber-400">250 HP</span></div>
-            <p class="text-[11px] muted-txt">100 Mana • Sách Thánh 5 MP • Q Vòng Hồi + Độc &amp; Chậm • R tốn 25% HP cứu/hồi sinh theo trỏ chuột.</p>
-          </div>
         </div>
       </div>
     </section>
 
     <!-- ==================== SCREEN 2: 3v3 ROOM LOBBY ==================== -->
     <section id="screenLobby" class="hidden space-y-3">
-      <!-- Room Code & Copy Bar -->
-      <div class="surface-card border rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
-        <div class="flex flex-wrap items-center gap-3">
+      <!-- Room Code Bar -->
+      <div class="glass-card rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
           <div>
-            <div class="text-[11px] uppercase font-bold muted-txt">Mã Phòng 3v3</div>
+            <div class="text-[10px] uppercase font-bold tracking-wider muted-txt">Mã Phòng 3v3</div>
             <div class="flex items-center gap-2">
               <span id="lobbyRoomCode" class="text-2xl font-black tracking-widest font-mono text-amber-400">------</span>
               <button id="btnCopyCode" class="text-xs px-2.5 py-1 rounded-lg border cursor-pointer pill-idle">📋 Copy Mã</button>
-              <button id="btnCopyLink" class="text-xs px-2.5 py-1 rounded-lg border cursor-pointer pill-idle">🔗 Copy Link Mời</button>
+              <button id="btnCopyLink" class="text-xs px-2.5 py-1 rounded-lg border cursor-pointer pill-idle">🔗 Link Mời</button>
             </div>
           </div>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-          <span id="lobbyRoleBadge" class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-500/30">👑 Chủ Phòng</span>
-          <button id="btnFillBots" class="text-xs font-semibold px-3 py-1.5 rounded-lg border cursor-pointer pill-idle">🤖 Điền Đầy BOT (3v3)</button>
-          <button id="btnLeaveLobby" class="text-xs font-semibold px-3 py-1.5 rounded-lg border border-rose-500/40 text-rose-400 hover:bg-rose-500/15 cursor-pointer">← Rời Phòng</button>
+          <span id="lobbyRoleBadge" class="text-xs font-bold px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-400/30">👑 Chủ Phòng</span>
+          <button id="btnFillBots" class="text-xs font-bold px-3 py-1.5 rounded-lg border cursor-pointer pill-idle">🤖 Điền Đầy BOT</button>
+          <button id="btnLeaveLobby" class="text-xs font-bold px-3 py-1.5 rounded-lg border border-rose-500/40 text-rose-300 hover:bg-rose-500/20 cursor-pointer">← Rời Phòng</button>
         </div>
       </div>
 
-      <!-- Team Columns (Blue 3v3 vs Red 3v3) -->
+      <!-- Team Rosters (Blue vs Red) -->
       <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-        <!-- Blue Team -->
-        <div class="surface-card border rounded-2xl p-3.5 space-y-2.5">
+        <div class="glass-card rounded-2xl p-3.5 space-y-2.5">
           <div class="flex items-center justify-between">
             <h3 class="font-black text-sm text-sky-400">🔵 ĐỘI XANH (<span id="blueCount">0</span>/3)</h3>
             <div class="flex gap-1.5">
-              <button id="btnJoinBlue" class="text-xs font-bold px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white cursor-pointer">Vào Đội Xanh</button>
+              <button id="btnJoinBlue" class="text-xs font-bold px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white cursor-pointer">Vào Xanh</button>
               <button id="btnAddBotBlue" class="text-xs font-bold px-2.5 py-1 rounded-lg border cursor-pointer pill-idle">+ BOT</button>
             </div>
           </div>
-          <div id="blueSlots" class="space-y-2"></div>
+          <div id="blueSlots" class="space-y-1.5"></div>
         </div>
 
-        <!-- Red Team -->
-        <div class="surface-card border rounded-2xl p-3.5 space-y-2.5">
+        <div class="glass-card rounded-2xl p-3.5 space-y-2.5">
           <div class="flex items-center justify-between">
             <h3 class="font-black text-sm text-rose-400">🔴 ĐỘI ĐỎ (<span id="redCount">0</span>/3)</h3>
             <div class="flex gap-1.5">
-              <button id="btnJoinRed" class="text-xs font-bold px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white cursor-pointer">Vào Đội Đỏ</button>
+              <button id="btnJoinRed" class="text-xs font-bold px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white cursor-pointer">Vào Đỏ</button>
               <button id="btnAddBotRed" class="text-xs font-bold px-2.5 py-1 rounded-lg border cursor-pointer pill-idle">+ BOT</button>
             </div>
           </div>
-          <div id="redSlots" class="space-y-2"></div>
+          <div id="redSlots" class="space-y-1.5"></div>
         </div>
       </div>
 
-      <!-- Map, Match Duration & Class Selection -->
+      <!-- Map, Duration & Class Selection -->
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
-        <!-- Map & Duration -->
-        <div class="lg:col-span-5 surface-card border rounded-2xl p-3.5 space-y-3">
+        <!-- 4 Maps + Duration -->
+        <div class="lg:col-span-6 glass-card rounded-2xl p-3.5 space-y-3">
           <div class="space-y-1.5">
-            <div class="text-xs font-bold uppercase tracking-wider muted-txt">1. Chọn Bản Đồ (Map)</div>
-            <div class="grid grid-cols-2 gap-2">
-              <button data-map="village_day" class="map-btn text-left p-2.5 rounded-xl border cursor-pointer pill-active">
-                <div class="font-bold text-xs">🌿 Làng Cổ Ban Ngày</div>
-                <div class="text-[11px] opacity-80">Map Village 2400×860</div>
-              </button>
-              <button data-map="village_sunset" class="map-btn text-left p-2.5 rounded-xl border cursor-pointer pill-idle">
-                <div class="font-bold text-xs">🌅 Làng Cổ Hoàng Hôn</div>
-                <div class="text-[11px] opacity-80">Chiều tà huyền bí</div>
-              </button>
-            </div>
+            <div class="text-[11px] font-bold uppercase tracking-wider muted-txt">1. Chọn Bản Đồ (4 Map)</div>
+            <div id="lobbyMapGrid" class="grid grid-cols-2 gap-2"></div>
           </div>
           <div class="space-y-1.5">
-            <div class="text-xs font-bold uppercase tracking-wider muted-txt">2. Thời Gian Trận Đấu</div>
+            <div class="text-[11px] font-bold uppercase tracking-wider muted-txt">2. Thời Gian Trận Đấu</div>
             <div class="flex flex-wrap gap-1.5">
               <button data-dur="3" class="dur-btn text-xs font-bold px-3 py-1.5 rounded-lg border cursor-pointer pill-idle">3 Phút</button>
               <button data-dur="5" class="dur-btn text-xs font-bold px-3 py-1.5 rounded-lg border cursor-pointer pill-idle">5 Phút</button>
@@ -225,11 +181,11 @@
           </div>
         </div>
 
-        <!-- Class Picker & Start Match -->
-        <div class="lg:col-span-7 surface-card border rounded-2xl p-3.5 flex flex-col justify-between gap-3">
+        <!-- Class Picker & Start -->
+        <div class="lg:col-span-6 glass-card rounded-2xl p-3.5 flex flex-col justify-between gap-3">
           <div class="space-y-2">
-            <div class="text-xs font-bold uppercase tracking-wider muted-txt">3. Chọn Class Nhân Vật Của Bạn</div>
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div class="text-[11px] font-bold uppercase tracking-wider muted-txt">3. Chọn Class Của Bạn</div>
+            <div class="grid grid-cols-2 gap-2">
               <button data-lobby-class="vanguard" class="lobby-class-btn text-left p-2.5 rounded-xl border cursor-pointer pill-active">
                 <div class="font-bold text-xs">🛡️ Tiên Phong</div>
                 <div class="text-[11px] opacity-80">400 HP • 100 TL</div>
@@ -247,64 +203,61 @@
                 <div class="text-[11px] opacity-80">250 HP • 100 MP</div>
               </button>
             </div>
-            <div id="lobbyClassSummary" class="text-xs muted-txt leading-relaxed bg-black/15 rounded-xl p-2 border border-white/10"></div>
+            <div id="lobbyClassSummary" class="text-[11px] muted-txt leading-relaxed bg-slate-950/50 rounded-xl p-2.5 border border-slate-700/60"></div>
           </div>
 
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <span id="lobbyWaitHint" class="text-xs muted-txt">Chủ phòng có thể bắt đầu trận đấu ngay!</span>
-            <button id="btnStartMatch" class="px-6 py-2.5 rounded-xl text-sm font-black bg-emerald-600 hover:bg-emerald-500 text-white shadow-md cursor-pointer">
-              🚀 VÀO GAME (BẮT ĐẦU)
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <span id="lobbyWaitHint" class="text-xs muted-txt">Chủ phòng bấm Vào Game để bắt đầu!</span>
+            <button id="btnStartMatch" class="px-6 py-2.5 rounded-xl text-sm font-black bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg cursor-pointer">
+              🚀 VÀO GAME
             </button>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- ==================== SCREEN 3: LIVE GAME ARENA ==================== -->
-    <section id="screenGame" class="hidden space-y-2.5">
-      <!-- Practice Mode Cheat & Live Class-Swap Bar (Only visible in Practice Mode!) -->
-      <div id="practiceToolbar" class="hidden surface-card border rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2">
+    <!-- ==================== SCREEN 3: LARGE LIVE GAME ARENA ==================== -->
+    <section id="screenGame" class="hidden space-y-2">
+      <!-- Practice Toolbar (Only visible in Practice Mode!) -->
+      <div id="practiceToolbar" class="hidden glass-card rounded-xl px-2.5 py-2 flex flex-wrap items-center justify-between gap-2">
         <div class="flex flex-wrap items-center gap-1.5">
-          <span class="text-xs font-black text-emerald-400 mr-1">🎯 PHÒNG TẬP:</span>
-          <button id="togGodMode" class="text-xs font-bold px-2.5 py-1 rounded-lg border cursor-pointer pill-active">♾️ Bất Tử: BẬT</button>
-          <button id="togInfRes" class="text-xs font-bold px-2.5 py-1 rounded-lg border cursor-pointer pill-active">⚡ Không Hao MP/TL: BẬT</button>
-          <button id="togNoCd" class="text-xs font-bold px-2.5 py-1 rounded-lg border cursor-pointer pill-active">⏱️ Không Hồi Chiêu: BẬT</button>
-          <button id="togBotFight" class="text-xs font-bold px-2.5 py-1 rounded-lg border cursor-pointer pill-idle">🤖 Bot Đánh Trả: TẮT</button>
-          <button id="btnResetPracticeBots" class="text-xs font-bold px-2.5 py-1 rounded-lg border cursor-pointer pill-idle">↺ Reset Bia</button>
+          <button id="togGodMode" class="text-[11px] font-bold px-2.5 py-1 rounded-lg border cursor-pointer pill-active">♾️ Bất Tử: BẬT</button>
+          <button id="togInfRes" class="text-[11px] font-bold px-2.5 py-1 rounded-lg border cursor-pointer pill-active">⚡ Vô Hạn MP/TL: BẬT</button>
+          <button id="togNoCd" class="text-[11px] font-bold px-2.5 py-1 rounded-lg border cursor-pointer pill-active">⏱️ Không CD: BẬT</button>
+          <button id="togBotFight" class="text-[11px] font-bold px-2.5 py-1 rounded-lg border cursor-pointer pill-idle">🤖 Bot Đánh: TẮT</button>
+          <button id="btnResetPracticeBots" class="text-[11px] font-bold px-2.5 py-1 rounded-lg border cursor-pointer pill-idle">↺ Reset Bia</button>
         </div>
-        <div class="flex flex-wrap items-center gap-1">
-          <span class="text-xs font-semibold muted-txt mr-1">Đổi Class:</span>
-          <button data-prac-class="vanguard" class="prac-class-btn text-xs font-bold px-2 py-1 rounded-md border cursor-pointer pill-active">🛡️</button>
-          <button data-prac-class="mage" class="prac-class-btn text-xs font-bold px-2 py-1 rounded-md border cursor-pointer pill-idle">🔮</button>
-          <button data-prac-class="archer" class="prac-class-btn text-xs font-bold px-2 py-1 rounded-md border cursor-pointer pill-idle">🏹</button>
-          <button data-prac-class="cleric" class="prac-class-btn text-xs font-bold px-2 py-1 rounded-md border cursor-pointer pill-idle">📖</button>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <select id="pracMapSelect" class="text-[11px] font-bold px-2 py-1 rounded-lg bg-slate-900 border border-slate-600 text-slate-100 cursor-pointer">
+            <option value="village">🌿 Làng Cổ Thần Rừng</option>
+            <option value="liurnia">🏰 Học Viện Sương Mù</option>
+            <option value="erdtree">🌳 Thánh Địa Cây Thần</option>
+            <option value="altus">⛰️ Cao Nguyên Hoàng Kim</option>
+          </select>
+          <div class="flex items-center gap-1">
+            <button data-prac-class="vanguard" class="prac-class-btn text-xs font-bold px-2 py-1 rounded-md border cursor-pointer pill-active">🛡️</button>
+            <button data-prac-class="mage" class="prac-class-btn text-xs font-bold px-2 py-1 rounded-md border cursor-pointer pill-idle">🔮</button>
+            <button data-prac-class="archer" class="prac-class-btn text-xs font-bold px-2 py-1 rounded-md border cursor-pointer pill-idle">🏹</button>
+            <button data-prac-class="cleric" class="prac-class-btn text-xs font-bold px-2 py-1 rounded-md border cursor-pointer pill-idle">📖</button>
+          </div>
         </div>
       </div>
 
-      <!-- Weapon Strip -->
-      <div class="surface-card border rounded-xl p-2 flex flex-wrap items-center justify-between gap-2">
-        <div class="flex flex-wrap items-center gap-1.5">
-          <span class="text-xs font-bold muted-txt">Vũ khí (1/2/3):</span>
-          <div id="weaponButtons" class="flex flex-wrap gap-1.5"></div>
-        </div>
-        <div id="weaponHint" class="text-[11px] muted-txt"></div>
-      </div>
+      <!-- Large Immersive Canvas Viewport -->
+      <div class="relative rounded-2xl overflow-hidden border border-slate-700/80 bg-slate-950 shadow-2xl">
+        <canvas id="gameCanvas" class="block w-full arena-viewport cursor-crosshair"></canvas>
 
-      <!-- Canvas Viewport -->
-      <div class="relative rounded-xl overflow-hidden border border-[var(--border,#334155)] bg-slate-900 shadow-md">
-        <canvas id="gameCanvas" class="block w-full h-[430px] sm:h-[505px] cursor-crosshair"></canvas>
-
-        <!-- Top-Center Scoreboard & 10-Minute Match Countdown -->
-        <div id="scoreboardBar" class="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 flex items-center gap-2.5 bg-slate-900/88 text-white px-4 py-1.5 rounded-xl border border-white/15 shadow-md text-xs font-bold backdrop-blur-sm">
+        <!-- Top-Center Scoreboard & Match Clock -->
+        <div id="scoreboardBar" class="pointer-events-none absolute top-2.5 left-1/2 -translate-x-1/2 flex items-center gap-3 bg-slate-950/85 text-white px-4 py-1.5 rounded-xl border border-white/15 shadow-lg text-xs font-bold backdrop-blur-sm">
           <span class="text-sky-400">XANH</span>
-          <span id="scoreBlue" class="text-base font-black text-sky-300 tabular-nums px-1.5 py-0.5 rounded bg-sky-500/20">0</span>
+          <span id="scoreBlue" class="text-lg font-black text-sky-300 tabular-nums px-2 py-0.5 rounded bg-sky-500/20">0</span>
           <span id="matchClock" class="font-mono text-sm text-amber-300 px-2 py-0.5 rounded bg-white/10">10:00</span>
-          <span id="scoreRed" class="text-base font-black text-rose-300 tabular-nums px-1.5 py-0.5 rounded bg-rose-500/20">0</span>
+          <span id="scoreRed" class="text-lg font-black text-rose-300 tabular-nums px-2 py-0.5 rounded bg-rose-500/20">0</span>
           <span class="text-rose-400">ĐỎ</span>
         </div>
 
         <!-- Top-Left Player Status HUD -->
-        <div class="pointer-events-none absolute top-2 left-2 bg-slate-900/88 text-white border border-white/15 rounded-xl px-2.5 py-2 text-xs backdrop-blur-sm min-w-[205px]">
+        <div class="pointer-events-none absolute top-2.5 left-2.5 bg-slate-950/85 text-white border border-white/15 rounded-xl px-3 py-2 text-xs backdrop-blur-sm min-w-[215px]">
           <div class="flex items-center justify-between gap-2 font-bold">
             <span id="hudClassName">🛡️ TIÊN PHONG</span>
             <span id="hudExtraBadge" class="text-[10px] font-mono text-amber-300"></span>
@@ -331,2433 +284,78 @@
           </div>
         </div>
 
-        <!-- Top-Right Exit + Killfeed -->
-        <div class="absolute top-2 right-2 flex flex-col items-end gap-1 max-w-[240px]">
+        <!-- Top-Right Exit + Tab Hint + Killfeed -->
+        <div class="absolute top-2.5 right-2.5 flex flex-col items-end gap-1.5 max-w-[260px]">
           <div class="flex items-center gap-1.5">
-            <button id="btnExitMatch" class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-slate-900/85 text-rose-300 border border-rose-500/40 hover:bg-rose-600 hover:text-white cursor-pointer">
+            <span class="text-[10px] font-bold px-2 py-1 rounded-lg bg-slate-950/80 text-slate-300 border border-white/15">Tab: KDA</span>
+            <button id="btnExitMatch" class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-slate-950/85 text-rose-300 border border-rose-500/40 hover:bg-rose-600 hover:text-white cursor-pointer">
               ✖ Rời Trận
             </button>
           </div>
           <div id="killfeed" class="pointer-events-none flex flex-col items-end gap-1"></div>
         </div>
 
+        <!-- 5-Second Base Spawn Invulnerable Weapon Picker Overlay -->
+        <div id="spawnPrepOverlay" class="hidden absolute top-16 left-1/2 -translate-x-1/2 bg-slate-950/92 border border-amber-400/60 rounded-2xl px-4 py-3 text-white shadow-2xl backdrop-blur-md max-w-xl w-[92%] z-20">
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <div class="text-xs font-black text-amber-300 tracking-wide">
+              🛡️ BẤT TỬ CỨ ĐIỂM — CHỌN VŨ KHÍ CHO MẠNG NÀY (Phím 1 / 2 / 3)
+            </div>
+            <span id="spawnPrepClock" class="font-mono text-sm font-black px-2 py-0.5 rounded bg-amber-500/20 text-amber-300">5.0s</span>
+          </div>
+          <div id="spawnWeaponCards" class="grid grid-cols-3 gap-2"></div>
+        </div>
+
+        <!-- Bottom-Left Compact Weapon Bar (Locked in 3v3 after 5s, clickable in Prep/Practice) -->
+        <div class="absolute bottom-2.5 left-2.5 flex flex-col gap-1 max-w-[340px]">
+          <div id="weaponButtons" class="flex flex-wrap gap-1"></div>
+        </div>
+
         <!-- Bottom-Center Skill Cooldown HUD -->
         <div id="skillHudBar" class="absolute bottom-2.5 left-1/2 -translate-x-1/2 flex flex-wrap items-center justify-center gap-1.5 px-2"></div>
 
-        <!-- Match Over Banner -->
-        <div id="centerBanner" class="hidden absolute inset-0 bg-slate-950/65 backdrop-blur-[2px] flex items-center justify-center p-4">
-          <div class="surface-card border rounded-2xl p-5 max-w-sm w-full text-center space-y-3 shadow-xl">
-            <div id="bannerTitle" class="text-xl font-black"></div>
-            <p id="bannerSub" class="text-xs muted-txt"></p>
-            <div class="flex justify-center gap-2">
-              <button id="btnBannerReturn" class="px-4 py-2 rounded-lg text-xs font-bold border cursor-pointer pill-active">Quay Về Phòng Chờ</button>
+        <!-- Hold TAB: KDA Scoreboard Overlay -->
+        <div id="kdaModal" class="hidden pointer-events-none absolute inset-0 bg-slate-950/60 backdrop-blur-[3px] flex items-center justify-center p-4 z-30">
+          <div class="glass-card rounded-2xl p-4 max-w-2xl w-full shadow-2xl space-y-3 border border-slate-500/40">
+            <div class="flex items-center justify-between border-b border-slate-700 pb-2">
+              <div class="font-black text-sm tracking-wide text-amber-300">📊 BẢNG TỔNG KẾT KDA HIỆN TẠI</div>
+              <div id="kdaMapLabel" class="text-xs muted-txt"></div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <div class="text-xs font-black text-sky-400 mb-1.5 flex justify-between">
+                  <span>🔵 ĐỘI XANH</span>
+                  <span id="kdaBlueScore">0</span>
+                </div>
+                <div id="kdaBlueTable" class="space-y-1 text-xs"></div>
+              </div>
+              <div>
+                <div class="text-xs font-black text-rose-400 mb-1.5 flex justify-between">
+                  <span>🔴 ĐỘI ĐỎ</span>
+                  <span id="kdaRedScore">0</span>
+                </div>
+                <div id="kdaRedTable" class="space-y-1 text-xs"></div>
+              </div>
             </div>
           </div>
         </div>
-      </div>
 
-      <!-- Compact Control Legend -->
-      <div class="surface-card border rounded-xl p-2 text-xs flex flex-wrap items-center justify-between gap-2">
-        <div class="muted-txt">
-          <kbd class="px-1 border border-[var(--border,#475569)] rounded font-mono">A/D</kbd> Chạy •
-          <kbd class="px-1 border border-[var(--border,#475569)] rounded font-mono">W/Space</kbd> Nhảy •
-          <kbd class="px-1 border border-[var(--border,#475569)] rounded font-mono">S</kbd> Ngồi (Ẩn thân Cung Thủ) •
-          <kbd class="px-1 border border-[var(--border,#475569)] rounded font-mono">S×2</kbd> <b>Xuống tầng</b> •
-          <kbd class="px-1 border border-[var(--border,#475569)] rounded font-mono">LMB</kbd> Đánh/Bắn •
-          <kbd class="px-1 border border-[var(--border,#475569)] rounded font-mono">RMB</kbd> Khiên •
-          <kbd class="px-1 border border-[var(--border,#475569)] rounded font-mono">Q / R</kbd> Chiêu •
-          <kbd class="px-1 border border-[var(--border,#475569)] rounded font-mono">F</kbd> Nạp tên
+        <!-- Match Over Banner -->
+        <div id="centerBanner" class="hidden absolute inset-0 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4 z-40">
+          <div class="glass-card rounded-2xl p-5 max-w-md w-full text-center space-y-3 shadow-2xl border border-amber-400/40">
+            <div id="bannerTitle" class="text-2xl font-black text-amber-300"></div>
+            <p id="bannerSub" class="text-xs muted-txt"></p>
+            <div id="bannerKdaSummary" class="text-left space-y-1 max-h-48 overflow-y-auto bg-slate-950/60 rounded-xl p-2.5 border border-slate-700/60 text-xs"></div>
+            <div class="flex justify-center gap-2 pt-1">
+              <button id="btnBannerReturn" class="px-5 py-2 rounded-xl text-xs font-extrabold border cursor-pointer pill-active">Quay Về Phòng Chờ</button>
+            </div>
+          </div>
         </div>
-        <div id="mechanicsMini" class="text-[11px] font-semibold text-amber-400 truncate"></div>
       </div>
     </section>
 
   </div>
 
-<script>
-(() => {
-  const canvas = document.getElementById('gameCanvas');
-  const ctx = canvas.getContext('2d');
-
-  // --- CONSTANTS & MAP (2400 x 860 Expanded Village) ---
-  let VW = 1040, VH = 500;
-  const WORLD_W = 2400, WORLD_H = 860, GROUND_Y = 765, INK = '#12151c';
-  const WIN_KILLS = 25;
-
-  function resizeCanvas() {
-    const r = canvas.getBoundingClientRect();
-    if (r.width < 10 || r.height < 10) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    VW = Math.max(520, Math.floor(r.width));
-    VH = Math.max(380, Math.floor(r.height));
-    canvas.width = Math.floor(VW * dpr);
-    canvas.height = Math.floor(VH * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  }
-  window.addEventListener('resize', resizeCanvas);
-  window.addEventListener('themechange', () => {});
-
-  const PLATFORMS = [
-    { x: 75,   y: 545, w: 300, h: 16, kind: 'spawn' },
-    { x: 375,  y: 485, w: 465, h: 16, kind: 'bridge' },
-    { x: 810,  y: 385, w: 210, h: 16, kind: 'step' },
-    { x: 460,  y: 645, w: 510, h: 16, kind: 'bridge' },
-    { x: 960,  y: 555, w: 480, h: 16, kind: 'bridge' },
-    { x: 1035, y: 295, w: 330, h: 16, kind: 'tower' },
-    { x: 1380, y: 385, w: 210, h: 16, kind: 'step' },
-    { x: 1560, y: 485, w: 465, h: 16, kind: 'bridge' },
-    { x: 1430, y: 645, w: 510, h: 16, kind: 'bridge' },
-    { x: 2025, y: 545, w: 300, h: 16, kind: 'spawn' },
-  ];
-  const SPAWN_WALLS = [
-    { x: 344,  y: 440, w: 28, h: 105, side: 'blue' },
-    { x: 2028, y: 440, w: 28, h: 105, side: 'red' },
-  ];
-  const HUTS = [
-    { x: 430,  y: 485, w: 160, h: 126 },
-    { x: 635,  y: 485, w: 155, h: 122 },
-    { x: 1610, y: 485, w: 155, h: 122 },
-    { x: 1810, y: 485, w: 160, h: 126 },
-  ];
-  const JUMP_PADS = [
-    { x: 390,  y: GROUND_Y, vy: -760 },
-    { x: 920,  y: GROUND_Y, vy: -790 },
-    { x: 1480, y: GROUND_Y, vy: -790 },
-    { x: 2010, y: GROUND_Y, vy: -760 },
-  ];
-  const PICKUP_SPOTS_LEFT = [
-    { x: 520, y: 460 }, { x: 710, y: 620 }, { x: 900, y: 360 }, { x: 640, y: GROUND_Y - 26 }, { x: 1080, y: 530 }
-  ];
-  const PICKUP_SPOTS_RIGHT = [
-    { x: 1880, y: 460 }, { x: 1690, y: 620 }, { x: 1500, y: 360 }, { x: 1760, y: GROUND_Y - 26 }, { x: 1320, y: 530 }
-  ];
-
-  // --- CLASS DEFINITIONS (v4 Exact Specs!) ---
-  const CLASS_LIST = ['vanguard', 'mage', 'archer', 'cleric'];
-  const CLASSES = {
-    vanguard: {
-      name: '🛡️ TIÊN PHONG', short: 'Tiên Phong',
-      maxHp: 400, resType: 'stamina', maxRes: 100, resLabel: 'TLỰC', resColor: '#f59e0b',
-      cdQ: 10, cdR: 16, ultRange: 440,
-      summary: '400 HP • 100 TL • Kiếm 25% Hút máu | Thương giảm 25% CD Q & R | Búa đánh lan đẩy lùi xung quanh + 25% Choáng • Cả 3 đều cầm Khiên (RMB -60% ST) • Khát máu +25 HP khi hạ địch • R nhảy bổ khóa địch theo chuột.',
-      weapons: [
-        { id: 'sword',  label: '1. Kiếm & Khiên',  hint: 'Nhanh, ST cao • 25% HÚT MÁU • 5 TL • Cầm Khiên' },
-        { id: 'spear',  label: '2. Thương & Khiên', hint: 'Nhanh, đâm xa • Trúng địch GIẢM 25% CD Q & R • 5 TL • Cầm Khiên' },
-        { id: 'hammer', label: '3. Búa & Khiên',   hint: 'Chậm, LAN & ĐẨY LÙI xung quanh • 25% CHOÁNG • 5 TL • Cầm Khiên' },
-      ],
-      skills: [
-        { slot: 'Q', name: 'Tường Khiên', cost: '0 TL', cd: 10, color: '#0284c7' },
-        { slot: 'R', name: 'Nhảy Bổ Khóa Địch', cost: '0 TL', cd: 16, color: '#d97706' },
-      ]
-    },
-    mage: {
-      name: '🔮 PHÁP SƯ', short: 'Pháp Sư',
-      maxHp: 200, resType: 'mana', maxRes: 200, resLabel: 'MANA', resColor: '#8b5cf6',
-      cdQ: 6, cdR: 18,
-      summary: '200 HP • 200 Mana (phép 5 MP, hạ địch +5 MP) • Trượng Lửa 25% Thiêu đốt 3s + giảm 30% hồi máu mọi nguồn | Trượng Băng 25% Đóng băng 1s | Trượng Sét lan 240px • Q Dịch Chuyển & R Thiên Thạch xuyên cầu & tường.',
-      weapons: [
-        { id: 'staff_fire',      label: '1. Trượng Lửa',  hint: '5 MP • Nổ lan + 25% Thiêu đốt 3s (-30% hồi máu mọi nguồn!)' },
-        { id: 'staff_ice',       label: '2. Trượng Băng', hint: '5 MP • Làm chậm + 25% Đóng băng cứng 1s' },
-        { id: 'staff_lightning', label: '3. Trượng Sét',  hint: '5 MP • Giật lan kẻ địch gần nhất trong 240px' },
-      ],
-      skills: [
-        { slot: 'Q', name: 'Dịch Chuyển (Xuyên)', cost: '25 MP', cd: 6, color: '#6366f1' },
-        { slot: 'R', name: 'Thiên Thạch (Xuyên)', cost: '50 MP', cd: 18, color: '#ea580c' },
-      ]
-    },
-    archer: {
-      name: '🏹 CUNG THỦ', short: 'Cung Thủ',
-      maxHp: 150, resType: 'stamina', maxRes: 100, resLabel: 'TLỰC', resColor: '#14b8a6',
-      cdQ: 5, cdR: 10, cdStealth: 6,
-      summary: '150 HP • 100 TL • Trúng đầu Chí mạng! Cung Dài 1 tên/nạp 1s (2→10 TL) | Nỏ 4 tên/nạp 3s xuyên Khiên & giảm 30% hồi máu MỌI NGUỒN | Cung Ngắn 8 tên/nạp 3s • Ngồi (S) kích hoạt Ẩn Thân • R bắn 3 tia Đánh Dấu xuyên địa hình.',
-      weapons: [
-        { id: 'longbow',  label: '1. Cung Dài (1/1s)', hint: 'ST TO NHẤT • Giữ kéo 2→10 TL • 1 tên nạp nhanh 1s' },
-        { id: 'crossbow', label: '2. Nỏ (4/3s)',      hint: 'ST thứ 2 • 4 tên nạp 3s • XUYÊN Khiên/Tường & -30% hồi máu MỌI NGUỒN' },
-        { id: 'shortbow', label: '3. Cung Ngắn (8/3s)', hint: 'Bắn nhanh chạy nhảy • 8 tên nạp 3s • 5 TL' },
-      ],
-      skills: [
-        { slot: 'Q', name: 'Lộn Né (½ Blink)', cost: '0 TL', cd: 5, color: '#0d9488' },
-        { slot: 'R', name: '3 Tia Đánh Dấu (Xuyên)', cost: '0 TL', cd: 10, color: '#e11d48' },
-        { slot: 'P', name: 'Ngồi Ẩn Thân (S)', cost: 'Nội tại', cd: 6, color: '#0891b2', passive: true },
-      ]
-    },
-    cleric: {
-      name: '📖 TU SĨ', short: 'Tu Sĩ',
-      maxHp: 250, resType: 'mana', maxRes: 100, resLabel: 'MANA', resColor: '#10b981',
-      cdQ: 11, cdR: 16,
-      summary: '250 HP • 100 Mana • Sách Thánh 5 MP (Tia sáng bật hồi, Sóng âm đẩy lùi + hồi, Ném hồi/độc) • Q Vòng Hồi + Độc & Làm chậm địch (25 MP) • R hiến tế 25% HP bản thân (0 MP) cứu/hồi sinh 25% HP theo trỏ chuột.',
-      weapons: [
-        { id: 'tome_light', label: '1. Tia Sáng',     hint: '5 MP • Trúng địch bật luồng hồi máu đồng đội gần đó' },
-        { id: 'tome_wave',  label: '2. Sóng Âm',      hint: '5 MP • Đẩy lùi địch áp sát + hồi máu quanh mình' },
-        { id: 'tome_orb',   label: '3. Ném Hồi / Độc', hint: '5 MP • Trúng đồng đội hồi máu, trúng địch gây độc' },
-      ],
-      skills: [
-        { slot: 'Q', name: 'Vòng Hồi & Độc', cost: '25 MP', cd: 11, color: '#059669' },
-        { slot: 'R', name: 'Cứu / Hồi Sinh (Chuột)', cost: '25% HP', cd: 16, color: '#ca8a04' },
-      ]
-    }
-  };
-
-  // --- CLIENT & NETWORK STATE ---
-  let screen = 'home'; // 'home' | 'lobby' | 'game'
-  let playMode = '3v3'; // '3v3' | 'practice'
-  let ws = null;
-  let onlineConnected = false;
-  let myClientId = 'LOCAL_HOST';
-  let currentRoom = null; // { code, hostId, mapId, durationMin, status, slots: [...] }
-  let isRoomHost = () => !currentRoom || currentRoom.hostId === myClientId;
-  let remoteInputs = new Map(); // clientId -> latest input object (on Host)
-  let netSyncTimer = 0;
-
-  // Practice Sandbox Toggles
-  const practiceOpts = { godMode: true, infRes: true, noCd: true, botFight: false };
-
-  // Match Runtime State
-  let heroes = [];
-  let myHero = null;
-  let scoreBlue = 0, scoreRed = 0;
-  let matchTimeLeft = 600;
-  let matchOver = false;
-  let activeMapId = 'village_day';
-  let time = 0, screenShake = 0;
-  const cam = { x: 400, y: 480, zoom: 0.96, targetZoom: 0.96 };
-
-  let projectiles = [], shieldWalls = [], healCircles = [], lightningArcs = [];
-  let reviveBeams = [], shockwaves = [], particles = [], floatingTexts = [];
-  let killfeedItems = [], healthPickups = [];
-
-  const keys = {};
-  const mouse = { sx: 500, sy: 240, wx: 500, wy: 240, down: false, rightDown: false };
-  let lastSTapMs = 0; // Double-tap S detector!
-  let pendingClientActions = { q: false, r: false, f: false, tapAttack: false, bowRelease: false, dropTap: false };
-
-  // --- WEBSOCKET ONLINE MULTIPLAYER CONNECTION ---
-  function setNetStatus(connected, label) {
-    onlineConnected = connected;
-    document.getElementById('netDot').className = `w-2 h-2 rounded-full ${connected ? 'bg-emerald-400' : 'bg-amber-400'}`;
-    document.getElementById('netStatusText').textContent = label;
-  }
-
-  function tryConnectWebSocket() {
-    if (!location.protocol.startsWith('http')) {
-      setNetStatus(false, 'Chế độ Offline (Mở qua Server để chơi Online)');
-      return;
-    }
-    try {
-      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-      ws = new WebSocket(`${proto}//${location.host}`);
-      ws.onopen = () => setNetStatus(true, 'Online Multiplayer Sẵn Sàng');
-      ws.onclose = () => {
-        if (onlineConnected) setNetStatus(false, 'Mất kết nối — Chế độ Offline');
-        else setNetStatus(false, 'Chế độ Offline (Chơi với BOT)');
-      };
-      ws.onerror = () => setNetStatus(false, 'Chế độ Offline (Chơi với BOT)');
-      ws.onmessage = (ev) => {
-        let msg; try { msg = JSON.parse(ev.data); } catch { return; }
-        handleServerMessage(msg);
-      };
-    } catch {
-      setNetStatus(false, 'Chế độ Offline (Chơi với BOT)');
-    }
-  }
-
-  function sendWS(payload) {
-    if (onlineConnected && ws && ws.readyState === 1) ws.send(JSON.stringify(payload));
-  }
-
-  function handleServerMessage(msg) {
-    if (msg.type === 'welcome') {
-      myClientId = msg.clientId;
-    } else if (msg.type === 'error') {
-      const errEl = document.getElementById('homeJoinErr');
-      errEl.textContent = msg.message;
-      errEl.classList.remove('hidden');
-      setTimeout(() => errEl.classList.add('hidden'), 4000);
-    } else if (msg.type === 'room_joined' || msg.type === 'room_update') {
-      if (msg.youId) myClientId = msg.youId;
-      currentRoom = msg.room;
-      showScreen('lobby');
-      renderLobby();
-    } else if (msg.type === 'match_started') {
-      currentRoom = msg.room;
-      begin3v3MatchFromRoom(currentRoom);
-    } else if (msg.type === 'return_lobby') {
-      currentRoom = msg.room;
-      showScreen('lobby');
-      renderLobby();
-    } else if (msg.type === 'player_input' && isRoomHost() && screen === 'game') {
-      const prev = remoteInputs.get(msg.fromId) || {};
-      const inp = msg.input;
-      // Preserve edge-triggered actions until host consumes them
-      inp.q = inp.q || prev.q;
-      inp.r = inp.r || prev.r;
-      inp.f = inp.f || prev.f;
-      inp.tapAttack = inp.tapAttack || prev.tapAttack;
-      inp.bowRelease = inp.bowRelease || prev.bowRelease;
-      inp.dropTap = inp.dropTap || prev.dropTap;
-      remoteInputs.set(msg.fromId, inp);
-    } else if (msg.type === 'world_snapshot' && !isRoomHost() && screen === 'game') {
-      applyWorldSnapshot(msg.snap);
-    }
-  }
-
-  // --- LOCAL OFFLINE ROOM HELPERS (seamless when not running server.js) ---
-  function genLocalCode() {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    let s = ''; for (let i = 0; i < 6; i++) s += chars[Math.floor(Math.random() * chars.length)];
-    return s;
-  }
-  function getPlayerName() {
-    const v = document.getElementById('inputPlayerName').value.trim();
-    return v || 'Chiến Binh';
-  }
-  function showScreen(target) {
-    screen = target;
-    document.getElementById('screenHome').classList.toggle('hidden', target !== 'home');
-    document.getElementById('screenLobby').classList.toggle('hidden', target !== 'lobby');
-    document.getElementById('screenGame').classList.toggle('hidden', target !== 'game');
-    document.getElementById('btnBackHomeTop').classList.toggle('hidden', target === 'home');
-    if (target === 'game') setTimeout(resizeCanvas, 20);
-  }
-
-  // --- LOBBY RENDERING ---
-  function renderLobby() {
-    if (!currentRoom) return;
-    const host = isRoomHost();
-    document.getElementById('lobbyRoomCode').textContent = currentRoom.code;
-    document.getElementById('lobbyRoleBadge').textContent = host ? '👑 Chủ Phòng' : '🎮 Thành Viên';
-    document.getElementById('btnFillBots').classList.toggle('hidden', !host);
-    document.getElementById('btnAddBotBlue').classList.toggle('hidden', !host);
-    document.getElementById('btnAddBotRed').classList.toggle('hidden', !host);
-    document.getElementById('btnStartMatch').classList.toggle('hidden', !host);
-    document.getElementById('lobbyWaitHint').textContent = host
-      ? 'Chủ phòng có thể thêm BOT, chọn Map/Thời gian và bấm Vào Game!'
-      : 'Đang chờ Chủ Phòng bắt đầu trận đấu...';
-
-    const blues = currentRoom.slots.filter(s => s.team === 'blue');
-    const reds = currentRoom.slots.filter(s => s.team === 'red');
-    document.getElementById('blueCount').textContent = blues.length;
-    document.getElementById('redCount').textContent = reds.length;
-
-    const renderTeamList = (arr, containerId) => {
-      const el = document.getElementById(containerId);
-      let html = '';
-      for (let i = 0; i < 3; i++) {
-        const s = arr[i];
-        if (s) {
-          const isMe = s.clientId === myClientId;
-          const isH = s.clientId === currentRoom.hostId;
-          const clsDef = CLASSES[s.cls] || CLASSES.vanguard;
-          html += `
-            <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-black/20 border ${isMe ? 'border-amber-400/70' : 'border-white/10'} text-xs">
-              <div class="flex items-center gap-2 min-w-0">
-                <span class="font-bold truncate">${isH ? '👑 ' : ''}${s.isBot ? '🤖 ' : ''}${s.name}${isMe ? ' (Bạn)' : ''}</span>
-              </div>
-              <div class="flex items-center gap-1.5 shrink-0">
-                <button ${s.isBot && host ? `data-cycle-bot="${s.slotId}"` : ''} class="px-2 py-0.5 rounded-md bg-white/10 text-[11px] font-bold ${s.isBot && host ? 'cursor-pointer hover:bg-white/20' : ''}" title="${s.isBot && host ? 'Bấm để đổi Class cho BOT' : ''}">
-                  ${clsDef.name}
-                </button>
-                ${s.isBot && host ? `<button data-rm-bot="${s.slotId}" class="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 hover:bg-rose-500 hover:text-white cursor-pointer font-bold">×</button>` : ''}
-              </div>
-            </div>`;
-        } else {
-          html += `<div class="px-3 py-2 rounded-xl border border-dashed border-white/10 text-xs muted-txt italic">Trống — Chờ người chơi hoặc thêm BOT...</div>`;
-        }
-      }
-      el.innerHTML = html;
-      el.querySelectorAll('[data-rm-bot]').forEach(b => b.onclick = () => lobbyRemoveBot(b.dataset.rmBot));
-      el.querySelectorAll('[data-cycle-bot]').forEach(b => b.onclick = () => lobbyCycleBot(b.dataset.cycleBot));
-    };
-    renderTeamList(blues, 'blueSlots');
-    renderTeamList(reds, 'redSlots');
-
-    // Highlight Map & Duration & My Class
-    document.querySelectorAll('.map-btn').forEach(b => {
-      const act = b.dataset.map === currentRoom.mapId;
-      b.classList.toggle('pill-active', act); b.classList.toggle('pill-idle', !act);
-      b.disabled = !host;
-    });
-    document.querySelectorAll('.dur-btn').forEach(b => {
-      const act = Number(b.dataset.dur) === Number(currentRoom.durationMin);
-      b.classList.toggle('pill-active', act); b.classList.toggle('pill-idle', !act);
-      b.disabled = !host;
-    });
-    const mySlot = currentRoom.slots.find(s => s.clientId === myClientId);
-    const myCls = mySlot ? mySlot.cls : 'vanguard';
-    document.querySelectorAll('.lobby-class-btn').forEach(b => {
-      const act = b.dataset.lobbyClass === myCls;
-      b.classList.toggle('pill-active', act); b.classList.toggle('pill-idle', !act);
-    });
-    document.getElementById('lobbyClassSummary').textContent = CLASSES[myCls].summary;
-  }
-
-  function lobbyAddBot(team) {
-    if (!currentRoom || !isRoomHost()) return;
-    if (onlineConnected) { sendWS({ type: 'add_bot', team }); return; }
-    if (currentRoom.slots.filter(s => s.team === team).length >= 3) return;
-    const c = CLASS_LIST[Math.floor(Math.random() * CLASS_LIST.length)];
-    const n = currentRoom.slots.filter(s => s.isBot).length + 1;
-    currentRoom.slots.push({ slotId: `BOT_${Date.now()}_${n}`, team, isBot: true, clientId: null, name: `BOT ${team === 'blue' ? 'Xanh' : 'Đỏ'} #${n}`, cls: c });
-    renderLobby();
-  }
-  function lobbyRemoveBot(slotId) {
-    if (!currentRoom || !isRoomHost()) return;
-    if (onlineConnected) { sendWS({ type: 'remove_bot', slotId }); return; }
-    currentRoom.slots = currentRoom.slots.filter(s => !(s.isBot && s.slotId === slotId));
-    renderLobby();
-  }
-  function lobbyCycleBot(slotId) {
-    if (!currentRoom || !isRoomHost()) return;
-    if (onlineConnected) { sendWS({ type: 'cycle_bot_class', slotId }); return; }
-    const b = currentRoom.slots.find(s => s.isBot && s.slotId === slotId);
-    if (b) b.cls = CLASS_LIST[(CLASS_LIST.indexOf(b.cls) + 1) % CLASS_LIST.length];
-    renderLobby();
-  }
-  function lobbySwitchTeam(team) {
-    if (!currentRoom) return;
-    if (onlineConnected) { sendWS({ type: 'switch_team', team }); return; }
-    if (currentRoom.slots.filter(s => s.team === team).length >= 3) return;
-    const me = currentRoom.slots.find(s => s.clientId === myClientId);
-    if (me) me.team = team;
-    renderLobby();
-  }
-  function lobbySelectClass(cls) {
-    if (!currentRoom) return;
-    if (onlineConnected) { sendWS({ type: 'select_class', cls }); return; }
-    const me = currentRoom.slots.find(s => s.clientId === myClientId);
-    if (me) me.cls = cls;
-    renderLobby();
-  }
-
-  // --- GEOMETRY & TERRAIN ---
-  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
-  function rectHitPoint(r, x, y, pad = 0) {
-    return x >= r.x - pad && x <= r.x + r.w + pad && y >= r.y - pad && y <= r.y + r.h + pad;
-  }
-  function segmentIntersectsRect(x1, y1, x2, y2, r) {
-    let t0 = 0, t1 = 1;
-    const dx = x2 - x1, dy = y2 - y1;
-    const checks = [[-dx, x1 - r.x], [dx, r.x + r.w - x1], [-dy, y1 - r.y], [dy, r.y + r.h - y1]];
-    for (const [p, q] of checks) {
-      if (Math.abs(p) < 1e-6) { if (q < 0) return false; }
-      else {
-        const t = q / p;
-        if (p < 0) { if (t > t1) return false; if (t > t0) t0 = t; }
-        else { if (t < t0) return false; if (t < t1) t1 = t; }
-      }
-    }
-    return t0 <= t1;
-  }
-  function hitTerrainSegment(x1, y1, x2, y2) {
-    for (const w of SPAWN_WALLS) if (segmentIntersectsRect(x1, y1, x2, y2, w)) return w;
-    for (const p of PLATFORMS) if (segmentIntersectsRect(x1, y1, x2, y2, p)) return p;
-    return null;
-  }
-
-  function spawnPickupOnSide(side) {
-    const pool = side === 'left' ? PICKUP_SPOTS_LEFT : PICKUP_SPOTS_RIGHT;
-    const spot = pool[Math.floor(Math.random() * pool.length)];
-    return { side, x: spot.x, y: spot.y, active: true, respawnTimer: 0 };
-  }
-
-  // --- HERO FACTORY ---
-  let nextHeroId = 1;
-  function createHero(slot) {
-    const def = CLASSES[slot.cls] || CLASSES.vanguard;
-    const spawnX = slot.team === 'blue' ? (125 + Math.random() * 175) : (WORLD_W - 300 + Math.random() * 175);
-    return {
-      id: nextHeroId++,
-      slotId: slot.slotId,
-      clientId: slot.clientId || null,
-      isBot: !!slot.isBot,
-      cls: slot.cls,
-      team: slot.team,
-      name: slot.name,
-      weaponIdx: 0,
-      x: spawnX, y: 540, vx: 0, vy: 0,
-      facing: slot.team === 'blue' ? 1 : -1,
-      aimAngle: slot.team === 'blue' ? 0 : Math.PI,
-      onGround: false, crouching: false, dropTimer: 0, blocking: false,
-      hp: def.maxHp, maxHp: def.maxHp,
-      res: def.maxRes, maxRes: def.maxRes,
-      killBoostTimer: 0,
-      cdQ: 0, cdR: 0, cdStealth: 0,
-      attackCd: 0, attackAnim: 0, attackAnimMax: 0.35,
-      chargingBow: false, bowCharge: 0, bowStaminaSpent: 0,
-      longAmmo: 1, longMax: 1, longReload: 0,     // 1 arrow, 1.0s reload!
-      xbowAmmo: 4, xbowMax: 4, xbowReload: 0,     // 4 bolts, 3.0s reload!
-      shortAmmo: 8, shortMax: 8, shortReload: 0,  // 8 arrows, 3.0s reload!
-      rollTimer: 0, rollDir: 1,
-      leapActive: false, leapTargetId: null,
-      ultFloatTimer: 0,
-      crouchStillTimer: 0, stealthLevel: 0,
-      stun: 0, freeze: 0, slow: 0,
-      burn: 0, burnTick: 0, burnSource: null,
-      poison: 0, poisonTick: 0, poisonSource: null,
-      marked: 0, markedByTeam: null,
-      antiHeal: 0,
-      downed: false, downedTimer: 0,
-      runPhase: 0, hitFlash: 0, healFlash: 0,
-      squashX: 1, squashY: 1,
-      afterimages: [],
-      aiThink: Math.random() * 0.4, aiJumpCd: 0,
-      aiStrafeDir: Math.random() < 0.5 ? -1 : 1,
-      aiWeaponSwapTimer: 3 + Math.random() * 4,
-    };
-  }
-
-  function resetMatchWorld(slots, mode, mapId, durationMin) {
-    playMode = mode;
-    activeMapId = mapId || 'village_day';
-    matchTimeLeft = (durationMin || 10) * 60;
-    matchOver = false;
-    scoreBlue = 0; scoreRed = 0;
-    projectiles = []; shieldWalls = []; healCircles = [];
-    lightningArcs = []; reviveBeams = []; shockwaves = [];
-    particles = []; floatingTexts = []; killfeedItems = [];
-    remoteInputs.clear();
-    healthPickups = [spawnPickupOnSide('left'), spawnPickupOnSide('right')];
-
-    heroes = slots.map(s => createHero(s));
-    myHero = heroes.find(h => h.clientId === myClientId) || heroes[0];
-
-    if (playMode === 'practice') {
-      heroes[0].x = 640; heroes[0].y = 480;
-      if (heroes[1]) { heroes[1].x = 470; heroes[1].y = 480; }
-      if (heroes[2]) { heroes[2].x = 1140; heroes[2].y = 550; }
-      if (heroes[3]) { heroes[3].x = 1320; heroes[3].y = 550; }
-    }
-
-    cam.x = myHero.x; cam.y = myHero.y - 60;
-    document.getElementById('centerBanner').classList.add('hidden');
-    document.getElementById('practiceToolbar').classList.toggle('hidden', playMode !== 'practice');
-    document.getElementById('scoreboardBar').classList.toggle('hidden', playMode !== '3v3');
-    showScreen('game');
-    rebuildGameHUD();
-    updateScoreAndClock();
-  }
-
-  function begin3v3MatchFromRoom(room) {
-    resetMatchWorld(room.slots, '3v3', room.mapId, room.durationMin);
-  }
-
-  function startPracticeMode() {
-    currentRoom = null;
-    const pName = getPlayerName();
-    const slots = [
-      { slotId: 'PRAC_ME', team: 'blue', isBot: false, clientId: myClientId, name: pName, cls: 'vanguard' },
-      { slotId: 'PRAC_ALLY', team: 'blue', isBot: true, clientId: null, name: 'Đồng Minh (Tu Sĩ)', cls: 'cleric' },
-      { slotId: 'PRAC_EN1', team: 'red', isBot: true, clientId: null, name: 'Bia Tập 1 (Tiên Phong)', cls: 'vanguard' },
-      { slotId: 'PRAC_EN2', team: 'red', isBot: true, clientId: null, name: 'Bia Tập 2 (Pháp Sư)', cls: 'mage' },
-    ];
-    resetMatchWorld(slots, 'practice', 'village_day', 99);
-    syncPracticeButtons();
-  }
-
-  // --- FX & COMBAT ---
-  function addText(x, y, text, color = '#ffffff', size = 13) {
-    floatingTexts.push({ x, y, vy: -44, text, color, size, life: 1.05, maxLife: 1.05 });
-  }
-  function spawnParticles(x, y, count, color, speed = 130, size = 3.8, gravity = 280) {
-    for (let i = 0; i < count; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const sp = (0.3 + Math.random() * 0.7) * speed;
-      particles.push({
-        x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 30,
-        size: size * (0.6 + Math.random() * 0.8), color, gravity,
-        life: 0.28 + Math.random() * 0.35, maxLife: 0.65
-      });
-    }
-  }
-  function pushKillfeed(killer, victim, note = '') {
-    killfeedItems.unshift({
-      text: `${killer.name} ⚔️ ${victim.name}${note ? ' ' + note : ''}`,
-      blue: killer.team === 'blue', life: 5.5
-    });
-    if (killfeedItems.length > 4) killfeedItems.pop();
-    renderKillfeed();
-  }
-  function renderKillfeed() {
-    document.getElementById('killfeed').innerHTML = killfeedItems.map(k =>
-      `<div class="px-2 py-0.5 rounded bg-slate-900/80 border ${k.blue ? 'border-sky-400/50 text-sky-200' : 'border-rose-400/50 text-rose-200'} text-[10px] font-semibold backdrop-blur-sm">${k.text}</div>`
-    ).join('');
-  }
-  function updateScoreAndClock() {
-    document.getElementById('scoreBlue').textContent = scoreBlue;
-    document.getElementById('scoreRed').textContent = scoreRed;
-    const sec = Math.max(0, Math.ceil(matchTimeLeft));
-    const mm = String(Math.floor(sec / 60)).padStart(2, '0');
-    const ss = String(sec % 60).padStart(2, '0');
-    document.getElementById('matchClock').textContent = `${mm}:${ss}`;
-  }
-
-  function getHeadPos(h) { return { x: h.x + h.facing * 2, y: h.y - (h.crouching ? 50 : 66), r: 17 }; }
-  function getBodyBox(h) { const top = h.y - (h.crouching ? 62 : 82); return { x: h.x - 19, y: top, w: 38, h: h.y - top }; }
-
-  // UNIFIED HEALING (Reduced by 30% from ALL sources if afflicted by Crossbow antiHeal OR Mage Fire Burn!)
-  function applyHeal(target, rawAmount, label = '') {
-    if (!target || target.downed) return;
-    let amt = rawAmount;
-    const debuffed = target.antiHeal > 0 || target.burn > 0;
-    if (debuffed) amt = Math.round(rawAmount * 0.7); // -30% ALL healing sources!
-    target.hp = Math.min(target.maxHp, target.hp + amt);
-    target.healFlash = 0.3;
-    addText(target.x, target.y - 90, `+${amt}${debuffed ? ' (-30%)' : ''}${label ? ' ' + label : ''}`, debuffed ? '#fbbf24' : '#34d399', 13);
-    spawnParticles(target.x, target.y - 45, 5, '#34d399', 80, 3.5, -70);
-  }
-
-  function isPracticeInfiniteRes(h) { return playMode === 'practice' && practiceOpts.infRes && h === myHero; }
-  function isPracticeNoCd(h) { return playMode === 'practice' && practiceOpts.noCd && h === myHero; }
-  function isPracticeGod(h) { return playMode === 'practice' && practiceOpts.godMode && h === myHero; }
-
-  function isMeleeBlockedByShieldWall(attacker, victim) {
-    for (const sw of shieldWalls) {
-      if (sw.team !== victim.team) continue;
-      const between = (attacker.x - sw.x) * (victim.x - sw.x) <= 0;
-      const fromFront = (attacker.x - sw.x) * sw.facing > 0;
-      const sameHeight = Math.abs(attacker.y - sw.y) < 70;
-      if (between && fromFront && sameHeight) {
-        sw.hp -= 28;
-        spawnParticles(sw.x, sw.y - 45, 9, '#38bdf8', 130, 3.8, 90);
-        addText(sw.x, sw.y - sw.h - 6, 'TƯỜNG CHẮN!', '#38bdf8', 12);
-        return true;
-      }
-    }
-    return false;
-  }
-
-  function applyDamage(target, attacker, rawDmg, opts = {}) {
-    if (!target || target.downed || matchOver) return 0;
-    const { knockX = 0, knockY = 0, pierceShield = false, isHeadshot = false, isMeleeOrArrow = false, tag = '', color = '#fef08a' } = opts;
-
-    if (target.cls === 'archer' && target.rollTimer > 0 && isMeleeOrArrow) {
-      addText(target.x, target.y - 88, 'NÉ ĐÒN!', '#2dd4bf', 13);
-      return 0;
-    }
-
-    let dmg = rawDmg;
-    let finalTag = tag, finalColor = color;
-
-    if (target.marked > 0 && attacker && target.markedByTeam === attacker.team && dmg > 0) {
-      dmg = Math.round(dmg * 1.45);
-      target.marked = 0;
-      finalTag = finalTag ? `${finalTag} +DẤU` : 'DẤU +45%!';
-      finalColor = '#fb7185';
-    }
-    if (isHeadshot) {
-      dmg = Math.round(dmg * 1.75);
-      finalTag = '💥 ĐẦU CHÍ MẠNG!';
-      finalColor = '#fbbf24';
-    }
-
-    const incomingFromFront = attacker ? ((attacker.x - target.x) * target.facing >= -8) : true;
-    if (target.cls === 'vanguard' && target.blocking && incomingFromFront && !pierceShield && dmg > 0) {
-      if (target.res >= 5 || isPracticeInfiniteRes(target)) {
-        if (!isPracticeInfiniteRes(target)) target.res -= 5;
-        dmg = Math.max(1, Math.round(dmg * 0.40));
-        spawnParticles(target.x + target.facing * 20, target.y - 46, 8, '#60a5fa', 130, 3.5, 100);
-        addText(target.x + target.facing * 14, target.y - 96, 'ĐỠ KHIÊN -60%', '#60a5fa', 12);
-      } else {
-        addText(target.x, target.y - 96, 'HẾT THỂ LỰC!', '#f87171', 12);
-      }
-    } else if (target.cls === 'vanguard' && target.blocking && pierceShield) {
-      addText(target.x, target.y - 102, 'XUYÊN KHIÊN!', '#f43f5e', 13);
-    }
-
-    if (isPracticeGod(target)) {
-      addText(target.x, target.y - 80, `♾️ BẤT TỬ (${dmg})`, '#34d399', 12);
-      target.hitFlash = 0.12;
-      return dmg;
-    }
-
-    target.hp = Math.max(0, target.hp - dmg);
-    target.hitFlash = 0.16;
-    target.vx += knockX;
-    if (knockY) target.vy = Math.min(target.vy, knockY);
-
-    if (dmg > 0) {
-      addText(target.x, target.y - 80, `-${dmg}${finalTag ? ' ' + finalTag : ''}`, finalColor, isHeadshot ? 15 : 13);
-      spawnParticles(target.x, target.y - 46, isHeadshot ? 12 : 6, finalColor, 140, 3.8);
-    }
-
-    if (target.hp <= 0 && !target.downed) {
-      target.downed = true; target.downedTimer = 5.0;
-      target.blocking = false; target.chargingBow = false; target.bowCharge = 0; target.stealthLevel = 0;
-      addText(target.x, target.y - 95, 'GỤC NGÃ!', '#f43f5e', 15);
-
-      if (attacker && attacker.team !== target.team) {
-        if (attacker.cls === 'vanguard') {
-          attacker.killBoostTimer = 5.0;
-          applyHeal(attacker, 25, '🩸 KHÁT MÁU!');
-        } else if (attacker.cls === 'mage') {
-          attacker.res = Math.min(attacker.maxRes, attacker.res + 5);
-          addText(attacker.x, attacker.y - 102, '+5 MANA', '#a78bfa', 13);
-        } else if (attacker.cls === 'archer') {
-          attacker.killBoostTimer = 5.0;
-          addText(attacker.x, attacker.y - 102, 'HỒI TL +5/s!', '#fbbf24', 12);
-        }
-
-        if (playMode === '3v3') {
-          if (attacker.team === 'blue') scoreBlue++;
-          else scoreRed++;
-          updateScoreAndClock();
-          pushKillfeed(attacker, target, isHeadshot ? '🎯' : '');
-          if (scoreBlue >= WIN_KILLS || scoreRed >= WIN_KILLS) {
-            finishMatch(scoreBlue >= WIN_KILLS ? 'blue' : 'red');
-          }
-        } else {
-          pushKillfeed(attacker, target, isHeadshot ? '🎯' : '');
-        }
-      }
-    }
-    return dmg;
-  }
-
-  function finishMatch(winnerTeam) {
-    matchOver = true;
-    const title = winnerTeam === 'blue' ? '🏆 ĐỘI XANH CHIẾN THẮNG!' : (winnerTeam === 'red' ? '🏆 ĐỘI ĐỎ CHIẾN THẮNG!' : '🤝 TRẬN ĐẤU HÒA!');
-    document.getElementById('bannerTitle').textContent = title;
-    document.getElementById('bannerSub').textContent = `Tỉ số chung cuộc: Xanh ${scoreBlue} - ${scoreRed} Đỏ`;
-    document.getElementById('centerBanner').classList.remove('hidden');
-  }
-
-  function findVanguardUltTarget(v, aimWx, aimWy) {
-    const maxR = CLASSES.vanguard.ultRange;
-    const valid = heroes.filter(en =>
-      en.team !== v.team && !en.downed &&
-      !(en.cls === 'archer' && en.stealthLevel > 0.72 && en.marked <= 0) &&
-      Math.hypot(en.x - v.x, en.y - v.y) <= maxR
-    );
-    if (valid.length === 0) return null;
-    return valid.reduce((best, cur) =>
-      Math.hypot(cur.x - aimWx, (cur.y - 40) - aimWy) < Math.hypot(best.x - aimWx, (best.y - 40) - aimWy) ? cur : best
-    , valid[0]);
-  }
-  function findClericCursorTarget(cleric, tx, ty) {
-    const allies = heroes.filter(a => a.team === cleric.team && a !== cleric);
-    if (allies.length === 0) return null;
-    return allies.reduce((best, cur) =>
-      Math.hypot(cur.x - tx, (cur.y - 40) - ty) < Math.hypot(best.x - tx, (best.y - 40) - ty) ? cur : best
-    , allies[0]);
-  }
-
-  // --- ATTACK & SKILLS ---
-  function triggerAttack(h, forcedBowPower = null) {
-    if (h.downed || h.stun > 0 || h.freeze > 0 || matchOver) return;
-    const def = CLASSES[h.cls];
-    const wId = def.weapons[h.weaponIdx].id;
-    const shoulderY = h.y - (h.crouching ? 32 : 46);
-    const muzzleX = h.x + Math.cos(h.aimAngle) * 30;
-    const muzzleY = shoulderY + Math.sin(h.aimAngle) * 20;
-    const infRes = isPracticeInfiniteRes(h);
-
-    // 1. VANGUARD (400 HP | Sword 25% Lifesteal | Spear -25% CD Q&R | Hammer AoE Knockback + 25% Stun!)
-    if (h.cls === 'vanguard') {
-      if (h.attackCd > 0) return;
-      if (!infRes && h.res < 5) { if (h === myHero) addText(h.x, h.y - 96, 'Thiếu Thể lực (5)', '#fbbf24', 12); return; }
-      if (!infRes) h.res -= 5;
-
-      if (wId === 'sword') {
-        h.attackCd = 0.34; h.attackAnim = 0.28; h.attackAnimMax = 0.28;
-        shockwaves.push({ x: h.x + h.facing * 42, y: shoulderY, r: 10, maxR: 60, color: '#93c5fd', life: 0.18, maxLife: 0.18, arc: true, dir: h.facing });
-        heroes.forEach(en => {
-          if (en.team !== h.team && !en.downed && Math.abs(en.x - (h.x + h.facing * 46)) < 68 && Math.abs(en.y - h.y) < 72) {
-            if (!hitTerrainSegment(h.x, shoulderY, en.x, en.y - 44) && !isMeleeBlockedByShieldWall(h, en)) {
-              const dealt = applyDamage(en, h, 38, { knockX: h.facing * 120, isMeleeOrArrow: true });
-              // NEW: 25% Lifesteal on Sword hit!
-              if (dealt > 0 && Math.random() < 0.25) {
-                applyHeal(h, Math.max(12, Math.round(dealt * 0.55)), '🩸 HÚT MÁU!');
-              }
-            }
-          }
-        });
-      } else if (wId === 'spear') {
-        h.attackCd = 0.38; h.attackAnim = 0.30; h.attackAnimMax = 0.30;
-        spawnParticles(h.x + Math.cos(h.aimAngle) * 105, shoulderY + Math.sin(h.aimAngle) * 65, 6, '#e2e8f0', 95, 3, 40);
-        let hitAny = false;
-        heroes.forEach(en => {
-          const dx = en.x - h.x;
-          if (en.team !== h.team && !en.downed && dx * h.facing > -10 && Math.abs(dx) < 132 && Math.abs(en.y - h.y) < 72) {
-            if (!hitTerrainSegment(h.x, shoulderY, en.x, en.y - 44) && !isMeleeBlockedByShieldWall(h, en)) {
-              const dealt = applyDamage(en, h, 29, { knockX: h.facing * 270, isMeleeOrArrow: true, tag: 'CHẶN!', color: '#38bdf8' });
-              if (dealt > 0) hitAny = true;
-            }
-          }
-        });
-        // NEW: Spear hit reduces cooldown of BOTH Q and R by 25%!
-        if (hitAny && (h.cdQ > 0 || h.cdR > 0)) {
-          h.cdQ = Math.max(0, h.cdQ - CLASSES.vanguard.cdQ * 0.25);
-          h.cdR = Math.max(0, h.cdR - CLASSES.vanguard.cdR * 0.25);
-          addText(h.x, h.y - 104, '⏱️ -25% HỒI CHIÊU Q/R!', '#38bdf8', 13);
-        }
-      } else if (wId === 'hammer') {
-        h.attackCd = 0.78; h.attackAnim = 0.48; h.attackAnimMax = 0.48;
-        if (h === myHero) screenShake = Math.max(screenShake, 8);
-        const slamX = h.x + h.facing * 36;
-        shockwaves.push({ x: slamX, y: h.y - 12, r: 14, maxR: 138, color: '#fbbf24', life: 0.34, maxLife: 0.34 });
-        spawnParticles(slamX, h.y - 14, 18, '#fbbf24', 200, 4.8, 320);
-        // NEW: Hammer hits AoE ALL AROUND, knocks back surrounding enemies, AND 25% Stun!
-        heroes.forEach(en => {
-          if (en.team !== h.team && !en.downed && Math.hypot(en.x - slamX, en.y - h.y) < 142) {
-            if (!hitTerrainSegment(h.x, shoulderY, en.x, en.y - 44) && !isMeleeBlockedByShieldWall(h, en)) {
-              const pushDir = en.x >= slamX ? 1 : -1;
-              const didStun = Math.random() < 0.25;
-              if (didStun) en.stun = Math.max(en.stun, 1.35);
-              applyDamage(en, h, 52, {
-                knockX: pushDir * 420, knockY: -220, isMeleeOrArrow: true,
-                tag: didStun ? '⚡ CHOÁNG + ĐẨY LÙI!' : 'ĐÁNH VĂNG!', color: '#fbbf24'
-              });
-            }
-          }
-        });
-      }
-      return;
-    }
-
-    // 2. MAGE
-    if (h.cls === 'mage') {
-      if (h.attackCd > 0) return;
-      if (!infRes && h.res < 5) { if (h === myHero) addText(h.x, h.y - 96, 'Cần 5 Mana!', '#a78bfa', 12); return; }
-      if (!infRes) h.res -= 5;
-      h.attackCd = wId === 'staff_ice' ? 0.34 : 0.44;
-      h.attackAnim = 0.25; h.attackAnimMax = 0.25;
-
-      if (wId === 'staff_fire') {
-        projectiles.push({ kind: 'fireball', team: h.team, owner: h, x: muzzleX, y: muzzleY, vx: Math.cos(h.aimAngle) * 540, vy: Math.sin(h.aimAngle) * 540, r: 10, color: '#f97316', life: 2.2, blocksOnTerrain: true });
-      } else if (wId === 'staff_ice') {
-        projectiles.push({ kind: 'icebolt', team: h.team, owner: h, x: muzzleX, y: muzzleY, vx: Math.cos(h.aimAngle) * 630, vy: Math.sin(h.aimAngle) * 630, r: 8, color: '#38bdf8', life: 2.1, blocksOnTerrain: true });
-      } else if (wId === 'staff_lightning') {
-        const firstTargets = heroes.filter(en =>
-          en.team !== h.team && !en.downed && Math.hypot(en.x - h.x, (en.y - 44) - shoulderY) < 390 &&
-          !hitTerrainSegment(muzzleX, muzzleY, en.x, en.y - 44)
-        ).sort((a, b) => Math.abs(Math.atan2((a.y - 44) - shoulderY, a.x - h.x) - h.aimAngle) - Math.abs(Math.atan2((b.y - 44) - shoulderY, b.x - h.x) - h.aimAngle));
-
-        const pts = [{ x: muzzleX, y: muzzleY }];
-        const hitSet = new Set();
-        let curX = muzzleX, curY = muzzleY, currentTarget = firstTargets[0] || null, hops = 0;
-
-        while (currentTarget && hops < 3) {
-          let blockedSw = false;
-          for (const sw of shieldWalls) {
-            if (sw.team !== h.team && segmentIntersectsRect(curX, curY, currentTarget.x, currentTarget.y - 44, { x: sw.x - 10, y: sw.y - sw.h, w: 20, h: sw.h })) {
-              if ((currentTarget.x - curX) * sw.facing < 0) {
-                sw.hp -= 24; pts.push({ x: sw.x, y: sw.y - sw.h * 0.5 });
-                addText(sw.x, sw.y - sw.h - 8, 'CHẮN SÉT!', '#38bdf8', 11); blockedSw = true; break;
-              }
-            }
-          }
-          if (blockedSw) break;
-          hitSet.add(currentTarget.id);
-          pts.push({ x: currentTarget.x, y: currentTarget.y - 46 });
-          applyDamage(currentTarget, h, Math.round(30 * Math.pow(0.84, hops)), { knockX: Math.sign(currentTarget.x - curX) * 40, tag: hops > 0 ? '⚡ GIẬT LAN!' : '⚡ SÉT!', color: '#fde047' });
-          curX = currentTarget.x; curY = currentTarget.y - 46; hops++;
-          currentTarget = heroes.filter(en =>
-            en.team !== h.team && !en.downed && !hitSet.has(en.id) &&
-            Math.hypot(en.x - curX, (en.y - 44) - curY) <= 240 && !hitTerrainSegment(curX, curY, en.x, en.y - 44)
-          ).sort((a, b) => Math.hypot(a.x - curX, a.y - curY) - Math.hypot(b.x - curX, b.y - curY))[0] || null;
-        }
-        if (pts.length === 1) {
-          const ex = muzzleX + Math.cos(h.aimAngle) * 260, ey = muzzleY + Math.sin(h.aimAngle) * 260;
-          const blk = hitTerrainSegment(muzzleX, muzzleY, ex, ey);
-          pts.push(blk ? { x: clamp(ex, blk.x, blk.x + blk.w), y: clamp(ey, blk.y, blk.y + blk.h) } : { x: ex, y: ey });
-        }
-        lightningArcs.push({ pts, life: 0.25, maxLife: 0.25 });
-        spawnParticles(muzzleX, muzzleY, 7, '#38bdf8', 120, 3, 40);
-      }
-      return;
-    }
-
-    // 3. CLERIC
-    if (h.cls === 'cleric') {
-      if (h.attackCd > 0) return;
-      if (!infRes && h.res < 5) { if (h === myHero) addText(h.x, h.y - 96, 'Cần 5 Mana!', '#34d399', 12); return; }
-      if (!infRes) h.res -= 5;
-      h.attackCd = 0.42; h.attackAnim = 0.30; h.attackAnimMax = 0.30;
-
-      if (wId === 'tome_light') {
-        projectiles.push({ kind: 'holy_beam', team: h.team, owner: h, x: muzzleX, y: muzzleY, vx: Math.cos(h.aimAngle) * 700, vy: Math.sin(h.aimAngle) * 700, r: 7, color: '#facc15', life: 1.9, blocksOnTerrain: true });
-      } else if (wId === 'tome_wave') {
-        shockwaves.push({ x: h.x, y: shoulderY, r: 16, maxR: 155, color: '#34d399', life: 0.36, maxLife: 0.36 });
-        spawnParticles(h.x, shoulderY, 14, '#34d399', 150, 4, -40);
-        applyHeal(h, 16, 'Sóng Âm');
-        heroes.forEach(other => {
-          if (other === h || other.downed) return;
-          if (Math.hypot(other.x - h.x, other.y - h.y) < 175 && !hitTerrainSegment(h.x, shoulderY, other.x, other.y - 44)) {
-            if (other.team === h.team) applyHeal(other, 22);
-            else applyDamage(other, h, 20, { knockX: (other.x >= h.x ? 1 : -1) * 310, tag: 'ĐẨY LÙI!', color: '#6ee7b7' });
-          }
-        });
-      } else if (wId === 'tome_orb') {
-        projectiles.push({ kind: 'cleric_orb', team: h.team, owner: h, x: muzzleX, y: muzzleY, vx: Math.cos(h.aimAngle) * 450, vy: Math.sin(h.aimAngle) * 450 - 155, gravity: 540, r: 9, color: '#c084fc', life: 2.5, blocksOnTerrain: true });
-      }
-      return;
-    }
-
-    // 4. ARCHER (Longbow 1/1s! Crossbow 4/3s -30% ALL heals! Shortbow 8/3s!)
-    if (h.cls === 'archer') {
-      const breakStealth = () => {
-        if (h.stealthLevel > 0.35) {
-          h.stealthLevel = 0; h.crouchStillTimer = 0;
-          if (!isPracticeNoCd(h)) h.cdStealth = CLASSES.archer.cdStealth;
-        }
-      };
-      if (wId === 'shortbow') {
-        if (h.attackCd > 0) return;
-        if (h.shortReload > 0) { if (h === myHero) addText(h.x, h.y - 96, `Nạp Cung Ngắn (${h.shortReload.toFixed(1)}s)`, '#f59e0b', 12); return; }
-        if (h.shortAmmo <= 0) { h.shortReload = 3.0; return; }
-        if (!infRes && h.res < 5) { if (h === myHero) addText(h.x, h.y - 96, 'Thiếu Thể lực (5)', '#fbbf24', 12); return; }
-        if (!infRes) h.res -= 5;
-        h.shortAmmo -= 1;
-        if (h.shortAmmo <= 0) h.shortReload = isPracticeNoCd(h) ? 0.1 : 3.0;
-        h.attackCd = 0.23; h.attackAnim = 0.18; h.attackAnimMax = 0.18;
-        breakStealth();
-        projectiles.push({ kind: 'arrow', team: h.team, owner: h, x: muzzleX, y: muzzleY, vx: Math.cos(h.aimAngle) * 770, vy: Math.sin(h.aimAngle) * 770, gravity: 130, r: 5, dmg: 24, color: '#fde68a', life: 2.2, blocksOnTerrain: true });
-      } else if (wId === 'crossbow') {
-        if (h.attackCd > 0) return;
-        if (h.xbowReload > 0) { if (h === myHero) addText(h.x, h.y - 96, `Nạp Nỏ (${h.xbowReload.toFixed(1)}s)`, '#f59e0b', 12); return; }
-        if (h.xbowAmmo <= 0) { h.xbowReload = 3.0; return; }
-        if (!infRes && h.res < 5) { if (h === myHero) addText(h.x, h.y - 96, 'Thiếu Thể lực (5)', '#fbbf24', 12); return; }
-        if (!infRes) h.res -= 5;
-        h.xbowAmmo -= 1;
-        if (h.xbowAmmo <= 0) h.xbowReload = isPracticeNoCd(h) ? 0.1 : 3.0;
-        h.attackCd = 0.34; h.attackAnim = 0.24; h.attackAnimMax = 0.24;
-        breakStealth();
-        projectiles.push({ kind: 'xbow_bolt', team: h.team, owner: h, x: muzzleX, y: muzzleY, vx: Math.cos(h.aimAngle) * 920, vy: Math.sin(h.aimAngle) * 920, gravity: 60, r: 6, dmg: 48, pierceShield: true, antiHeal: true, color: '#fb7185', life: 2.3, blocksOnTerrain: true });
-      } else if (wId === 'longbow') {
-        if (h.longReload > 0) { if (h === myHero) addText(h.x, h.y - 96, `Nạp Cung Dài (${h.longReload.toFixed(1)}s)`, '#f59e0b', 12); return; }
-        if (h.longAmmo <= 0) { h.longReload = 1.0; return; }
-        const power = forcedBowPower !== null ? forcedBowPower : clamp(h.bowCharge, 0.15, 1.0);
-        if (forcedBowPower !== null && !infRes) {
-          const need = Math.round(2 + power * 8);
-          if (h.res < 2) return;
-          h.res = Math.max(0, h.res - need);
-        }
-        h.longAmmo = 0;
-        h.longReload = isPracticeNoCd(h) ? 0.1 : 1.0; // NEW: 1.0s reload!
-        const speed = 660 + power * 490;
-        const dmg = Math.round(32 + power * 46);
-        h.attackCd = 0.22; h.attackAnim = 0.26; h.attackAnimMax = 0.26;
-        h.bowCharge = 0; h.chargingBow = false; h.bowStaminaSpent = 0;
-        breakStealth();
-        projectiles.push({ kind: 'arrow', team: h.team, owner: h, x: muzzleX, y: muzzleY, vx: Math.cos(h.aimAngle) * speed, vy: Math.sin(h.aimAngle) * speed, gravity: power > 0.75 ? 38 : 125, r: 6, dmg, color: power > 0.8 ? '#f59e0b' : '#fef08a', life: 2.6, blocksOnTerrain: true });
-      }
-    }
-  }
-
-  function triggerSkillQ(h, inputDirs = null) {
-    if (h.downed || h.stun > 0 || h.freeze > 0 || matchOver || h.cdQ > 0) return;
-    const infRes = isPracticeInfiniteRes(h), noCd = isPracticeNoCd(h);
-
-    if (h.cls === 'vanguard') {
-      if (!noCd) h.cdQ = CLASSES.vanguard.cdQ;
-      const wallX = clamp(h.x + h.facing * 52, 70, WORLD_W - 70);
-      shieldWalls.push({ team: h.team, owner: h, x: wallX, y: h.y, h: 102, hp: 220, maxHp: 220, life: 5.5, maxLife: 5.5, facing: h.facing });
-      h.attackAnim = 0.3; h.attackAnimMax = 0.3;
-      addText(wallX, h.y - 114, 'TƯỜNG KHIÊN!', '#38bdf8', 14);
-      spawnParticles(wallX, h.y - 50, 12, '#38bdf8', 120, 4, 40);
-    } else if (h.cls === 'mage') {
-      if (!infRes && h.res < 25) { if (h === myHero) addText(h.x, h.y - 94, 'Cần 25 Mana!', '#a78bfa', 12); return; }
-      if (!infRes) h.res -= 25;
-      if (!noCd) h.cdQ = CLASSES.mage.cdQ;
-      h.afterimages.push({ x: h.x, y: h.y, facing: h.facing, life: 0.45, maxLife: 0.45 });
-      spawnParticles(h.x, h.y - 45, 14, '#a855f7', 160, 4, 0);
-      let dx = 0, dy = 0;
-      if (inputDirs) { dx = inputDirs.dx; dy = inputDirs.dy; }
-      else if (h === myHero) {
-        if (keys['KeyA'] || keys['ArrowLeft']) dx -= 1;
-        if (keys['KeyD'] || keys['ArrowRight']) dx += 1;
-        if (keys['KeyW'] || keys['ArrowUp']) dy -= 1;
-        if (keys['KeyS'] || keys['ArrowDown']) dy += 1;
-      } else { dx = h.facing; dy = -0.25; }
-      if (dx === 0 && dy === 0) { dx = Math.cos(h.aimAngle); dy = Math.sin(h.aimAngle); }
-      const len = Math.hypot(dx, dy) || 1;
-      h.x = clamp(h.x + (dx / len) * 165, 75, WORLD_W - 75);
-      h.y = clamp(h.y + (dy / len) * 165, 120, GROUND_Y);
-      for (const sw of SPAWN_WALLS) {
-        if (h.x > sw.x - 14 && h.x < sw.x + sw.w + 14 && h.y > sw.y && h.y - 70 < sw.y + sw.h) {
-          h.x = dx >= 0 ? sw.x + sw.w + 20 : sw.x - 20;
-        }
-      }
-      h.vy = Math.min(h.vy, -75);
-      spawnParticles(h.x, h.y - 45, 16, '#38bdf8', 175, 4, 0);
-      addText(h.x, h.y - 94, '🌀 DỊCH CHUYỂN!', '#c084fc', 13);
-    } else if (h.cls === 'archer') {
-      if (!noCd) h.cdQ = CLASSES.archer.cdQ;
-      h.rollTimer = 0.32;
-      h.rollDir = inputDirs ? (inputDirs.dx || h.facing) : (h === myHero ? ((keys['KeyA'] || keys['ArrowLeft']) ? -1 : (keys['KeyD'] || keys['ArrowRight']) ? 1 : h.facing) : (h.aiStrafeDir || -h.facing));
-      h.vx = h.rollDir * (82 / 0.32);
-      addText(h.x, h.y - 88, 'LỘN NÉ!', '#2dd4bf', 13);
-      spawnParticles(h.x, h.y - 16, 8, '#e2e8f0', 95, 3.5, 40);
-    } else if (h.cls === 'cleric') {
-      if (!infRes && h.res < 25) { if (h === myHero) addText(h.x, h.y - 94, 'Cần 25 Mana!', '#34d399', 12); return; }
-      if (!infRes) h.res -= 25;
-      if (!noCd) h.cdQ = CLASSES.cleric.cdQ;
-      const cx = clamp(h.x + h.facing * 45, 95, WORLD_W - 95);
-      healCircles.push({ team: h.team, owner: h, x: cx, y: h.y, r: 110, life: 6.0, maxLife: 6.0, tick: 0 });
-      h.attackAnim = 0.32; h.attackAnimMax = 0.32;
-      addText(cx, h.y - 92, 'VÒNG HỒI & ĐỘC!', '#34d399', 14);
-      spawnParticles(cx, h.y - 8, 14, '#34d399', 120, 4, -100);
-    }
-  }
-
-  function triggerUltR(h, aimWx = mouse.wx, aimWy = mouse.wy) {
-    if (h.downed || h.stun > 0 || h.freeze > 0 || matchOver || h.cdR > 0) return;
-    const infRes = isPracticeInfiniteRes(h), noCd = isPracticeNoCd(h);
-
-    if (h.cls === 'vanguard') {
-      const target = findVanguardUltTarget(h, aimWx, aimWy);
-      if (!target) { if (h === myHero) addText(h.x, h.y - 98, 'Không có địch trong tầm R!', '#fbbf24', 12); return; }
-      if (!noCd) h.cdR = CLASSES.vanguard.cdR;
-      h.leapActive = true; h.leapTargetId = target.id; h.onGround = false;
-      const dx = target.x - h.x, dy = target.y - h.y;
-      h.vy = clamp(-520 + Math.min(0, dy * 0.9), -760, -400);
-      h.vx = dx * 1.65; h.facing = dx >= 0 ? 1 : -1;
-      addText(h.x, h.y - 102, `💥 NHẢY BỔ → ${target.name}!`, '#fbbf24', 14);
-      spawnParticles(h.x, h.y - 8, 12, '#93c5fd', 140, 4.5, 200);
-    } else if (h.cls === 'mage') {
-      if (!infRes && h.res < 50) { if (h === myHero) addText(h.x, h.y - 98, 'Cần 50 Mana!', '#a78bfa', 13); return; }
-      if (!infRes) h.res -= 50;
-      if (!noCd) h.cdR = CLASSES.mage.cdR;
-      h.ultFloatTimer = 1.45;
-      addText(h.x, h.y - 104, '☄️ MƯA THIÊN THẠCH!', '#fb923c', 15);
-      const center = clamp(aimWx, 140, WORLD_W - 140);
-      for (let i = 0; i < 8; i++) {
-        const delay = i * 0.14;
-        const tx = center + (i - 3.5) * 56 + (Math.random() - 0.5) * 26;
-        projectiles.push({ kind: 'meteor', team: h.team, owner: h, x: tx - 95, y: -30 - delay * 420, vx: 115, vy: 640, r: 16, color: '#f97316', life: 3.6, blocksOnTerrain: false, fromAbove: true, hitIds: new Set() });
-      }
-    } else if (h.cls === 'archer') {
-      if (!noCd) h.cdR = CLASSES.archer.cdR;
-      const shoulderY = h.y - (h.crouching ? 32 : 46);
-      h.attackAnim = 0.28; h.attackAnimMax = 0.28;
-      [-0.14, 0, 0.14].forEach(off => {
-        const ang = h.aimAngle + off;
-        projectiles.push({ kind: 'mark_arrow', team: h.team, owner: h, x: h.x + Math.cos(ang) * 32, y: shoulderY + Math.sin(ang) * 22, vx: Math.cos(ang) * 1120, vy: Math.sin(ang) * 1120, gravity: 0, r: 7.5, dmg: 24, color: '#f43f5e', life: 2.6, blocksOnTerrain: false, pierceAll: true, pierceShield: true, hitIds: new Set() });
-      });
-      addText(h.x, h.y - 96, '👁️ 3 TIA ĐÁNH DẤU!', '#fb7185', 14);
-      spawnParticles(h.x + h.facing * 20, shoulderY, 12, '#f43f5e', 130, 3.8, 30);
-    } else if (h.cls === 'cleric') {
-      const target = findClericCursorTarget(h, aimWx, aimWy);
-      if (!target) { if (h === myHero) addText(h.x, h.y - 96, 'Không có đồng minh!', '#facc15', 12); return; }
-      const hpCost = Math.round(h.maxHp * 0.25);
-      if (!isPracticeGod(h) && h.hp <= 15) { if (h === myHero) addText(h.x, h.y - 96, 'HP quá thấp!', '#f87171', 12); return; }
-      if (!isPracticeGod(h)) h.hp = Math.max(1, h.hp - hpCost);
-      if (!noCd) h.cdR = CLASSES.cleric.cdR;
-      h.attackAnim = 0.55; h.attackAnimMax = 0.55;
-      if (!isPracticeGod(h)) addText(h.x, h.y - 94, `-${hpCost} HP (Hiến Tế)`, '#fb7185', 13);
-      reviveBeams.push({ x: target.x, y: target.y, life: 1.4, maxLife: 1.4 });
-      spawnParticles(target.x, target.y - 48, 22, '#fde047', 175, 4.5, -90);
-      if (target.downed) {
-        target.downed = false; target.downedTimer = 0;
-        target.hp = Math.max(1, Math.round(target.maxHp * 0.25));
-        target.healFlash = 0.9;
-        addText(target.x, target.y - 114, `👼 HỒI SINH (+${target.hp} HP)!`, '#facc15', 15);
-        pushKillfeed(h, target, '👼 Hồi Sinh!');
-      } else {
-        applyHeal(target, 90, 'CỨU TỪ XA!');
-      }
-    }
-  }
-
-  function triggerVanguardSlam(h) {
-    h.leapActive = false; h.leapTargetId = null; h.vx = 0;
-    if (h === myHero) screenShake = 12;
-    shockwaves.push({ x: h.x, y: h.y - 8, r: 16, maxR: 165, color: '#fbbf24', life: 0.44, maxLife: 0.44 });
-    spawnParticles(h.x, h.y - 10, 26, '#fbbf24', 240, 5, 360);
-    heroes.forEach(en => {
-      if (en.team !== h.team && !en.downed && Math.hypot(en.x - h.x, en.y - h.y) < 175) {
-        en.stun = 1.8;
-        const dir = en.x >= h.x ? 1 : -1;
-        applyDamage(en, h, 75, { knockX: dir * 340, knockY: -210, tag: 'CHOÁNG + ĐẨY LÙI!', color: '#facc15' });
-      }
-    });
-  }
-
-  // --- BOT AI ---
-  function updateBotAI(h, dt) {
-    if (h.downed || h.stun > 0 || h.freeze > 0 || matchOver) return;
-    if (playMode === 'practice' && !practiceOpts.botFight) { h.vx *= 0.8; return; }
-    h.aiThink -= dt; h.aiJumpCd = Math.max(0, h.aiJumpCd - dt); h.aiWeaponSwapTimer -= dt;
-
-    const wantOrb = h.hp < h.maxHp * 0.65 ? healthPickups.find(pk => pk.active && Math.hypot(pk.x - h.x, pk.y - h.y) < 420) : null;
-    const foes = heroes.filter(o => o.team !== h.team && !o.downed && !(o.cls === 'archer' && o.stealthLevel > 0.72 && o.marked <= 0));
-    const allies = heroes.filter(o => o.team === h.team && o !== h);
-    const nearestFoe = foes.reduce((b, c) => !b || Math.hypot(c.x - h.x, c.y - h.y) < Math.hypot(b.x - h.x, b.y - h.y) ? c : b, null);
-    if (!nearestFoe && !wantOrb) { h.vx *= 0.85; return; }
-
-    if (h.cls === 'cleric') {
-      const downedAlly = allies.find(a => a.downed);
-      const lowAlly = allies.find(a => !a.downed && a.hp < a.maxHp * 0.55);
-      if (h.cdR <= 0 && h.hp > h.maxHp * 0.4 && (downedAlly || lowAlly)) { const t = downedAlly || lowAlly; triggerUltR(h, t.x, t.y - 40); }
-    }
-
-    const moveTargetX = wantOrb ? wantOrb.x : nearestFoe.x;
-    const moveTargetY = wantOrb ? wantOrb.y : nearestFoe.y;
-    const dxMove = moveTargetX - h.x, dyMove = moveTargetY - h.y;
-    const dxFoe = nearestFoe ? nearestFoe.x - h.x : dxMove;
-    const distFoe = nearestFoe ? Math.hypot(dxFoe, (nearestFoe.y - 44) - (h.y - 44)) : 999;
-
-    if (nearestFoe) {
-      const aimOff = h.cls === 'archer' && Math.random() < 0.32 ? -66 : -44;
-      h.aimAngle = Math.atan2((nearestFoe.y + aimOff) - (h.y - 44), nearestFoe.x - h.x);
-      h.facing = Math.cos(h.aimAngle) >= 0 ? 1 : -1;
-    }
-
-    if (h.aiWeaponSwapTimer <= 0 && nearestFoe) {
-      h.aiWeaponSwapTimer = 3.5 + Math.random() * 4;
-      if (h.cls === 'vanguard') h.weaponIdx = distFoe < 72 ? 0 : (distFoe < 130 ? 1 : 2);
-      else if (h.cls === 'mage') h.weaponIdx = distFoe < 260 ? 2 : (Math.random() < 0.5 ? 0 : 1);
-      else if (h.cls === 'archer') h.weaponIdx = (nearestFoe.cls === 'vanguard' || nearestFoe.cls === 'cleric') ? 1 : (distFoe > 360 ? 0 : 2);
-      else if (h.cls === 'cleric') h.weaponIdx = distFoe < 140 ? 1 : (Math.random() < 0.5 ? 0 : 2);
-    }
-
-    const prefDist = wantOrb ? 0 : (h.cls === 'vanguard' ? 58 : (h.cls === 'cleric' ? 240 : (h.cls === 'mage' ? 310 : 390)));
-    h.blocking = false; h.crouching = false;
-
-    if (h.rollTimer <= 0 && !h.leapActive) {
-      let moveDir = 0;
-      const dCheck = wantOrb ? Math.abs(dxMove) : distFoe;
-      if (dCheck > prefDist + 50) moveDir = Math.sign(dxMove);
-      else if (!wantOrb && dCheck < prefDist - 70) moveDir = -Math.sign(dxFoe);
-      else if (!wantOrb && h.cls === 'archer' && h.cdStealth <= 0 && distFoe > 260) { moveDir = 0; h.crouching = true; }
-      else { if (h.aiThink <= 0) { h.aiStrafeDir = Math.random() < 0.5 ? -1 : 1; h.aiThink = 0.8 + Math.random() * 1.1; } moveDir = h.aiStrafeDir * 0.55; }
-
-      if (h.cls === 'vanguard' && h.res > 15 && projectiles.some(p => p.team !== h.team && Math.hypot(p.x - h.x, p.y - (h.y - 44)) < 145)) h.blocking = true;
-      h.vx = moveDir * (h.crouching ? 75 : (h.blocking ? 105 : 225)) * (h.slow > 0 ? 0.58 : 1.0);
-
-      if (h.onGround && h.aiJumpCd <= 0) {
-        const wallAhead = SPAWN_WALLS.find(w => Math.abs((w.x + w.w * 0.5) - (h.x + Math.sign(moveDir || h.facing) * 34)) < 36 && Math.abs(h.y - (w.y + w.h)) < 45);
-        if (wallAhead || (dyMove < -80 && Math.random() < 0.08) || Math.random() < 0.01) { h.vy = -565; h.onGround = false; h.aiJumpCd = 1.0; }
-      }
-    }
-
-    if (!nearestFoe) return;
-    const clearLOS = !hitTerrainSegment(h.x, h.y - 44, nearestFoe.x, nearestFoe.y - 44);
-    if (h.cls === 'vanguard') {
-      if (h.cdQ <= 0 && distFoe < 360 && distFoe > 110 && Math.random() < 0.03) triggerSkillQ(h);
-      if (h.cdR <= 0 && distFoe > 110 && distFoe <= CLASSES.vanguard.ultRange && Math.random() < 0.025) triggerUltR(h, nearestFoe.x, nearestFoe.y);
-      if (distFoe < (h.weaponIdx === 1 ? 132 : 85) && h.res >= 10) triggerAttack(h);
-    } else if (h.cls === 'mage') {
-      if (h.cdQ <= 0 && distFoe < 120 && h.res >= 30) { h.facing = -Math.sign(dxFoe) || 1; triggerSkillQ(h); }
-      if (h.cdR <= 0 && h.res >= 60 && distFoe < 620 && Math.random() < 0.014) triggerUltR(h, nearestFoe.x, nearestFoe.y);
-      if (distFoe < 580 && clearLOS && h.res >= 8 && Math.random() < 0.13) triggerAttack(h);
-    } else if (h.cls === 'archer') {
-      if (h.cdQ <= 0 && distFoe < 120) triggerSkillQ(h);
-      if (h.cdR <= 0 && distFoe < 900 && Math.random() < 0.022) triggerUltR(h, nearestFoe.x, nearestFoe.y);
-      if (distFoe < 680 && clearLOS && h.res >= 12 && Math.random() < 0.12) {
-        if (h.weaponIdx === 0) triggerAttack(h, 0.78 + Math.random() * 0.22); else triggerAttack(h);
-      }
-    } else if (h.cls === 'cleric') {
-      if (h.cdQ <= 0 && h.res >= 30 && distFoe < 240) triggerSkillQ(h);
-      if (distFoe < 480 && clearLOS && h.res >= 12 && Math.random() < 0.1) triggerAttack(h);
-    }
-  }
-
-  // --- APPLY PLAYER INPUT (Local or Remote Client on Host!) ---
-  function applyPlayerControl(h, inp, dt) {
-    if (h.freeze > 0) { h.vx *= 0.6; h.blocking = false; h.chargingBow = false; return; }
-    if (typeof inp.weaponIdx === 'number' && inp.weaponIdx !== h.weaponIdx) {
-      h.weaponIdx = clamp(inp.weaponIdx, 0, CLASSES[h.cls].weapons.length - 1);
-      h.chargingBow = false; h.bowCharge = 0; h.bowStaminaSpent = 0;
-    }
-    h.blocking = h.cls === 'vanguard' && !!inp.block;
-    h.aimAngle = inp.aimAngle;
-    if (h.rollTimer <= 0 && !h.leapActive) h.facing = Math.cos(h.aimAngle) >= 0 ? 1 : -1;
-
-    if (h.stun <= 0 && h.rollTimer <= 0 && !h.leapActive) {
-      h.crouching = !!inp.crouch && h.onGround;
-      const spd = (h.crouching ? 90 : (h.blocking ? 110 : 265)) * (h.slow > 0 ? 0.58 : 1.0);
-      if (inp.moveL) h.vx = -spd;
-      else if (inp.moveR) h.vx = spd;
-      else h.vx *= Math.pow(0.0008, dt);
-
-      // Double-tap S drops down through platform!
-      if (inp.dropTap && h.onGround && h.y < GROUND_Y - 10) {
-        h.dropTimer = 0.28; h.onGround = false; h.y += 10;
-        addText(h.x, h.y - 54, '↓', '#cbd5e1', 12);
-      } else if (inp.jump && h.onGround) {
-        h.vy = -565; h.onGround = false; h.squashX = 0.85; h.squashY = 1.16;
-        spawnParticles(h.x, h.y, 5, '#cbd5e1', 75, 3, 180);
-      }
-
-      const wId = CLASSES[h.cls].weapons[h.weaponIdx].id;
-      if (h.cls === 'archer' && wId === 'longbow') {
-        if (inp.attack && !h.chargingBow && h.longReload <= 0) {
-          if (isPracticeInfiniteRes(h) || h.res >= 2) {
-            if (!isPracticeInfiniteRes(h)) h.res -= 2;
-            h.bowStaminaSpent = 2; h.bowCharge = 0; h.chargingBow = true;
-          }
-        }
-        if (h.chargingBow) {
-          const prevC = h.bowCharge;
-          h.bowCharge = Math.min(1.0, h.bowCharge + dt * 1.05);
-          if (!isPracticeInfiniteRes(h)) {
-            const targetSpent = 2 + h.bowCharge * 8;
-            const delta = targetSpent - h.bowStaminaSpent;
-            if (delta > 0) {
-              if (h.res >= delta) { h.res -= delta; h.bowStaminaSpent = targetSpent; }
-              else h.bowCharge = prevC;
-            }
-          }
-        }
-        if (inp.bowRelease && h.chargingBow) triggerAttack(h);
-      } else {
-        if (inp.tapAttack || (inp.attack && h.cls === 'archer' && wId === 'shortbow')) triggerAttack(h);
-      }
-    }
-
-    if (inp.q) triggerSkillQ(h, { dx: (inp.moveR ? 1 : 0) - (inp.moveL ? 1 : 0), dy: (inp.crouch ? 1 : 0) - (inp.jump ? 1 : 0) });
-    if (inp.r) triggerUltR(h, inp.mouseWx, inp.mouseWy);
-    if (inp.f && h.cls === 'archer') {
-      const wId = CLASSES.archer.weapons[h.weaponIdx].id;
-      if (wId === 'crossbow' && h.xbowAmmo < 4 && h.xbowReload <= 0) h.xbowReload = 3.0;
-      if (wId === 'shortbow' && h.shortAmmo < 8 && h.shortReload <= 0) h.shortReload = 3.0;
-      if (wId === 'longbow' && h.longAmmo < 1 && h.longReload <= 0) h.longReload = 1.0;
-    }
-  }
-
-  function updateHero(h, dt) {
-    if (h.hitFlash > 0) h.hitFlash -= dt;
-    if (h.healFlash > 0) h.healFlash -= dt;
-    if (h.cdQ > 0) h.cdQ = Math.max(0, h.cdQ - dt);
-    if (h.cdR > 0) h.cdR = Math.max(0, h.cdR - dt);
-    if (h.cdStealth > 0) h.cdStealth = Math.max(0, h.cdStealth - dt);
-    if (h.attackCd > 0) h.attackCd = Math.max(0, h.attackCd - dt);
-    if (h.attackAnim > 0) h.attackAnim = Math.max(0, h.attackAnim - dt);
-    if (h.killBoostTimer > 0) h.killBoostTimer = Math.max(0, h.killBoostTimer - dt);
-    if (h.dropTimer > 0) h.dropTimer = Math.max(0, h.dropTimer - dt);
-    if (h.ultFloatTimer > 0) h.ultFloatTimer = Math.max(0, h.ultFloatTimer - dt);
-
-    if (h.stun > 0) h.stun = Math.max(0, h.stun - dt);
-    if (h.freeze > 0) h.freeze = Math.max(0, h.freeze - dt);
-    if (h.slow > 0) h.slow = Math.max(0, h.slow - dt);
-    if (h.marked > 0) h.marked = Math.max(0, h.marked - dt);
-    if (h.antiHeal > 0) h.antiHeal = Math.max(0, h.antiHeal - dt);
-
-    if (h.burn > 0) {
-      h.burn = Math.max(0, h.burn - dt); h.burnTick -= dt;
-      if (h.burnTick <= 0 && !h.downed) {
-        h.burnTick = 0.6;
-        applyDamage(h, h.burnSource, 10, { tag: '🔥 CHÁY', color: '#fb923c' });
-        spawnParticles(h.x, h.y - 46, 4, '#f97316', 55, 3.2, -70);
-      }
-    }
-    if (h.poison > 0) {
-      h.poison = Math.max(0, h.poison - dt); h.poisonTick -= dt;
-      if (h.poisonTick <= 0 && !h.downed) {
-        h.poisonTick = 0.65;
-        applyDamage(h, h.poisonSource, 11, { tag: 'ĐỘC', color: '#c084fc' });
-        spawnParticles(h.x, h.y - 50, 3, '#a855f7', 45, 3, -55);
-      }
-    }
-
-    if (h.downed) {
-      h.vx *= 0.85; h.vy += 1280 * dt; h.y = Math.min(GROUND_Y, h.y + h.vy * dt);
-      h.downedTimer -= dt;
-      if (h.downedTimer <= 0 && !matchOver) {
-        const def = CLASSES[h.cls];
-        h.downed = false; h.maxHp = def.maxHp; h.hp = def.maxHp; h.maxRes = def.maxRes; h.res = def.maxRes;
-        h.x = h.team === 'blue' ? (125 + Math.random() * 175) : (WORLD_W - 300 + Math.random() * 175);
-        h.y = 540; h.vx = 0; h.vy = 0;
-        h.stun = 0; h.freeze = 0; h.slow = 0; h.burn = 0; h.poison = 0; h.antiHeal = 0; h.marked = 0;
-        h.longAmmo = 1; h.longReload = 0; h.xbowAmmo = 4; h.xbowReload = 0; h.shortAmmo = 8; h.shortReload = 0;
-        addText(h.x, h.y - 88, 'HỒI SINH!', '#38bdf8', 14);
-      }
-      return;
-    }
-
-    if (h.cls === 'archer') {
-      if (h.longReload > 0) { h.longReload = Math.max(0, h.longReload - dt); if (h.longReload <= 0) h.longAmmo = h.longMax; }
-      if (h.xbowReload > 0) { h.xbowReload = Math.max(0, h.xbowReload - dt); if (h.xbowReload <= 0) h.xbowAmmo = h.xbowMax; }
-      if (h.shortReload > 0) { h.shortReload = Math.max(0, h.shortReload - dt); if (h.shortReload <= 0) h.shortAmmo = h.shortMax; }
-    }
-
-    h.afterimages.forEach(a => a.life -= dt); h.afterimages = h.afterimages.filter(a => a.life > 0);
-    h.squashX += (1 - h.squashX) * Math.min(1, dt * 12); h.squashY += (1 - h.squashY) * Math.min(1, dt * 12);
-
-    // Control dispatch (Local host player / Remote human client / AI Bot)
-    if (h === myHero) {
-      const localInp = buildLocalInput(h);
-      applyPlayerControl(h, localInp, dt);
-      pendingClientActions = { q: false, r: false, f: false, tapAttack: false, bowRelease: false, dropTap: false };
-    } else if (!h.isBot && h.clientId) {
-      const rInp = remoteInputs.get(h.clientId);
-      if (rInp) {
-        applyPlayerControl(h, rInp, dt);
-        rInp.q = false; rInp.r = false; rInp.f = false; rInp.tapAttack = false; rInp.bowRelease = false; rInp.dropTap = false;
-      }
-    } else {
-      updateBotAI(h, dt);
-    }
-
-    if (h.rollTimer > 0) h.rollTimer = Math.max(0, h.rollTimer - dt);
-
-    // Resource Regen (or Practice Infinite)
-    const def = CLASSES[h.cls];
-    if (isPracticeInfiniteRes(h)) {
-      h.res = h.maxRes;
-    } else if (def.resType === 'stamina') {
-      const isStill = Math.abs(h.vx) < 18 && h.onGround;
-      const rate = (isStill || h.crouching || h.killBoostTimer > 0) ? 5 : 2;
-      if (!h.chargingBow) h.res = Math.min(h.maxRes, h.res + rate * dt);
-    } else {
-      h.res = Math.min(h.maxRes, h.res + (h.cls === 'mage' ? 6.5 : 7.0) * dt);
-    }
-    if (isPracticeNoCd(h)) { h.cdQ = 0; h.cdR = 0; h.cdStealth = 0; }
-
-    // Archer Crouch-Only Stealth Passive
-    if (h.cls === 'archer') {
-      if (h.cdStealth <= 0 && h.crouching && h.onGround && Math.abs(h.vx) < 25) {
-        h.crouchStillTimer += dt;
-        if (h.crouchStillTimer >= 0.95) h.stealthLevel = Math.min(1, (h.crouchStillTimer - 0.95) / 0.5);
-      } else {
-        h.crouchStillTimer = 0;
-        h.stealthLevel = Math.max(0, h.stealthLevel - dt * 3.2);
-      }
-    }
-
-    // Horizontal Collision vs 2 Spawn Walls
-    const nextX = clamp(h.x + h.vx * dt, 70, WORLD_W - 70);
-    let blockedX = false;
-    for (const w of SPAWN_WALLS) {
-      const heroTop = h.y - (h.crouching ? 56 : 74);
-      if (h.y > w.y + 8 && heroTop < w.y + w.h && nextX + 16 > w.x && nextX - 16 < w.x + w.w) { blockedX = true; break; }
-    }
-    if (!blockedX) h.x = nextX; else h.vx = 0;
-    if (Math.abs(h.vx) > 25 && h.onGround && h.rollTimer <= 0) h.runPhase += dt * (Math.abs(h.vx) * 0.056);
-
-    // Vertical Physics
-    const prevY = h.y;
-    if (h.ultFloatTimer > 0) { h.vy = ((prevY - 12) - h.y) * 2; h.onGround = false; }
-    else h.vy += 1280 * dt;
-    h.y += h.vy * dt; h.onGround = false;
-
-    if (h.leapActive && h.leapTargetId) {
-      const tgt = heroes.find(t => t.id === h.leapTargetId);
-      if (tgt && !tgt.downed && h.vy > -50 && Math.hypot(h.x - tgt.x, h.y - tgt.y) < 58) {
-        h.y = tgt.y; h.vy = 0; h.onGround = true; triggerVanguardSlam(h);
-      }
-    }
-    if (h.vy >= 0 && h.dropTimer <= 0 && !h.onGround) {
-      for (const p of PLATFORMS) {
-        if (h.x >= p.x - 6 && h.x <= p.x + p.w + 6 && prevY <= p.y + 8 && h.y >= p.y) {
-          if (h.leapActive && h.leapTargetId) {
-            const tgt = heroes.find(t => t.id === h.leapTargetId);
-            if (tgt && tgt.y > p.y + 45) continue;
-          }
-          h.y = p.y; h.vy = 0; h.onGround = true; break;
-        }
-      }
-    }
-    if (h.vy >= 0 && !h.onGround) {
-      for (const w of SPAWN_WALLS) {
-        if (h.x + 12 >= w.x && h.x - 12 <= w.x + w.w && prevY <= w.y + 8 && h.y >= w.y) { h.y = w.y; h.vy = 0; h.onGround = true; break; }
-      }
-    }
-    if (h.y >= GROUND_Y) { h.y = GROUND_Y; h.vy = 0; h.onGround = true; }
-    if (h.onGround && h.leapActive) triggerVanguardSlam(h);
-
-    if (h.onGround && h.y >= GROUND_Y - 2) {
-      for (const jp of JUMP_PADS) {
-        if (Math.abs(h.x - jp.x) < 30) { h.vy = jp.vy; h.onGround = false; spawnParticles(jp.x, GROUND_Y - 4, 10, '#38bdf8', 130, 4, -120); }
-      }
-    }
-  }
-
-  function buildLocalInput(h) {
-    const sy = h.y - (h.crouching ? 32 : 46);
-    return {
-      moveL: !!(keys['KeyA'] || keys['ArrowLeft']),
-      moveR: !!(keys['KeyD'] || keys['ArrowRight']),
-      jump: !!(keys['KeyW'] || keys['Space'] || keys['ArrowUp']),
-      crouch: !!(keys['KeyS'] || keys['ArrowDown']),
-      dropTap: pendingClientActions.dropTap,
-      attack: mouse.down,
-      tapAttack: pendingClientActions.tapAttack,
-      bowRelease: pendingClientActions.bowRelease,
-      block: mouse.rightDown,
-      weaponIdx: h.weaponIdx,
-      aimAngle: Math.atan2(mouse.wy - sy, mouse.wx - h.x),
-      mouseWx: mouse.wx, mouseWy: mouse.wy,
-      q: pendingClientActions.q, r: pendingClientActions.r, f: pendingClientActions.f,
-    };
-  }
-
-  // --- WORLD SNAPSHOT SYNC (Host ↔ Peers over WebSocket!) ---
-  function buildWorldSnapshot() {
-    return {
-      scoreBlue, scoreRed, matchTimeLeft, matchOver,
-      heroes: heroes.map(h => ({
-        id: h.id, slotId: h.slotId, clientId: h.clientId, cls: h.cls, team: h.team, name: h.name, weaponIdx: h.weaponIdx,
-        x: Math.round(h.x), y: Math.round(h.y), vx: Math.round(h.vx), facing: h.facing, aimAngle: +h.aimAngle.toFixed(2),
-        onGround: h.onGround, crouching: h.crouching, blocking: h.blocking,
-        hp: Math.round(h.hp), maxHp: h.maxHp, res: Math.round(h.res), maxRes: h.maxRes,
-        cdQ: +h.cdQ.toFixed(1), cdR: +h.cdR.toFixed(1), cdStealth: +h.cdStealth.toFixed(1),
-        attackAnim: +h.attackAnim.toFixed(2), attackAnimMax: h.attackAnimMax,
-        chargingBow: h.chargingBow, bowCharge: +h.bowCharge.toFixed(2),
-        longAmmo: h.longAmmo, longReload: +h.longReload.toFixed(1),
-        xbowAmmo: h.xbowAmmo, xbowReload: +h.xbowReload.toFixed(1),
-        shortAmmo: h.shortAmmo, shortReload: +h.shortReload.toFixed(1),
-        rollTimer: +h.rollTimer.toFixed(2), rollDir: h.rollDir, stealthLevel: +h.stealthLevel.toFixed(2),
-        stun: +h.stun.toFixed(1), freeze: +h.freeze.toFixed(1), slow: +h.slow.toFixed(1),
-        burn: +h.burn.toFixed(1), marked: +h.marked.toFixed(1), antiHeal: +h.antiHeal.toFixed(1),
-        downed: h.downed, downedTimer: +h.downedTimer.toFixed(1), runPhase: +h.runPhase.toFixed(2),
-      })),
-      projs: projectiles.map(p => ({ kind: p.kind, x: Math.round(p.x), y: Math.round(p.y), vx: Math.round(p.vx), vy: Math.round(p.vy), r: p.r, color: p.color })),
-      walls: shieldWalls.map(w => ({ team: w.team, x: Math.round(w.x), y: Math.round(w.y), h: w.h, life: +w.life.toFixed(1), facing: w.facing })),
-      circles: healCircles.map(c => ({ team: c.team, x: Math.round(c.x), y: Math.round(c.y), r: c.r, life: +c.life.toFixed(1) })),
-      pickups: healthPickups.map(pk => ({ side: pk.side, x: pk.x, y: pk.y, active: pk.active })),
-    };
-  }
-  function applyWorldSnapshot(snap) {
-    scoreBlue = snap.scoreBlue; scoreRed = snap.scoreRed; matchTimeLeft = snap.matchTimeLeft;
-    if (snap.matchOver && !matchOver) finishMatch(scoreBlue > scoreRed ? 'blue' : (scoreRed > scoreBlue ? 'red' : 'draw'));
-    snap.heroes.forEach(sh => {
-      const local = heroes.find(h => h.slotId === sh.slotId);
-      if (local) Object.assign(local, sh);
-    });
-    projectiles = snap.projs;
-    shieldWalls = snap.walls;
-    healCircles = snap.circles;
-    healthPickups = snap.pickups;
-    updateScoreAndClock();
-  }
-
-  function updateWorld(dt) {
-    if (screen !== 'game') return;
-    time += dt;
-    if (screenShake > 0) screenShake = Math.max(0, screenShake - dt * 28);
-
-    // Non-host online client streams inputs to host & renders received snapshots
-    if (onlineConnected && playMode === '3v3' && !isRoomHost()) {
-      netSyncTimer += dt;
-      if (netSyncTimer >= 0.04 && myHero) {
-        netSyncTimer = 0;
-        sendWS({ type: 'player_input', input: buildLocalInput(myHero) });
-        pendingClientActions = { q: false, r: false, f: false, tapAttack: false, bowRelease: false, dropTap: false };
-      }
-      updateCameraAndHUD(dt);
-      return;
-    }
-
-    // Match Countdown Timer (3v3!)
-    if (playMode === '3v3' && !matchOver) {
-      matchTimeLeft = Math.max(0, matchTimeLeft - dt);
-      updateScoreAndClock();
-      if (matchTimeLeft <= 0) finishMatch(scoreBlue > scoreRed ? 'blue' : (scoreRed > scoreBlue ? 'red' : 'draw'));
-    }
-
-    heroes.forEach(h => updateHero(h, dt));
-
-    // Glowing +25 HP Pickups (2 sides!)
-    healthPickups.forEach(pk => {
-      if (!pk.active) {
-        pk.respawnTimer -= dt;
-        if (pk.respawnTimer <= 0) {
-          const fresh = spawnPickupOnSide(pk.side);
-          pk.x = fresh.x; pk.y = fresh.y; pk.active = true;
-          spawnParticles(pk.x, pk.y, 10, '#34d399', 100, 3.8, -60);
-        }
-        return;
-      }
-      for (const h of heroes) {
-        if (h.downed || h.hp >= h.maxHp) continue;
-        if (Math.hypot(h.x - pk.x, (h.y - 38) - pk.y) < 36) {
-          pk.active = false; pk.respawnTimer = 9.0;
-          applyHeal(h, 25, '(NHẶT +25 HP!)');
-          spawnParticles(pk.x, pk.y, 16, '#fde047', 150, 4, -80);
-          break;
-        }
-      }
-    });
-
-    shieldWalls.forEach(sw => sw.life -= dt);
-    shieldWalls = shieldWalls.filter(sw => sw.life > 0 && sw.hp > 0);
-
-    healCircles.forEach(c => {
-      c.life -= dt; c.tick -= dt;
-      heroes.forEach(h => { if (!h.downed && h.team !== c.team && Math.abs(h.x - c.x) < c.r && Math.abs(h.y - c.y) < 75) h.slow = Math.max(h.slow, 0.35); });
-      if (c.tick <= 0) {
-        c.tick = 0.65;
-        spawnParticles(c.x + (Math.random() - 0.5) * c.r * 1.5, c.y - 6, 4, '#34d399', 45, 3.2, -85);
-        heroes.forEach(h => {
-          if (h.downed) return;
-          if (Math.abs(h.x - c.x) < c.r && Math.abs(h.y - c.y) < 75) {
-            if (h.team === c.team) { if (h.hp < h.maxHp) applyHeal(h, 15); }
-            else { applyDamage(h, c.owner, 11, { tag: 'ĐỘC VÒNG', color: '#c084fc' }); spawnParticles(h.x, h.y - 44, 4, '#a855f7', 50, 3.2, -65); }
-          }
-        });
-      }
-    });
-    healCircles = healCircles.filter(c => c.life > 0);
-
-    for (let i = projectiles.length - 1; i >= 0; i--) {
-      const p = projectiles[i];
-      p.life -= dt;
-      if (p.gravity) p.vy += p.gravity * dt;
-      const prevX = p.x, prevY = p.y;
-      p.x += p.vx * dt; p.y += p.vy * dt;
-
-      let remove = p.life <= 0 || p.x < 10 || p.x > WORLD_W - 10 || p.y > GROUND_Y + 12;
-
-      if (!remove && p.blocksOnTerrain && hitTerrainSegment(prevX, prevY, p.x, p.y)) {
-        remove = true;
-        spawnParticles(p.x, p.y, 7, '#cbd5e1', 110, 3.2, 220);
-        if (p.kind === 'fireball') shockwaves.push({ x: p.x, y: p.y, r: 8, maxR: 76, color: '#f97316', life: 0.25, maxLife: 0.25 });
-      }
-
-      if (p.kind === 'meteor') {
-        for (const en of heroes) {
-          if (en.team !== p.team && !en.downed && !p.hitIds.has(en.id) && Math.hypot(en.x - p.x, (en.y - 44) - p.y) < 42) {
-            p.hitIds.add(en.id);
-            shockwaves.push({ x: p.x, y: p.y, r: 10, maxR: 78, color: '#f97316', life: 0.28, maxLife: 0.28 });
-            applyDamage(en, p.owner, 42, { knockX: (en.x >= p.x ? 1 : -1) * 90, pierceShield: true, tag: '☄️ THIÊN THẠCH!', color: '#fb923c' });
-          }
-        }
-        if (p.y >= GROUND_Y - 4) {
-          remove = true; screenShake = Math.max(screenShake, 7);
-          shockwaves.push({ x: p.x, y: GROUND_Y - 6, r: 10, maxR: 92, color: '#f97316', life: 0.34, maxLife: 0.34 });
-          spawnParticles(p.x, GROUND_Y - 8, 16, '#fb923c', 195, 4.8, 300);
-          heroes.forEach(en => {
-            if (en.team !== p.team && !en.downed && !p.hitIds.has(en.id) && Math.hypot(en.x - p.x, (en.y - 40) - GROUND_Y) < 98) {
-              applyDamage(en, p.owner, 40, { knockX: (en.x >= p.x ? 1 : -1) * 90, pierceShield: true, tag: '☄️ THIÊN THẠCH!', color: '#fb923c' });
-            }
-          });
-        }
-      }
-
-      if (!remove && !p.pierceShield && !p.pierceAll && !p.fromAbove && p.kind !== 'bounce_heal') {
-        for (const sw of shieldWalls) {
-          if (sw.team === p.team) continue;
-          if (segmentIntersectsRect(prevX, prevY, p.x, p.y, { x: sw.x - 10, y: sw.y - sw.h, w: 20, h: sw.h })) {
-            const fromFront = (p.vx * sw.facing) < 0;
-            const steepTop = Math.abs(p.vy) > Math.abs(p.vx) * 1.15 && p.vy > 0;
-            if (fromFront && !steepTop) {
-              sw.hp -= 20; remove = true;
-              spawnParticles(p.x, p.y, 10, '#38bdf8', 150, 3.8, 90);
-              addText(sw.x, p.y - 12, 'TƯỜNG CHẮN!', '#38bdf8', 12); break;
-            }
-          }
-        }
-      }
-
-      if (!remove && p.kind === 'bounce_heal' && p.target) {
-        const tx = p.target.x, ty = p.target.y - 45;
-        const dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy) || 1;
-        p.vx += (dx / d * 580 - p.vx) * Math.min(1, dt * 8);
-        p.vy += (dy / d * 580 - p.vy) * Math.min(1, dt * 8);
-        if (d < 28) { applyHeal(p.target, 24); remove = true; }
-      }
-
-      if (!remove && p.kind === 'cleric_orb') {
-        for (const a of heroes) {
-          if (a.team === p.team && a !== p.owner && !a.downed && rectHitPoint(getBodyBox(a), p.x, p.y, 8)) { applyHeal(a, 32); remove = true; break; }
-        }
-      }
-
-      if (!remove && p.kind !== 'meteor' && p.kind !== 'bounce_heal') {
-        for (const en of heroes) {
-          if (en.team === p.team || en.downed) continue;
-          const head = getHeadPos(en);
-          const hitHead = Math.hypot(p.x - head.x, p.y - head.y) <= head.r + p.r;
-          const hitBody = rectHitPoint(getBodyBox(en), p.x, p.y, p.r * 0.6);
-          if (!hitHead && !hitBody) continue;
-
-          if (p.kind === 'mark_arrow') {
-            if (!p.hitIds.has(en.id)) {
-              p.hitIds.add(en.id); en.marked = 6.5; en.markedByTeam = p.team;
-              applyDamage(en, p.owner, p.dmg, { pierceShield: true, isHeadshot: hitHead, tag: '👁️ ĐÁNH DẤU!', color: '#fb7185' });
-              spawnParticles(en.x, en.y - 50, 10, '#f43f5e', 110, 3.5, 40);
-            }
-            continue;
-          }
-          if (p.kind === 'fireball') {
-            shockwaves.push({ x: p.x, y: p.y, r: 8, maxR: 86, color: '#f97316', life: 0.28, maxLife: 0.28 });
-            spawnParticles(p.x, p.y, 16, '#f97316', 180, 4.5, 140);
-            heroes.forEach(o => {
-              if (o.team !== p.team && !o.downed && Math.hypot(o.x - p.x, (o.y - 44) - p.y) < 96 && !hitTerrainSegment(p.x, p.y, o.x, o.y - 44)) {
-                if (Math.random() < 0.25) {
-                  o.burn = 3.0; o.burnTick = 0.45; o.burnSource = p.owner;
-                  addText(o.x, o.y - 108, '🔥 THIÊU ĐỐT (-30% HỒI MÁU)!', '#fb923c', 12);
-                }
-                applyDamage(o, p.owner, 32, { knockX: Math.sign(o.x - p.x || 1) * 70, tag: 'NỔ LAN', color: '#fb923c' });
-              }
-            });
-            remove = true;
-          } else if (p.kind === 'icebolt') {
-            en.slow = 2.8;
-            const didFreeze = Math.random() < 0.25;
-            if (didFreeze) { en.freeze = 1.0; addText(en.x, en.y - 108, '🧊 ĐÓNG BĂNG 1s!', '#7dd3fc', 14); spawnParticles(en.x, en.y - 45, 14, '#bae6fd', 140, 4.2, 60); }
-            applyDamage(en, p.owner, 24, { knockX: Math.sign(p.vx) * 35, tag: didFreeze ? 'ĐÓNG BĂNG!' : 'LÀM CHẬM', color: '#38bdf8' });
-            remove = true;
-          } else if (p.kind === 'holy_beam') {
-            applyDamage(en, p.owner, 26, { knockX: Math.sign(p.vx) * 30, tag: 'TIA SÁNG', color: '#fde047' });
-            const wounded = heroes.filter(a => a.team === p.team && !a.downed && a !== p.owner).sort((a, b) => (a.hp / a.maxHp) - (b.hp / b.maxHp))[0];
-            if (wounded) projectiles.push({ kind: 'bounce_heal', team: p.team, owner: p.owner, x: en.x, y: en.y - 48, vx: 0, vy: -120, target: wounded, r: 7, color: '#34d399', life: 2.5 });
-            remove = true;
-          } else if (p.kind === 'cleric_orb') {
-            en.poison = 4.0; en.poisonTick = 0.2; en.poisonSource = p.owner;
-            applyDamage(en, p.owner, 18, { tag: 'TRÚNG ĐỘC!', color: '#c084fc' });
-            remove = true;
-          } else if (p.kind === 'arrow' || p.kind === 'xbow_bolt') {
-            if (p.antiHeal) { en.antiHeal = 5.0; addText(en.x, en.y - 108, '💔 -30% HỒI MÁU MỌI NGUỒN!', '#fb7185', 12); }
-            applyDamage(en, p.owner, p.dmg, { knockX: Math.sign(p.vx) * 75, pierceShield: !!p.pierceShield, isHeadshot: hitHead, isMeleeOrArrow: true, color: p.kind === 'xbow_bolt' ? '#fb7185' : '#fde68a' });
-            remove = true;
-          }
-          break;
-        }
-      }
-      if (remove) projectiles.splice(i, 1);
-    }
-
-    particles.forEach(pt => { pt.life -= dt; pt.vy += pt.gravity * dt; pt.x += pt.vx * dt; pt.y += pt.vy * dt; });
-    particles = particles.filter(pt => pt.life > 0);
-    floatingTexts.forEach(ft => { ft.life -= dt; ft.y += ft.vy * dt; ft.vy *= 0.94; });
-    floatingTexts = floatingTexts.filter(ft => ft.life > 0);
-    lightningArcs.forEach(a => a.life -= dt); lightningArcs = lightningArcs.filter(a => a.life > 0);
-    reviveBeams.forEach(b => b.life -= dt); reviveBeams = reviveBeams.filter(b => b.life > 0);
-    shockwaves.forEach(s => { s.life -= dt; s.r += (s.maxR - s.r) * Math.min(1, dt * 14); });
-    shockwaves = shockwaves.filter(s => s.life > 0);
-    killfeedItems.forEach(k => k.life -= dt);
-    if (killfeedItems.some(k => k.life <= 0)) { killfeedItems = killfeedItems.filter(k => k.life > 0); renderKillfeed(); }
-
-    // Host broadcasts snapshot to connected peers at 25Hz
-    if (onlineConnected && playMode === '3v3' && isRoomHost()) {
-      netSyncTimer += dt;
-      if (netSyncTimer >= 0.04) {
-        netSyncTimer = 0;
-        sendWS({ type: 'world_snapshot', snap: buildWorldSnapshot() });
-      }
-    }
-
-    updateCameraAndHUD(dt);
-  }
-
-  function updateCameraAndHUD(dt) {
-    if (!myHero) return;
-    cam.targetZoom = (myHero.cls === 'archer' && myHero.stealthLevel > 0.35) ? 0.76 : 0.96;
-    cam.zoom += (cam.targetZoom - cam.zoom) * Math.min(1, dt * 5);
-    cam.x += (myHero.x + (mouse.sx - VW * 0.5) * 0.2 - cam.x) * Math.min(1, dt * 7);
-    cam.y += (myHero.y - 80 + (mouse.sy - VH * 0.5) * 0.14 - cam.y) * Math.min(1, dt * 7);
-    const halfW = (VW * 0.5) / cam.zoom, halfH = (VH * 0.5) / cam.zoom;
-    cam.x = clamp(cam.x, halfW, Math.max(halfW, WORLD_W - halfW));
-    cam.y = clamp(cam.y, halfH, Math.max(halfH, WORLD_H - halfH));
-    mouse.wx = cam.x + (mouse.sx - VW * 0.5) / cam.zoom;
-    mouse.wy = cam.y + (mouse.sy - VH * 0.5) / cam.zoom;
-    updatePlayerHUD();
-  }
-
-  // --- DRAWING ---
-  function drawRoundRect(x, y, w, h, r, fill, lw = 3) {
-    ctx.beginPath(); ctx.roundRect(x, y, w, h, r);
-    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
-    if (lw > 0) { ctx.lineWidth = lw; ctx.strokeStyle = INK; ctx.stroke(); }
-  }
-  function drawCircle(x, y, r, fill, lw = 3) {
-    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
-    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
-    if (lw > 0) { ctx.lineWidth = lw; ctx.strokeStyle = INK; ctx.stroke(); }
-  }
-
-  function drawMap() {
-    const sunset = activeMapId === 'village_sunset';
-    const sky = ctx.createLinearGradient(0, 0, 0, WORLD_H);
-    if (sunset) {
-      sky.addColorStop(0, '#312e81'); sky.addColorStop(0.48, '#c2410c'); sky.addColorStop(1, '#fde68a');
-    } else {
-      sky.addColorStop(0, '#5ec2eb'); sky.addColorStop(0.55, '#99e2f2'); sky.addColorStop(1, '#cbeed9');
-    }
-    ctx.fillStyle = sky; ctx.fillRect(0, 0, WORLD_W, WORLD_H);
-
-    const px = cam.x * 0.22;
-    ctx.fillStyle = sunset ? '#5b3b5c' : '#7bb8a8';
-    for (let x = -200; x < WORLD_W + 400; x += 220) {
-      const bx = x - px * 0.28;
-      ctx.beginPath(); ctx.arc(bx, 500, 140, Math.PI, 0); ctx.fill();
-      ctx.fillRect(bx - 24, 420, 48, 360);
-    }
-    ctx.fillStyle = sunset ? '#482d4a' : '#6da89a';
-    [520, 1200, 1880].forEach(sx => {
-      const rx = sx - px * 0.18;
-      ctx.beginPath(); ctx.moveTo(rx - 38, 660); ctx.lineTo(rx - 20, 240); ctx.lineTo(rx, 185); ctx.lineTo(rx + 20, 240); ctx.lineTo(rx + 38, 660); ctx.closePath(); ctx.fill();
-    });
-    ctx.fillStyle = sunset ? '#372a3d' : '#4e7c63';
-    for (let x = 0; x < WORLD_W + 200; x += 165) {
-      ctx.beginPath(); ctx.arc(x, 650, 108, Math.PI, 0); ctx.fill();
-      ctx.fillRect(x - 18, 565, 36, 220);
-    }
-
-    [0, WORLD_W].forEach((edgeX, idx) => {
-      const s = idx === 0 ? 1 : -1;
-      ctx.fillStyle = '#4b3828';
-      ctx.beginPath(); ctx.moveTo(edgeX, 0); ctx.lineTo(edgeX + s * 66, 0);
-      ctx.quadraticCurveTo(edgeX + s * 56, 560, edgeX + s * 145, GROUND_Y + 25);
-      ctx.lineTo(edgeX, GROUND_Y + 25); ctx.closePath();
-      ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = INK; ctx.stroke();
-      ctx.fillStyle = sunset ? '#2b4731' : '#2f5d3a';
-      ctx.beginPath(); ctx.arc(edgeX + s * 80, 45, 140, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    });
-
-    PLATFORMS.forEach(p => {
-      const posts = Math.max(2, Math.floor(p.w / 120) + 1);
-      for (let i = 0; i < posts; i++) {
-        const sx = p.x + 18 + (i / (posts - 1 || 1)) * (p.w - 36);
-        ctx.lineWidth = 11; ctx.strokeStyle = INK; ctx.beginPath(); ctx.moveTo(sx, p.y + 10); ctx.lineTo(sx, GROUND_Y); ctx.stroke();
-        ctx.lineWidth = 6.5; ctx.strokeStyle = '#5c4028'; ctx.beginPath(); ctx.moveTo(sx, p.y + 10); ctx.lineTo(sx, GROUND_Y); ctx.stroke();
-        if (i < posts - 1 && p.y < 600) {
-          const nx = p.x + 18 + ((i + 1) / (posts - 1)) * (p.w - 36);
-          ctx.lineWidth = 5; ctx.strokeStyle = '#3f2c1c'; ctx.beginPath(); ctx.moveTo(sx, p.y + 26); ctx.lineTo(nx, Math.min(GROUND_Y - 12, p.y + 125)); ctx.stroke();
-        }
-      }
-    });
-
-    HUTS.forEach(hut => {
-      drawRoundRect(hut.x + 14, hut.y - hut.h * 0.56, hut.w - 28, hut.h * 0.56, 4, '#5a3d28', 3);
-      drawRoundRect(hut.x + hut.w * 0.36, hut.y - 50, 36, 50, 4, '#241810', 2.5);
-      ctx.beginPath(); ctx.moveTo(hut.x - 10, hut.y - hut.h * 0.52); ctx.lineTo(hut.x + hut.w * 0.5, hut.y - hut.h); ctx.lineTo(hut.x + hut.w + 10, hut.y - hut.h * 0.52); ctx.closePath();
-      ctx.fillStyle = '#a47148'; ctx.fill(); ctx.lineWidth = 3.5; ctx.strokeStyle = INK; ctx.stroke();
-      ctx.fillStyle = '#4d7c43';
-      ctx.beginPath(); ctx.moveTo(hut.x + 14, hut.y - hut.h * 0.56); ctx.lineTo(hut.x + hut.w * 0.42, hut.y - hut.h * 0.85); ctx.lineTo(hut.x + hut.w * 0.55, hut.y - hut.h * 0.56); ctx.closePath(); ctx.fill();
-      const lx = hut.x + hut.w - 24, ly = hut.y - hut.h * 0.42;
-      ctx.fillStyle = sunset ? 'rgba(251,191,36,0.35)' : 'rgba(56,189,248,0.28)'; ctx.beginPath(); ctx.arc(lx, ly, 16, 0, Math.PI * 2); ctx.fill();
-      drawCircle(lx, ly, 5.5, sunset ? '#fde047' : '#7dd3fc', 2);
-      drawRoundRect(hut.x + 12, hut.y - 68, 12, 30, 2, hut.x < WORLD_W * 0.5 ? '#2563eb' : '#dc2626', 2);
-    });
-
-    PLATFORMS.forEach(p => {
-      const col = p.kind === 'spawn' ? '#64748b' : (p.kind === 'tower' ? '#7c5334' : '#8b5e3c');
-      drawRoundRect(p.x, p.y, p.w, p.h, 5, col, 3.2);
-      ctx.fillStyle = p.kind === 'spawn' ? '#94a3b8' : '#b07d52';
-      for (let lx = p.x + 8; lx < p.x + p.w - 10; lx += 16) ctx.fillRect(lx, p.y + 3, 9, 5);
-      ctx.strokeStyle = '#3f6e38'; ctx.lineWidth = 2.4;
-      for (let vx = p.x + 32; vx < p.x + p.w - 24; vx += 78) {
-        ctx.beginPath(); ctx.moveTo(vx, p.y + p.h); ctx.quadraticCurveTo(vx + 5, p.y + p.h + 18, vx - 2, p.y + p.h + 30); ctx.stroke();
-      }
-    });
-
-    SPAWN_WALLS.forEach(w => {
-      const accent = w.side === 'blue' ? '#38bdf8' : '#fb7185';
-      drawRoundRect(w.x, w.y, w.w, w.h, 5, '#475569', 3.6);
-      ctx.fillStyle = '#94a3b8'; ctx.fillRect(w.x + 4, w.y + 4, 6, w.h - 8);
-      ctx.fillStyle = accent; ctx.fillRect(w.x + w.w * 0.5 - 3, w.y + 16, 6, w.h - 32);
-      ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = accent; ctx.strokeStyle = INK; ctx.lineWidth = 2.6;
-      const lbl = w.side === 'blue' ? 'HỒI SINH XANH' : 'HỒI SINH ĐỎ';
-      ctx.strokeText(lbl, w.x + w.w * 0.5, w.y - 8); ctx.fillText(lbl, w.x + w.w * 0.5, w.y - 8);
-    });
-
-    JUMP_PADS.forEach(jp => {
-      drawRoundRect(jp.x - 24, jp.y - 10, 48, 10, 4, '#0ea5e9', 2.8);
-      const lift = (time * 38) % 24;
-      ctx.strokeStyle = 'rgba(125,211,252,0.8)'; ctx.lineWidth = 2.5;
-      ctx.beginPath(); ctx.moveTo(jp.x - 10, jp.y - 12 - lift); ctx.lineTo(jp.x, jp.y - 20 - lift); ctx.lineTo(jp.x + 10, jp.y - 12 - lift); ctx.stroke();
-    });
-
-    ctx.fillStyle = '#4a6b3d'; ctx.fillRect(0, GROUND_Y, WORLD_W, 18);
-    ctx.fillStyle = '#473626'; ctx.fillRect(0, GROUND_Y + 14, WORLD_W, WORLD_H - GROUND_Y);
-    ctx.strokeStyle = INK; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(0, GROUND_Y); ctx.lineTo(WORLD_W, GROUND_Y); ctx.stroke();
-
-    [310, 1200, 2090].forEach(rx => {
-      ctx.fillStyle = '#6b7c74';
-      ctx.beginPath(); ctx.moveTo(rx - 34, GROUND_Y); ctx.lineTo(rx - 22, GROUND_Y - 36); ctx.lineTo(rx + 8, GROUND_Y - 42); ctx.lineTo(rx + 36, GROUND_Y); ctx.closePath();
-      ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = INK; ctx.stroke();
-      ctx.strokeStyle = '#7dd3fc'; ctx.lineWidth = 2; ctx.strokeRect(rx - 10, GROUND_Y - 26, 12, 14);
-    });
-
-    for (let f = 0; f < 26; f++) {
-      const fx = ((f * 149 + time * 14 * (f % 2 === 0 ? 1 : -1)) % WORLD_W + WORLD_W) % WORLD_W;
-      const fy = 190 + (f * 47) % 520 + Math.sin(time * 2.2 + f) * 14;
-      const fa = 0.35 + 0.45 * Math.sin(time * 3.5 + f * 1.7);
-      ctx.fillStyle = `rgba(254, 240, 138, ${fa.toFixed(2)})`;
-      ctx.beginPath(); ctx.arc(fx, fy, 2.8, 0, Math.PI * 2); ctx.fill();
-    }
-  }
-
-  function drawHealthPickups() {
-    healthPickups.forEach(pk => {
-      if (!pk.active) return;
-      const py = pk.y + Math.sin(time * 4.5 + pk.x) * 6;
-      ctx.save();
-      const glowR = 26 + Math.sin(time * 6) * 4;
-      const g = ctx.createRadialGradient(pk.x, py, 4, pk.x, py, glowR);
-      g.addColorStop(0, 'rgba(110,231,183,0.95)'); g.addColorStop(0.55, 'rgba(16,185,129,0.45)'); g.addColorStop(1, 'rgba(16,185,129,0)');
-      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(pk.x, py, glowR, 0, Math.PI * 2); ctx.fill();
-      drawCircle(pk.x, py, 13, '#10b981', 3);
-      ctx.fillStyle = '#ffffff'; ctx.fillRect(pk.x - 2.5, py - 7, 5, 14); ctx.fillRect(pk.x - 7, py - 2.5, 14, 5);
-      ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.strokeStyle = INK; ctx.lineWidth = 2.6;
-      ctx.strokeText('+25 HP', pk.x, py - 18); ctx.fillStyle = '#6ee7b7'; ctx.fillText('+25 HP', pk.x, py - 18);
-      ctx.restore();
-    });
-  }
-
-  function drawHero(h, alphaOverride = 1) {
-    ctx.save();
-    const isEnemyStealthed = myHero && h.cls === 'archer' && h.stealthLevel > 0.35 && h.team !== myHero.team;
-    const stealthAlpha = h.cls === 'archer' ? (isEnemyStealthed ? Math.max(0.08, 1 - h.stealthLevel * 0.92) : (1 - h.stealthLevel * 0.55)) : 1;
-    ctx.globalAlpha = alphaOverride * stealthAlpha;
-
-    ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.beginPath(); ctx.ellipse(h.x, h.y + 2, 21, 5, 0, 0, Math.PI * 2); ctx.fill();
-
-    if (h.downed) {
-      ctx.save(); ctx.translate(h.x, h.y - 12); ctx.rotate(h.facing * -1.35);
-      drawRoundRect(-14, -36, 28, 32, 7, h.team === 'blue' ? '#38bdf8' : '#f43f5e', 3);
-      drawCircle(0, -48, 14, '#cbd5e1', 3);
-      ctx.restore();
-      ctx.globalAlpha = 1; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center'; ctx.strokeStyle = INK; ctx.lineWidth = 3;
-      const msg = myHero && h.team === myHero.team ? `⚠️ GỤC (${h.downedTimer.toFixed(1)}s) • Tu Sĩ R cứu!` : `💀 GỤC (${h.downedTimer.toFixed(1)}s)`;
-      ctx.fillStyle = '#fde047'; ctx.strokeText(msg, h.x, h.y - 42); ctx.fillText(msg, h.x, h.y - 42);
-      ctx.restore(); return;
-    }
-
-    if (myHero && h.cls === 'archer' && h.stealthLevel > 0.25 && h.team === myHero.team && alphaOverride === 1) {
-      ctx.save(); ctx.globalAlpha = h.stealthLevel * 0.25;
-      ctx.translate(h.x, h.y - (h.crouching ? 32 : 46)); ctx.rotate(h.aimAngle);
-      const g = ctx.createLinearGradient(0, 0, 680, 0);
-      g.addColorStop(0, '#2dd4bf'); g.addColorStop(1, 'rgba(45,212,191,0)');
-      ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(680, -44); ctx.lineTo(680, 44); ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = '#5eead4'; ctx.lineWidth = 2; ctx.setLineDash([8, 6]);
-      ctx.beginPath(); ctx.moveTo(20, 0); ctx.lineTo(680, 0); ctx.stroke();
-      ctx.restore();
-    }
-
-    ctx.translate(h.x, h.y);
-    ctx.scale(h.facing * (h.squashX || 1), h.squashY || 1);
-    if (h.rollTimer > 0) {
-      const p = 1 - h.rollTimer / 0.32;
-      ctx.translate(0, -24); ctx.rotate(p * Math.PI * 2 * (h.rollDir * h.facing)); ctx.translate(0, 24);
-    }
-
-    const crouchDrop = h.crouching ? 15 : 0;
-    const isMoving = Math.abs(h.vx) > 25 && h.onGround && h.rollTimer <= 0 && h.freeze <= 0;
-    const bodyY = -36 + crouchDrop - (isMoving ? Math.abs(Math.sin(h.runPhase)) * 5.5 : 0) + (h.freeze > 0 ? 0 : Math.sin(time * 4 + h.id) * 1);
-    const lean = isMoving ? 0.14 : (h.crouching ? 0.18 : 0.04);
-    const teamAccent = h.team === 'blue' ? '#2563eb' : '#dc2626';
-    const pal = {
-      vanguard: { armor: '#94a3b8', armorDark: '#475569', accent: teamAccent, trim: '#f59e0b', pants: '#334155', boot: '#1e293b', skin: '#e2b690' },
-      mage:     { armor: h.team === 'blue' ? '#4c1d95' : '#7f1d1d', armorDark: '#2e1065', accent: teamAccent, trim: '#fbbf24', pants: '#1e1b4b', boot: '#312e81', skin: '#e2b690' },
-      cleric:   { armor: '#f8fafc', armorDark: '#cbd5e1', accent: h.team === 'blue' ? '#10b981' : '#f43f5e', trim: '#f59e0b', pants: '#4d5d46', boot: '#3f3a2f', skin: '#e2b690' },
-      archer:   { armor: h.team === 'blue' ? '#166534' : '#7c2d12', armorDark: '#14532d', accent: teamAccent, trim: '#d97706', pants: '#334155', boot: '#451a03', skin: '#e2b690' },
-    }[h.cls];
-
-    // Back Gear
-    ctx.save(); ctx.translate(-8, bodyY - 8); ctx.rotate(lean);
-    if (h.cls === 'cleric') {
-      drawRoundRect(-27, -20, 25, 39, 8, '#f8fafc', 3.2); drawRoundRect(-24, 0, 19, 15, 4, '#ffffff', 2.4);
-      ctx.fillStyle = pal.accent; ctx.fillRect(-16.5, 2.5, 4.5, 10); ctx.fillRect(-19.5, 5.5, 10.5, 4.5);
-    } else if (h.cls === 'archer') {
-      ctx.save(); ctx.rotate(-0.32); drawRoundRect(-15, -23, 14, 34, 5, '#78350f', 2.8);
-      [-12, -7, -2].forEach((ax, idx) => { ctx.strokeStyle = INK; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(ax, -23); ctx.lineTo(ax - 1 + idx, -33); ctx.stroke(); ctx.fillStyle = '#fbbf24'; ctx.beginPath(); ctx.ellipse(ax - 1 + idx, -34, 3, 5, -0.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); });
-      ctx.restore();
-    } else if (h.cls === 'mage') {
-      const wave = Math.sin(time * 7) * (isMoving ? 8 : 3);
-      ctx.beginPath(); ctx.moveTo(0, -14); ctx.quadraticCurveTo(-22, 2, -28 - wave * 0.4, 26); ctx.lineTo(-8, 24); ctx.closePath();
-      ctx.fillStyle = pal.armor; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = INK; ctx.stroke();
-      const oy = -26 + Math.sin(time * 5) * 4;
-      ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.moveTo(-21, oy - 8); ctx.lineTo(-15, oy); ctx.lineTo(-21, oy + 8); ctx.lineTo(-27, oy); ctx.closePath(); ctx.fill(); ctx.lineWidth = 2; ctx.stroke();
-    } else if (h.cls === 'vanguard') {
-      ctx.beginPath(); ctx.moveTo(-2, -16); ctx.lineTo(-22, 20); ctx.lineTo(-4, 18); ctx.closePath();
-      ctx.fillStyle = pal.accent; ctx.fill(); ctx.lineWidth = 2.8; ctx.strokeStyle = INK; ctx.stroke();
-    }
-    ctx.restore();
-
-    // Legs
-    [false, true].forEach(isFront => {
-      const phase = isMoving ? h.runPhase + (isFront ? 0 : Math.PI) : 0;
-      const strideX = isMoving ? Math.sin(phase) * 13 : (isFront ? 9 : -9);
-      const liftY = isMoving ? Math.max(0, -Math.cos(phase)) * 9 : (!h.onGround ? (isFront ? 7 : 2) : 0);
-      const hipX = isFront ? 5 : -6, hipY = bodyY + 14;
-      const footX = strideX + (h.crouching ? (isFront ? 7 : -5) : 0), footY = -4 - liftY;
-      const kneeX = (hipX + footX) * 0.5 + (h.crouching ? 10 : 6), kneeY = (hipY + footY) * 0.5 + (h.crouching ? 4 : -1);
-      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-      ctx.strokeStyle = INK; ctx.lineWidth = 14; ctx.beginPath(); ctx.moveTo(hipX, hipY); ctx.lineTo(kneeX, kneeY); ctx.lineTo(footX, footY); ctx.stroke();
-      ctx.strokeStyle = isFront ? pal.pants : '#1e293b'; ctx.lineWidth = 9; ctx.beginPath(); ctx.moveTo(hipX, hipY); ctx.lineTo(kneeX, kneeY); ctx.lineTo(footX, footY); ctx.stroke();
-      drawCircle(kneeX + 2, kneeY, 5.8, isFront ? '#e2e8f0' : '#64748b', 2.4);
-      drawRoundRect(footX - 6, footY - 5, 18, 10, 4, pal.boot, 2.8);
-    });
-
-    // Torso & Head & Weapon
-    ctx.save(); ctx.translate(0, bodyY); ctx.rotate(lean);
-    drawRoundRect(-15, -18, 30, 35, 8, h.hitFlash > 0 ? '#ffffff' : pal.armor, 3.2);
-    ctx.fillStyle = pal.armorDark; ctx.beginPath(); ctx.roundRect(-13, -15, 10, 29, 4); ctx.fill();
-    drawRoundRect(-16, 6, 32, 7, 3, '#1e293b', 2.4); drawRoundRect(-4, 5, 8, 9, 2, pal.trim, 2);
-    if (h.cls === 'vanguard') { drawRoundRect(-4, -14, 13, 21, 3, pal.accent, 2.4); drawCircle(-6, -12, 11, '#cbd5e1', 3); }
-    else if (h.cls === 'cleric') { drawCircle(-4, -10, 9.5, '#ffffff', 2.8); ctx.fillStyle = pal.accent; ctx.fillRect(-6, -14.5, 4, 9); ctx.fillRect(-8.5, -12, 9, 4); }
-
-    ctx.save(); ctx.translate(2, -30);
-    const localAim = Math.atan2(Math.sin(h.aimAngle), Math.abs(Math.cos(h.aimAngle)));
-    ctx.rotate(clamp(localAim * 0.32, -0.26, 0.26));
-    drawCircle(0, 0, 17, pal.skin, 3.2);
-    if (h.cls === 'vanguard') {
-      drawRoundRect(-18, -19, 36, 34, 11, '#cbd5e1', 3.4);
-      ctx.beginPath(); ctx.moveTo(-11, -18); ctx.quadraticCurveTo(0, -34, 14, -19); ctx.closePath();
-      ctx.fillStyle = pal.accent; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = INK; ctx.stroke();
-      drawRoundRect(-2, -6, 18, 7.5, 3, '#0f172a', 2.2); drawRoundRect(6, -6, 5.5, 17, 2, '#0f172a', 2);
-      ctx.fillStyle = '#38bdf8'; ctx.fillRect(5, -4, 6.5, 3);
-    } else if (h.cls === 'mage') {
-      drawRoundRect(-13, 1, 28, 14, 5, '#1e1b4b', 2.8);
-      ctx.fillStyle = '#0f172a'; ctx.fillRect(-9, -8, 24, 9);
-      ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.arc(4, -3, 3, 0, Math.PI * 2); ctx.arc(12, -3, 2.5, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.moveTo(-25, -7); ctx.quadraticCurveTo(0, -13, 25, -6); ctx.lineTo(18, -12); ctx.lineTo(-20, -12); ctx.closePath();
-      ctx.fillStyle = pal.armor; ctx.fill(); ctx.lineWidth = 3.2; ctx.strokeStyle = INK; ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(-17, -11); ctx.lineTo(-5, -38); ctx.lineTo(-20, -30); ctx.lineTo(17, -10); ctx.closePath();
-      ctx.fillStyle = pal.armor; ctx.fill(); ctx.stroke(); drawRoundRect(-15, -15, 30, 5.5, 2, '#f59e0b', 2.2);
-    } else if (h.cls === 'cleric') {
-      drawRoundRect(-18, -18, 36, 34, 12, '#ffffff', 3.4); drawRoundRect(-4, -7, 20, 9.5, 3, '#1e293b', 2.4);
-      drawRoundRect(-5, 3, 21, 12, 5, '#f1f5f9', 2.8); ctx.fillStyle = pal.accent; ctx.fillRect(4, -15, 4, 10); ctx.fillRect(1, -12, 10, 4);
-      drawCircle(-6, -3, 6, '#f59e0b', 2.4);
-    } else if (h.cls === 'archer') {
-      ctx.beginPath(); ctx.moveTo(-22, 6); ctx.lineTo(-20, -15); ctx.quadraticCurveTo(-4, -25, 18, -11); ctx.lineTo(17, 13); ctx.lineTo(-17, 13); ctx.closePath();
-      ctx.fillStyle = pal.armor; ctx.fill(); ctx.lineWidth = 3.4; ctx.strokeStyle = INK; ctx.stroke();
-      drawRoundRect(-2, -7, 18, 9.5, 3, '#0f172a', 2.4); ctx.fillStyle = '#fbbf24'; ctx.beginPath(); ctx.arc(9.5, -2, 3, 0, Math.PI * 2); ctx.fill();
-      drawRoundRect(-3, 3, 19, 11, 5, '#334155', 2.6);
-    }
-    ctx.restore();
-
-    ctx.save(); ctx.translate(4, -4); ctx.rotate(clamp(localAim, -1.25, 1.25));
-    const wId = CLASSES[h.cls].weapons[h.weaponIdx].id;
-    const swing = h.attackAnim > 0 ? Math.sin((h.attackAnim / (h.attackAnimMax || 0.3)) * Math.PI) : 0;
-
-    if (h.cls === 'vanguard') {
-      if (wId === 'sword') {
-        ctx.save(); ctx.rotate(h.blocking ? -0.6 : -0.45 + swing * 1.65);
-        drawRoundRect(8, -3.5, 13, 7, 2.5, '#78350f', 2.5); drawRoundRect(18, -11, 5.5, 22, 2, '#f59e0b', 2.5);
-        ctx.beginPath(); ctx.moveTo(23.5, -6.5); ctx.lineTo(54, -4.5); ctx.lineTo(62, 0); ctx.lineTo(54, 4.5); ctx.lineTo(23.5, 6.5); ctx.closePath();
-        ctx.fillStyle = '#e2e8f0'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = INK; ctx.stroke(); ctx.restore();
-      } else if (wId === 'spear') {
-        const thrust = swing * 34;
-        drawRoundRect(-14 + thrust, -3, 82, 6, 3, '#78350f', 2.8);
-        ctx.beginPath(); ctx.moveTo(64 + thrust, -7.5); ctx.lineTo(92 + thrust, 0); ctx.lineTo(64 + thrust, 7.5); ctx.closePath();
-        ctx.fillStyle = '#e2e8f0'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = INK; ctx.stroke();
-      } else if (wId === 'hammer') {
-        ctx.save(); ctx.rotate(-0.85 + swing * 2.15);
-        drawRoundRect(-4, -3.5, 48, 7, 3, '#78350f', 2.8); drawRoundRect(36, -20, 24, 40, 5, '#94a3b8', 3.4);
-        drawRoundRect(39, -20, 18, 9, 2, '#f59e0b', 2.4); drawRoundRect(39, 11, 18, 9, 2, '#f59e0b', 2.4); ctx.restore();
-      }
-      ctx.save(); ctx.translate(h.blocking ? 25 : 15, 4); const sc = h.blocking ? 1.12 : 0.92; ctx.scale(sc, sc);
-      ctx.beginPath(); ctx.moveTo(-9, -22); ctx.lineTo(11, -18); ctx.lineTo(11, 11); ctx.lineTo(0, 24); ctx.lineTo(-9, 13); ctx.closePath();
-      ctx.fillStyle = pal.accent; ctx.fill(); ctx.lineWidth = 3.2; ctx.strokeStyle = INK; ctx.stroke();
-      drawRoundRect(-3.5, -14, 9, 25, 2.5, '#cbd5e1', 2.2);
-      if (h.blocking) { ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.arc(8, 0, 29, -0.8, 0.8); ctx.stroke(); }
-      ctx.restore(); drawCircle(10, 2, 7, '#cbd5e1', 2.8);
-    } else if (h.cls === 'mage') {
-      const ec = wId === 'staff_fire' ? '#f97316' : wId === 'staff_ice' ? '#38bdf8' : '#fde047';
-      ctx.save(); ctx.rotate(-0.15 + swing * 0.35);
-      drawRoundRect(-10, -3, 58, 6, 3, '#581c87', 2.8); drawCircle(49, 0, 10, '#f59e0b', 2.8); drawCircle(49, 0, 6.8, ec, 2.2); ctx.restore();
-      drawCircle(11, 2, 6.5, '#312e81', 2.6);
-    } else if (h.cls === 'cleric') {
-      const gc = wId === 'tome_light' ? '#fde047' : wId === 'tome_wave' ? '#34d399' : '#c084fc';
-      drawCircle(15, 4, 6.5, '#f8fafc', 2.8);
-      ctx.save(); ctx.translate(32, -3 + Math.sin(time * 6) * 3); ctx.rotate(-0.12 - swing * 0.25);
-      drawRoundRect(-12, -14, 24, 28, 3.5, '#f59e0b', 3); drawRoundRect(-9, -11, 8, 22, 2, '#fffbeb', 1.8); drawRoundRect(1, -11, 8, 22, 2, '#fffbeb', 1.8);
-      ctx.fillStyle = gc; ctx.fillRect(-2, -9, 4, 18); ctx.restore();
-    } else if (h.cls === 'archer') {
-      if (wId === 'crossbow') {
-        drawRoundRect(2, -4, 34, 8, 3, '#78350f', 2.8); drawRoundRect(24, -15, 7, 30, 3, '#475569', 2.8);
-        if (h.xbowAmmo > 0 && h.xbowReload <= 0) { ctx.strokeStyle = '#fb7185'; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(42, 0); ctx.stroke(); }
-        drawCircle(12, 3, 5.8, '#451a03', 2.6); drawCircle(24, 3, 5.8, '#451a03', 2.6);
-      } else {
-        const isLong = wId === 'longbow', bowH = isLong ? 28 : 20, pull = isLong ? (4 + h.bowCharge * 17) : (swing > 0 ? 11 : 4);
-        ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(21, -bowH); ctx.lineTo(19 - pull, 0); ctx.lineTo(21, bowH); ctx.stroke();
-        ctx.strokeStyle = INK; ctx.lineWidth = 8.5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(21, -bowH); ctx.quadraticCurveTo(36, 0, 21, bowH); ctx.stroke();
-        ctx.strokeStyle = isLong ? '#b45309' : '#15803d'; ctx.lineWidth = 4.5; ctx.beginPath(); ctx.moveTo(21, -bowH); ctx.quadraticCurveTo(36, 0, 21, bowH); ctx.stroke();
-        ctx.strokeStyle = h.bowCharge > 0.8 ? '#fbbf24' : '#f8fafc'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(19 - pull, 0); ctx.lineTo(42 - pull * 0.4, 0); ctx.stroke();
-        drawCircle(23, 0, 5.8, '#451a03', 2.6); drawCircle(17 - pull, 0, 5.8, '#451a03', 2.6);
-      }
-    }
-    ctx.restore(); ctx.restore(); ctx.restore();
-
-    if (h.freeze > 0 && alphaOverride === 1) {
-      ctx.save(); ctx.fillStyle = 'rgba(125,211,252,0.45)'; ctx.strokeStyle = '#e0f2fe'; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.roundRect(h.x - 24, h.y - 84, 48, 84, 8); ctx.fill(); ctx.stroke(); ctx.restore();
-    }
-    if (h.burn > 0 && alphaOverride === 1) {
-      ctx.save(); ctx.fillStyle = 'rgba(249,115,22,0.55)'; ctx.beginPath(); ctx.arc(h.x + Math.sin(time * 16) * 6, h.y - 52, 11, 0, Math.PI * 2); ctx.fill(); ctx.restore();
-    }
-
-    if ((!isEnemyStealthed || h.marked > 0) && alphaOverride === 1) {
-      const bw = 48;
-      ctx.fillStyle = 'rgba(0,0,0,0.65)'; ctx.fillRect(h.x - bw / 2, h.y - 98, bw, 6);
-      ctx.fillStyle = h.team === 'blue' ? '#38bdf8' : '#ef4444';
-      ctx.fillRect(h.x - bw / 2 + 1, h.y - 97, (bw - 2) * (h.hp / h.maxHp), 4);
-      ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.strokeStyle = INK; ctx.lineWidth = 2.6;
-      ctx.strokeText(h.name, h.x, h.y - 102);
-      ctx.fillStyle = h === myHero ? '#fde047' : (h.team === 'blue' ? '#bae6fd' : '#fecdd3');
-      ctx.fillText(h.name, h.x, h.y - 102);
-
-      let rp = null, rc = '#fbbf24';
-      if (h.chargingBow) { rp = h.bowCharge; rc = h.bowCharge > 0.85 ? '#f59e0b' : '#22c55e'; }
-      else if (h.cls === 'archer') {
-        const wId = CLASSES.archer.weapons[h.weaponIdx].id;
-        if (wId === 'longbow' && h.longReload > 0) { rp = 1 - h.longReload / 1.0; rc = '#fde047'; }
-        else if (wId === 'crossbow' && h.xbowReload > 0) { rp = 1 - h.xbowReload / 3.0; rc = '#fb7185'; }
-        else if (wId === 'shortbow' && h.shortReload > 0) { rp = 1 - h.shortReload / 3.0; rc = '#38bdf8'; }
-      }
-      if (rp !== null) {
-        ctx.fillStyle = 'rgba(0,0,0,0.72)'; ctx.fillRect(h.x - 24, h.y - 115, 48, 5);
-        ctx.fillStyle = rc; ctx.fillRect(h.x - 23, h.y - 114, 46 * clamp(rp, 0, 1), 3);
-      }
-      if (h.stun > 0) {
-        for (let k = 0; k < 3; k++) { const a = time * 6 + k * (Math.PI * 2 / 3); drawCircle(h.x + Math.cos(a) * 16, h.y - 88 + Math.sin(a) * 4, 3.8, '#facc15', 1.8); }
-      }
-      if (h.antiHeal > 0 || h.burn > 0) {
-        ctx.font = 'bold 10px sans-serif'; ctx.fillStyle = '#fb7185';
-        ctx.fillText('💔-30%', h.x + 34, h.y - 92);
-      }
-      if (h.marked > 0) {
-        const pulse = 1 + Math.sin(time * 10) * 0.14;
-        ctx.save(); ctx.translate(h.x, h.y - 122); ctx.scale(pulse, pulse);
-        ctx.strokeStyle = '#f43f5e'; ctx.lineWidth = 2.6;
-        ctx.beginPath(); ctx.ellipse(0, 0, 13, 7.5, 0, 0, Math.PI * 2); ctx.stroke();
-        drawCircle(0, 0, 4, '#f43f5e', 1.5); ctx.restore();
-      }
-    }
-  }
-
-  function renderGame() {
-    if (screen !== 'game') return;
-    ctx.save(); ctx.clearRect(0, 0, VW, VH);
-    ctx.translate(VW * 0.5, VH * 0.5); ctx.scale(cam.zoom, cam.zoom);
-    const sx = screenShake > 0 ? (Math.random() - 0.5) * screenShake : 0;
-    const sy = screenShake > 0 ? (Math.random() - 0.5) * screenShake : 0;
-    ctx.translate(-cam.x + sx, -cam.y + sy);
-
-    drawMap();
-    drawHealthPickups();
-
-    healCircles.forEach(c => {
-      ctx.save(); const a = Math.min(1, c.life);
-      ctx.globalAlpha = a * 0.34; ctx.fillStyle = c.team === 'blue' ? '#10b981' : '#a855f7';
-      ctx.beginPath(); ctx.ellipse(c.x, c.y, c.r, 15, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.globalAlpha = a * 0.9; ctx.strokeStyle = '#fde047'; ctx.lineWidth = 2.8;
-      ctx.beginPath(); ctx.ellipse(c.x, c.y, c.r, 15, 0, 0, Math.PI * 2); ctx.stroke();
-      for (let k = -2; k <= 2; k++) {
-        const px = c.x + k * 30, py = c.y - 10 - ((time * 40 + k * 23) % 44);
-        ctx.fillStyle = k % 2 === 0 ? '#34d399' : '#c084fc';
-        ctx.fillRect(px - 2, py - 5, 4, 10); ctx.fillRect(px - 5, py - 2, 10, 4);
-      }
-      ctx.restore();
-    });
-    reviveBeams.forEach(b => {
-      const a = b.life / b.maxLife;
-      ctx.save(); ctx.globalAlpha = a * 0.72;
-      const g = ctx.createLinearGradient(b.x - 36, 0, b.x + 36, 0);
-      g.addColorStop(0, 'rgba(250,204,21,0)'); g.addColorStop(0.5, '#fef08a'); g.addColorStop(1, 'rgba(250,204,21,0)');
-      ctx.fillStyle = g; ctx.fillRect(b.x - 40, 0, 80, b.y);
-      ctx.strokeStyle = '#fde047'; ctx.lineWidth = 3.8;
-      [-1, 1].forEach(side => {
-        ctx.beginPath(); ctx.moveTo(b.x, b.y - 52);
-        ctx.quadraticCurveTo(b.x + side * 44, b.y - 92, b.x + side * 62, b.y - 44);
-        ctx.quadraticCurveTo(b.x + side * 30, b.y - 42, b.x, b.y - 36); ctx.stroke();
-      });
-      ctx.restore();
-    });
-
-    if (myHero && !myHero.downed) {
-      if (myHero.cls === 'vanguard' && myHero.cdR <= 0) {
-        ctx.save(); ctx.strokeStyle = 'rgba(251,191,36,0.28)'; ctx.lineWidth = 2; ctx.setLineDash([8, 6]);
-        ctx.beginPath(); ctx.arc(myHero.x, myHero.y - 40, CLASSES.vanguard.ultRange, 0, Math.PI * 2); ctx.stroke();
-        const lockEn = findVanguardUltTarget(myHero, mouse.wx, mouse.wy);
-        if (lockEn) {
-          ctx.strokeStyle = '#facc15'; ctx.lineWidth = 3; ctx.setLineDash([]);
-          ctx.beginPath(); ctx.arc(lockEn.x, lockEn.y - 44, 34 + Math.sin(time * 10) * 3, 0, Math.PI * 2); ctx.stroke();
-          ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#facc15'; ctx.strokeStyle = INK; ctx.lineWidth = 3;
-          ctx.strokeText('R: NHẢY BỔ!', lockEn.x, lockEn.y - 84); ctx.fillText('R: NHẢY BỔ!', lockEn.x, lockEn.y - 84);
-        }
-        ctx.restore();
-      } else if (myHero.cls === 'cleric') {
-        const tgt = findClericCursorTarget(myHero, mouse.wx, mouse.wy);
-        if (tgt) {
-          ctx.save(); ctx.strokeStyle = myHero.cdR <= 0 ? '#facc15' : '#94a3b8'; ctx.lineWidth = 2.5; ctx.setLineDash([6, 4]);
-          ctx.beginPath(); ctx.arc(tgt.x, tgt.y - 40, 34 + Math.sin(time * 8) * 3, 0, Math.PI * 2); ctx.stroke();
-          ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#fde047';
-          ctx.fillText(tgt.downed ? 'R: HỒI SINH (25% HP)' : 'R: HỒI MÁU TỪ XA', tgt.x, tgt.y - 80); ctx.restore();
-        }
-      }
-    }
-
-    heroes.forEach(h => {
-      (h.afterimages || []).forEach(ai => drawHero({ ...h, x: ai.x, y: ai.y, facing: ai.facing, rollTimer: 0, downed: false }, (ai.life / ai.maxLife) * 0.42));
-      drawHero(h, 1);
-    });
-
-    shieldWalls.forEach(sw => {
-      const a = Math.min(1, sw.life);
-      ctx.save(); ctx.globalAlpha = a * 0.4; ctx.fillStyle = sw.team === 'blue' ? '#38bdf8' : '#fb7185';
-      ctx.fillRect(sw.x - 9, sw.y - sw.h, 18, sw.h); ctx.globalAlpha = a;
-      drawRoundRect(sw.x - 7, sw.y - sw.h, 14, sw.h, 5, sw.team === 'blue' ? 'rgba(56,189,248,0.45)' : 'rgba(251,113,133,0.45)', 3);
-      ctx.strokeStyle = '#fde047'; ctx.lineWidth = 2.4;
-      for (let y = sw.y - sw.h + 18; y < sw.y - 12; y += 22) {
-        ctx.beginPath(); ctx.moveTo(sw.x - sw.facing * 4, y - 5); ctx.lineTo(sw.x + sw.facing * 5, y); ctx.lineTo(sw.x - sw.facing * 4, y + 5); ctx.stroke();
-      }
-      ctx.restore();
-    });
-
-    shockwaves.forEach(s => {
-      ctx.save(); ctx.globalAlpha = s.life / s.maxLife; ctx.strokeStyle = s.color; ctx.lineWidth = 4.5;
-      ctx.beginPath();
-      if (s.arc) ctx.arc(s.x, s.y, s.r, s.dir > 0 ? -1.1 : Math.PI - 1.1, s.dir > 0 ? 1.1 : Math.PI + 1.1);
-      else ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
-      ctx.stroke(); ctx.restore();
-    });
-    lightningArcs.forEach(arc => {
-      ctx.save(); ctx.globalAlpha = arc.life / arc.maxLife; ctx.lineJoin = 'round';
-      ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 6.5; ctx.beginPath();
-      arc.pts.forEach((pt, idx) => {
-        if (idx === 0) ctx.moveTo(pt.x, pt.y);
-        else { const prev = arc.pts[idx - 1]; ctx.lineTo((prev.x + pt.x) * 0.5 + (Math.random() - 0.5) * 22, (prev.y + pt.y) * 0.5 + (Math.random() - 0.5) * 22); ctx.lineTo(pt.x, pt.y); }
-      });
-      ctx.stroke(); ctx.strokeStyle = '#fef08a'; ctx.lineWidth = 2.8; ctx.stroke(); ctx.restore();
-    });
-
-    projectiles.forEach(p => {
-      ctx.save();
-      if (p.kind === 'arrow' || p.kind === 'xbow_bolt' || p.kind === 'mark_arrow') {
-        ctx.translate(p.x, p.y); ctx.rotate(Math.atan2(p.vy, p.vx));
-        ctx.strokeStyle = INK; ctx.lineWidth = p.kind === 'xbow_bolt' ? 6 : 4.5; ctx.beginPath(); ctx.moveTo(-14, 0); ctx.lineTo(12, 0); ctx.stroke();
-        ctx.strokeStyle = p.color; ctx.lineWidth = p.kind === 'xbow_bolt' ? 3.2 : 2.4; ctx.beginPath(); ctx.moveTo(-14, 0); ctx.lineTo(12, 0); ctx.stroke();
-        ctx.fillStyle = p.color; ctx.beginPath(); ctx.moveTo(15, 0); ctx.lineTo(8, -4.5); ctx.lineTo(8, 4.5); ctx.closePath(); ctx.fill();
-      } else if (p.kind === 'meteor') {
-        ctx.strokeStyle = 'rgba(249,115,22,0.55)'; ctx.lineWidth = 16; ctx.lineCap = 'round';
-        ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - p.vx * 0.14, p.y - p.vy * 0.14); ctx.stroke();
-        drawCircle(p.x, p.y, p.r, '#ea580c', 3.2); drawCircle(p.x - 3, p.y - 3, p.r * 0.5, '#fde047', 0);
-      } else if (p.kind === 'icebolt') {
-        ctx.translate(p.x, p.y); ctx.rotate(Math.atan2(p.vy, p.vx));
-        ctx.beginPath(); ctx.moveTo(13, 0); ctx.lineTo(-4, -6.5); ctx.lineTo(-11, 0); ctx.lineTo(-4, 6.5); ctx.closePath();
-        ctx.fillStyle = '#38bdf8'; ctx.fill(); ctx.lineWidth = 2.6; ctx.strokeStyle = INK; ctx.stroke();
-      } else if (p.kind === 'holy_beam') {
-        ctx.translate(p.x, p.y); ctx.rotate(Math.atan2(p.vy, p.vx));
-        drawRoundRect(-16, -4.5, 32, 9, 4.5, '#fde047', 2.4);
-      } else drawCircle(p.x, p.y, p.r, p.color, 2.6);
-      ctx.restore();
-    });
-
-    particles.forEach(pt => { ctx.save(); ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife); ctx.fillStyle = pt.color; ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2); ctx.fill(); ctx.restore(); });
-    floatingTexts.forEach(ft => {
-      ctx.save(); ctx.globalAlpha = Math.min(1, (ft.life / ft.maxLife) * 1.4);
-      ctx.font = `900 ${ft.size}px sans-serif`; ctx.textAlign = 'center'; ctx.lineWidth = 3.2; ctx.strokeStyle = INK;
-      ctx.strokeText(ft.text, ft.x, ft.y); ctx.fillStyle = ft.color; ctx.fillText(ft.text, ft.x, ft.y); ctx.restore();
-    });
-
-    ctx.restore();
-
-    // Mini-map
-    const mw = 172, mh = 54, mx = VW - mw - 10, my = VH - mh - 10;
-    ctx.save(); ctx.fillStyle = 'rgba(15,23,42,0.78)'; ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.roundRect(mx, my, mw, mh, 7); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = 'rgba(180,140,95,0.75)';
-    PLATFORMS.forEach(p => ctx.fillRect(mx + (p.x / WORLD_W) * mw, my + (p.y / WORLD_H) * mh, (p.w / WORLD_W) * mw, 2));
-    ctx.fillStyle = '#cbd5e1';
-    SPAWN_WALLS.forEach(w => ctx.fillRect(mx + (w.x / WORLD_W) * mw, my + (w.y / WORLD_H) * mh, 2.5, (w.h / WORLD_H) * mh));
-    healthPickups.forEach(pk => { if (!pk.active) return; ctx.fillStyle = '#34d399'; ctx.beginPath(); ctx.arc(mx + (pk.x / WORLD_W) * mw, my + (pk.y / WORLD_H) * mh, 3, 0, Math.PI * 2); ctx.fill(); });
-    heroes.forEach(h => {
-      if (h.downed) return;
-      if (myHero && h.cls === 'archer' && h.stealthLevel > 0.6 && h.team !== myHero.team && h.marked <= 0) return;
-      ctx.fillStyle = h === myHero ? '#fde047' : (h.team === 'blue' ? '#38bdf8' : '#fb7185');
-      ctx.beginPath(); ctx.arc(mx + (h.x / WORLD_W) * mw, my + (h.y / WORLD_H) * mh, h === myHero ? 3.5 : 2.6, 0, Math.PI * 2); ctx.fill();
-    });
-    ctx.restore();
-
-    // Crosshair
-    ctx.save(); ctx.translate(mouse.sx, mouse.sy);
-    ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.arc(0, 0, 10, 0, Math.PI * 2); ctx.stroke();
-    ctx.strokeStyle = '#facc15'; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.arc(0, 0, 10, 0, Math.PI * 2);
-    ctx.moveTo(-15, 0); ctx.lineTo(-6, 0); ctx.moveTo(6, 0); ctx.lineTo(15, 0);
-    ctx.moveTo(0, -15); ctx.lineTo(0, -6); ctx.moveTo(0, 6); ctx.lineTo(0, 15); ctx.stroke(); ctx.restore();
-  }
-
-  // --- IN-GAME HUD BUILDER ---
-  function rebuildGameHUD() {
-    if (!myHero) return;
-    const def = CLASSES[myHero.cls];
-    document.getElementById('hudClassName').textContent = def.name;
-    document.getElementById('hudResName').textContent = def.resLabel;
-    document.getElementById('hudResBar').style.backgroundColor = def.resColor;
-    document.getElementById('mechanicsMini').textContent = def.weapons[myHero.weaponIdx].hint;
-
-    const wb = document.getElementById('weaponButtons');
-    wb.innerHTML = '';
-    def.weapons.forEach((w, idx) => {
-      const b = document.createElement('button');
-      b.className = `text-xs px-2.5 py-1 rounded-md border transition cursor-pointer ${myHero.weaponIdx === idx ? 'pill-active' : 'pill-idle'}`;
-      b.textContent = w.label;
-      b.onclick = () => {
-        myHero.weaponIdx = idx; myHero.chargingBow = false; myHero.bowCharge = 0; myHero.bowStaminaSpent = 0;
-        rebuildGameHUD();
-      };
-      wb.appendChild(b);
-    });
-    document.getElementById('weaponHint').textContent = def.weapons[myHero.weaponIdx].hint;
-
-    const sh = document.getElementById('skillHudBar');
-    sh.innerHTML = '';
-    def.skills.forEach(sk => {
-      const btn = document.createElement('button');
-      btn.className = 'relative overflow-hidden text-left px-3 py-1.5 rounded-xl bg-slate-900/90 text-white border border-white/20 shadow-md min-w-[132px] cursor-pointer hover:brightness-110 active:scale-95 transition backdrop-blur-sm';
-      btn.innerHTML = `
-        <div id="skillCdFill_${sk.slot}" class="cd-bar pointer-events-none absolute inset-y-0 left-0 bg-white/15" style="width:0%"></div>
-        <div class="relative flex items-center justify-between gap-2 text-[11px] font-bold">
-          <span class="px-1.5 py-0.2 rounded text-[10px]" style="background:${sk.color}">${sk.passive ? 'NỘI TẠI' : sk.slot}</span>
-          <span id="skillCdText_${sk.slot}" class="font-mono text-[10px] text-emerald-300">SẴN SÀNG</span>
-        </div>
-        <div class="relative text-xs font-bold mt-0.5 truncate">${sk.name}</div>
-        <div class="relative text-[10px] text-slate-300">${sk.cost} • CD ${sk.cd}s</div>
-      `;
-      if (!sk.passive) btn.onclick = () => { if (sk.slot === 'Q') pendingClientActions.q = true; else if (sk.slot === 'R') pendingClientActions.r = true; };
-      sh.appendChild(btn);
-    });
-
-    document.querySelectorAll('.prac-class-btn').forEach(b => {
-      const act = b.dataset.pracClass === myHero.cls;
-      b.classList.toggle('pill-active', act); b.classList.toggle('pill-idle', !act);
-    });
-  }
-
-  function updatePlayerHUD() {
-    if (!myHero) return;
-    const def = CLASSES[myHero.cls];
-    document.getElementById('hudHpBar').style.width = `${(myHero.hp / myHero.maxHp) * 100}%`;
-    document.getElementById('hudHpNum').textContent = `${Math.ceil(myHero.hp)}/${myHero.maxHp}`;
-    document.getElementById('hudResBar').style.width = `${(myHero.res / myHero.maxRes) * 100}%`;
-    document.getElementById('hudResNum').textContent = `${Math.floor(myHero.res)}/${myHero.maxRes}`;
-
-    const isStill = Math.abs(myHero.vx) < 18 && myHero.onGround;
-    const rate = isPracticeInfiniteRes(myHero) ? '∞ Vô hạn' : (def.resType === 'stamina' ? ((isStill || myHero.crouching || myHero.killBoostTimer > 0) ? '+5 TL/s' : '+2 TL/s') : (myHero.cls === 'mage' ? '+6.5 MP/s' : '+7 MP/s'));
-    document.getElementById('hudRegenText').firstElementChild.textContent = `Hồi: ${rate}`;
-
-    const ammoEl = document.getElementById('hudAmmoText');
-    if (myHero.cls === 'archer') {
-      const wId = def.weapons[myHero.weaponIdx].id;
-      if (wId === 'longbow') ammoEl.textContent = myHero.longReload > 0 ? `Nạp Dài: ${myHero.longReload.toFixed(1)}s` : `Cung Dài: ${myHero.longAmmo}/1`;
-      else if (wId === 'crossbow') ammoEl.textContent = myHero.xbowReload > 0 ? `Nạp Nỏ: ${myHero.xbowReload.toFixed(1)}s` : `Nỏ: ${myHero.xbowAmmo}/4`;
-      else ammoEl.textContent = myHero.shortReload > 0 ? `Nạp Ngắn: ${myHero.shortReload.toFixed(1)}s` : `Cung Ngắn: ${myHero.shortAmmo}/8`;
-    } else if (myHero.cls === 'vanguard' && myHero.blocking) ammoEl.textContent = '🛡️ ĐỠ (-60%)';
-    else ammoEl.textContent = '';
-
-    const badges = [];
-    if (myHero.freeze > 0) badges.push('🧊 Băng');
-    if (myHero.burn > 0) badges.push('🔥 Cháy(-30%)');
-    if (myHero.antiHeal > 0) badges.push('💔 -30%');
-    if (myHero.stealthLevel > 0.5) badges.push('👻 Ẩn thân');
-    document.getElementById('hudExtraBadge').textContent = badges.join(' ');
-
-    def.skills.forEach(sk => {
-      const cdVal = sk.slot === 'Q' ? myHero.cdQ : (sk.slot === 'R' ? myHero.cdR : myHero.cdStealth);
-      const fillEl = document.getElementById(`skillCdFill_${sk.slot}`);
-      const textEl = document.getElementById(`skillCdText_${sk.slot}`);
-      if (!fillEl || !textEl) return;
-      if (cdVal > 0) {
-        fillEl.style.width = `${(cdVal / sk.cd) * 100}%`;
-        textEl.textContent = `${cdVal.toFixed(1)}s`; textEl.className = 'font-mono text-[10px] text-amber-300';
-      } else {
-        fillEl.style.width = '0%';
-        textEl.textContent = sk.passive ? (myHero.stealthLevel > 0.65 ? 'ĐANG ẨN THÂN!' : 'Giữ S ngồi') : 'SẴN SÀNG';
-        textEl.className = `font-mono text-[10px] ${sk.passive ? 'text-cyan-300' : 'text-emerald-300'}`;
-      }
-    });
-  }
-
-  function syncPracticeButtons() {
-    const setBtn = (id, on, labelOn, labelOff) => {
-      const el = document.getElementById(id);
-      el.textContent = on ? labelOn : labelOff;
-      el.classList.toggle('pill-active', on); el.classList.toggle('pill-idle', !on);
-    };
-    setBtn('togGodMode', practiceOpts.godMode, '♾️ Bất Tử: BẬT', '♾️ Bất Tử: TẮT');
-    setBtn('togInfRes', practiceOpts.infRes, '⚡ Không Hao MP/TL: BẬT', '⚡ Không Hao MP/TL: TẮT');
-    setBtn('togNoCd', practiceOpts.noCd, '⏱️ Không Hồi Chiêu: BẬT', '⏱️ Không Hồi Chiêu: TẮT');
-    setBtn('togBotFight', practiceOpts.botFight, '🤖 Bot Đánh Trả: BẬT', '🤖 Bot Đánh Trả: TẮT');
-  }
-
-  // --- UI EVENTS ---
-  const nameInput = document.getElementById('inputPlayerName');
-  try { nameInput.value = localStorage.getItem('sfh_player_name') || 'Chiến Binh'; } catch { nameInput.value = 'Chiến Binh'; }
-  nameInput.addEventListener('input', () => { try { localStorage.setItem('sfh_player_name', nameInput.value.trim()); } catch {} });
-
-  // Pre-fill room code from ?room=XXXXXX invite link!
-  const urlRoom = new URLSearchParams(location.search).get('room');
-  if (urlRoom) document.getElementById('inputJoinCode').value = urlRoom.toUpperCase();
-
-  document.getElementById('btnCreateRoom').onclick = () => {
-    const name = getPlayerName();
-    if (onlineConnected) {
-      sendWS({ type: 'create_room', name, cls: 'vanguard' });
-    } else {
-      myClientId = 'LOCAL_HOST';
-      currentRoom = {
-        code: genLocalCode(),
-        hostId: myClientId,
-        mapId: 'village_day',
-        durationMin: 10,
-        status: 'lobby',
-        slots: [{ slotId: 'S_ME', team: 'blue', isBot: false, clientId: myClientId, name, cls: 'vanguard' }]
-      };
-      showScreen('lobby');
-      renderLobby();
-    }
-  };
-
-  document.getElementById('btnJoinRoom').onclick = () => {
-    const code = document.getElementById('inputJoinCode').value.trim().toUpperCase();
-    const errEl = document.getElementById('homeJoinErr');
-    if (!code) { errEl.textContent = 'Vui lòng nhập Mã Phòng!'; errEl.classList.remove('hidden'); return; }
-    if (onlineConnected) {
-      sendWS({ type: 'join_room', name: getPlayerName(), code, cls: 'vanguard' });
-    } else {
-      errEl.textContent = 'Đang ở chế độ Offline — hãy chạy server hoặc deploy lên Render.com để vào phòng khác máy/khác mạng!';
-      errEl.classList.remove('hidden');
-    }
-  };
-
-  document.getElementById('btnEnterPractice').onclick = () => startPracticeMode();
-  document.getElementById('btnBackHomeTop').onclick = () => {
-    if (onlineConnected && currentRoom) sendWS({ type: 'leave_room' });
-    currentRoom = null;
-    showScreen('home');
-  };
-  document.getElementById('btnLeaveLobby').onclick = () => {
-    if (onlineConnected) sendWS({ type: 'leave_room' });
-    currentRoom = null;
-    showScreen('home');
-  };
-  document.getElementById('btnCopyCode').onclick = () => {
-    if (!currentRoom) return;
-    navigator.clipboard?.writeText(currentRoom.code);
-    const b = document.getElementById('btnCopyCode'); b.textContent = '✅ Đã Copy!';
-    setTimeout(() => b.textContent = '📋 Copy Mã', 1400);
-  };
-  document.getElementById('btnCopyLink').onclick = () => {
-    if (!currentRoom) return;
-    const link = `${location.origin}${location.pathname}?room=${currentRoom.code}`;
-    navigator.clipboard?.writeText(link);
-    const b = document.getElementById('btnCopyLink'); b.textContent = '✅ Đã Copy Link!';
-    setTimeout(() => b.textContent = '🔗 Copy Link Mời', 1500);
-  };
-
-  document.getElementById('btnJoinBlue').onclick = () => lobbySwitchTeam('blue');
-  document.getElementById('btnJoinRed').onclick = () => lobbySwitchTeam('red');
-  document.getElementById('btnAddBotBlue').onclick = () => lobbyAddBot('blue');
-  document.getElementById('btnAddBotRed').onclick = () => lobbyAddBot('red');
-  document.getElementById('btnFillBots').onclick = () => {
-    if (!currentRoom || !isRoomHost()) return;
-    while (currentRoom.slots.filter(s => s.team === 'blue').length < 3) lobbyAddBot('blue');
-    while (currentRoom.slots.filter(s => s.team === 'red').length < 3) lobbyAddBot('red');
-  };
-
-  document.querySelectorAll('.map-btn').forEach(b => b.onclick = () => {
-    if (!currentRoom || !isRoomHost()) return;
-    if (onlineConnected) sendWS({ type: 'set_config', mapId: b.dataset.map });
-    else { currentRoom.mapId = b.dataset.map; renderLobby(); }
-  });
-  document.querySelectorAll('.dur-btn').forEach(b => b.onclick = () => {
-    if (!currentRoom || !isRoomHost()) return;
-    if (onlineConnected) sendWS({ type: 'set_config', durationMin: Number(b.dataset.dur) });
-    else { currentRoom.durationMin = Number(b.dataset.dur); renderLobby(); }
-  });
-  document.querySelectorAll('.lobby-class-btn').forEach(b => b.onclick = () => lobbySelectClass(b.dataset.lobbyClass));
-
-  document.getElementById('btnStartMatch').onclick = () => {
-    if (!currentRoom || !isRoomHost()) return;
-    if (onlineConnected) { sendWS({ type: 'start_match' }); }
-    else {
-      if (currentRoom.slots.filter(s => s.team === 'blue').length === 0) lobbyAddBot('blue');
-      if (currentRoom.slots.filter(s => s.team === 'red').length === 0) lobbyAddBot('red');
-      begin3v3MatchFromRoom(currentRoom);
-    }
-  };
-
-  document.getElementById('btnExitMatch').onclick = () => {
-    if (playMode === '3v3' && currentRoom) {
-      if (onlineConnected && isRoomHost()) sendWS({ type: 'return_lobby' });
-      else { showScreen('lobby'); renderLobby(); }
-    } else showScreen('home');
-  };
-  document.getElementById('btnBannerReturn').onclick = () => document.getElementById('btnExitMatch').click();
-
-  // Practice Toggles & Instant Class Switch
-  document.getElementById('togGodMode').onclick = () => { practiceOpts.godMode = !practiceOpts.godMode; syncPracticeButtons(); };
-  document.getElementById('togInfRes').onclick = () => { practiceOpts.infRes = !practiceOpts.infRes; syncPracticeButtons(); };
-  document.getElementById('togNoCd').onclick = () => { practiceOpts.noCd = !practiceOpts.noCd; syncPracticeButtons(); };
-  document.getElementById('togBotFight').onclick = () => { practiceOpts.botFight = !practiceOpts.botFight; syncPracticeButtons(); };
-  document.getElementById('btnResetPracticeBots').onclick = () => {
-    if (playMode !== 'practice') return;
-    heroes.forEach(h => {
-      if (!h.isBot) return;
-      h.downed = false; h.downedTimer = 0; h.hp = h.maxHp; h.res = h.maxRes;
-      h.stun = 0; h.freeze = 0; h.slow = 0; h.burn = 0; h.poison = 0; h.antiHeal = 0; h.marked = 0;
-    });
-    addText(myHero.x, myHero.y - 96, '↺ Đã hồi phục Bia Tập!', '#34d399', 13);
-  };
-  document.querySelectorAll('.prac-class-btn').forEach(b => b.onclick = () => {
-    if (playMode !== 'practice' || !myHero) return;
-    const cls = b.dataset.pracClass;
-    const def = CLASSES[cls];
-    myHero.cls = cls; myHero.weaponIdx = 0;
-    myHero.maxHp = def.maxHp; myHero.hp = def.maxHp;
-    myHero.maxRes = def.maxRes; myHero.res = def.maxRes;
-    myHero.cdQ = 0; myHero.cdR = 0; myHero.cdStealth = 0;
-    myHero.longAmmo = 1; myHero.longReload = 0; myHero.xbowAmmo = 4; myHero.xbowReload = 0; myHero.shortAmmo = 8; myHero.shortReload = 0;
-    myHero.chargingBow = false; myHero.bowCharge = 0; myHero.stealthLevel = 0; myHero.blocking = false;
-    rebuildGameHUD();
-  });
-
-  // Keyboard & Double-Tap S Drop-Through!
-  window.addEventListener('keydown', (e) => {
-    if (screen !== 'game') return;
-    if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
-    // Double-Tap S (or ArrowDown) within 320ms drops down through platform!
-    if ((e.code === 'KeyS' || e.code === 'ArrowDown') && !e.repeat) {
-      const now = performance.now();
-      if (now - lastSTapMs < 330) {
-        pendingClientActions.dropTap = true;
-        lastSTapMs = 0;
-      } else {
-        lastSTapMs = now;
-      }
-    }
-    keys[e.code] = true;
-    if (!myHero || myHero.downed) return;
-    if (e.code === 'Digit1') { myHero.weaponIdx = 0; rebuildGameHUD(); }
-    if (e.code === 'Digit2' && CLASSES[myHero.cls].weapons.length >= 2) { myHero.weaponIdx = 1; rebuildGameHUD(); }
-    if (e.code === 'Digit3' && CLASSES[myHero.cls].weapons.length >= 3) { myHero.weaponIdx = 2; rebuildGameHUD(); }
-    if (e.code === 'KeyQ') pendingClientActions.q = true;
-    if (e.code === 'KeyR') pendingClientActions.r = true;
-    if (e.code === 'KeyF') pendingClientActions.f = true;
-  });
-  window.addEventListener('keyup', (e) => { keys[e.code] = false; });
-
-  function updateMouse(e) {
-    const r = canvas.getBoundingClientRect();
-    if (r.width < 10) return;
-    mouse.sx = (e.clientX - r.left) * (VW / r.width);
-    mouse.sy = (e.clientY - r.top) * (VH / r.height);
-    mouse.wx = cam.x + (mouse.sx - VW * 0.5) / cam.zoom;
-    mouse.wy = cam.y + (mouse.sy - VH * 0.5) / cam.zoom;
-  }
-  canvas.addEventListener('mousemove', updateMouse);
-  canvas.addEventListener('contextmenu', e => e.preventDefault());
-  canvas.addEventListener('mousedown', (e) => {
-    if (screen !== 'game') return;
-    updateMouse(e);
-    if (e.button === 2) mouse.rightDown = true;
-    else if (e.button === 0) { mouse.down = true; pendingClientActions.tapAttack = true; }
-  });
-  window.addEventListener('mouseup', (e) => {
-    if (screen !== 'game') return;
-    if (e.button === 2) mouse.rightDown = false;
-    if (e.button === 0) { mouse.down = false; pendingClientActions.bowRelease = true; }
-  });
-
-  tryConnectWebSocket();
-
-  let lastTs = performance.now();
-  function loop(ts) {
-    const dt = Math.min(0.05, (ts - lastTs) / 1000);
-    lastTs = ts;
-    updateWorld(dt);
-    renderGame();
-    requestAnimationFrame(loop);
-  }
-  requestAnimationFrame(loop);
-})();
-</script>
+  <script type="module" src="./js/main.js"></script>
 </body>
 </html>

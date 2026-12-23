@@ -1,0 +1,649 @@
+// Client UI Screens, Lobby, Practice Sandbox, 5s Spawn Loadout Picker, HUD & Tab KDA Overlay
+
+import { CLASS_LIST, CLASSES, getMageUltMeta } from './constants.js';
+import { MAP_LIST, getMap } from './maps.js';
+import { audio } from './audio.js';
+import { state, isRoomHost, resetMatchWorld } from './state.js';
+import { sendWS } from './net.js';
+import { isPracticeInfiniteRes, addText } from './combat.js';
+
+let resizeCanvasRef = null;
+
+export function setResizeCallback(fn) {
+  resizeCanvasRef = fn;
+}
+
+export function getPlayerName() {
+  const v = document.getElementById('inputPlayerName').value.trim();
+  return v || 'Chiến Binh';
+}
+
+export function showNotice(msg) {
+  const box = document.getElementById('globalNotice');
+  document.getElementById('globalNoticeText').textContent = msg;
+  box.classList.remove('hidden');
+}
+
+export function showScreen(target) {
+  state.screen = target;
+  document.getElementById('screenHome').classList.toggle('hidden', target !== 'home');
+  document.getElementById('screenLobby').classList.toggle('hidden', target !== 'lobby');
+  document.getElementById('screenGame').classList.toggle('hidden', target !== 'game');
+  document.getElementById('btnBackHomeTop').classList.toggle('hidden', target === 'home');
+
+  // Expand app container much wider during live gameplay so the arena feels huge!
+  const shell = document.getElementById('appShell');
+  shell.classList.toggle('max-w-5xl', target !== 'game');
+  shell.classList.toggle('max-w-[1460px]', target === 'game');
+
+  if (target === 'game') {
+    audio.startBgm();
+    if (resizeCanvasRef) setTimeout(resizeCanvasRef, 20);
+  } else {
+    audio.stopBgm();
+    state.tabHeld = false;
+    document.getElementById('kdaModal').classList.add('hidden');
+  }
+}
+
+export function updateScoreAndClock() {
+  document.getElementById('scoreBlue').textContent = state.scoreBlue;
+  document.getElementById('scoreRed').textContent = state.scoreRed;
+  const sec = Math.max(0, Math.ceil(state.matchTimeLeft));
+  const mm = String(Math.floor(sec / 60)).padStart(2, '0');
+  const ss = String(sec % 60).padStart(2, '0');
+  document.getElementById('matchClock').textContent = `${mm}:${ss}`;
+}
+
+export function renderKillfeed() {
+  document.getElementById('killfeed').innerHTML = state.killfeedItems.map(k =>
+    `<div class="px-2 py-0.5 rounded-md bg-slate-950/85 border ${k.blue ? 'border-sky-400/50 text-sky-200' : 'border-rose-400/50 text-rose-200'} text-[10px] font-semibold backdrop-blur-sm">${k.text}</div>`
+  ).join('');
+}
+
+export function renderKdaOverlay() {
+  const modal = document.getElementById('kdaModal');
+  modal.classList.toggle('hidden', !state.tabHeld || state.screen !== 'game');
+  if (!state.tabHeld || state.screen !== 'game') return;
+
+  const map = getMap(state.activeMapId);
+  document.getElementById('kdaMapLabel').textContent = `Map: ${map.name}`;
+  document.getElementById('kdaBlueScore').textContent = state.scoreBlue;
+  document.getElementById('kdaRedScore').textContent = state.scoreRed;
+
+  const renderRows = (team) => {
+    const list = state.heroes
+      .filter(h => h.team === team)
+      .sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
+    return list.map(h => {
+      const def = CLASSES[h.cls];
+      const isMe = h === state.myHero;
+      const statusDot = h.downed ? '💀' : (h.spawnPrepTimer > 0 ? '🛡️' : '🟢');
+      return `
+        <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-900/80 border ${isMe ? 'border-amber-400/70' : 'border-white/10'}">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <span>${statusDot}</span>
+            <span title="${def.short}">${def.icon}</span>
+            <span class="font-bold truncate ${isMe ? 'text-amber-300' : 'text-slate-100'}">${h.name}</span>
+          </div>
+          <div class="font-mono font-bold shrink-0 text-[11px] flex items-center gap-2">
+            <span class="text-emerald-400">${h.kills}K</span>
+            <span class="text-rose-400">${h.deaths}D</span>
+            <span class="text-sky-300">${h.assists}A</span>
+          </div>
+        </div>`;
+    }).join('');
+  };
+
+  document.getElementById('kdaBlueTable').innerHTML = renderRows('blue');
+  document.getElementById('kdaRedTable').innerHTML = renderRows('red');
+}
+
+export function showMatchOverBanner(winnerTeam) {
+  const title = winnerTeam === 'blue'
+    ? '🏆 ĐỘI XANH CHIẾN THẮNG!'
+    : (winnerTeam === 'red' ? '🏆 ĐỘI ĐỎ CHIẾN THẮNG!' : '🤝 TRẬN ĐẤU HÒA!');
+  document.getElementById('bannerTitle').textContent = title;
+  document.getElementById('bannerSub').textContent = `Tỉ số chung cuộc: Xanh ${state.scoreBlue} — ${state.scoreRed} Đỏ`;
+
+  const rows = [...state.heroes]
+    .sort((a, b) => b.kills - a.kills || b.assists - a.assists)
+    .map(h => {
+      const def = CLASSES[h.cls];
+      return `
+        <div class="flex items-center justify-between px-2 py-1 rounded bg-slate-900/70">
+          <span class="font-bold ${h.team === 'blue' ? 'text-sky-300' : 'text-rose-300'}">${def.icon} ${h.name}</span>
+          <span class="font-mono text-slate-200">${h.kills} / ${h.deaths} / ${h.assists}</span>
+        </div>`;
+    }).join('');
+  document.getElementById('bannerKdaSummary').innerHTML = rows;
+  document.getElementById('centerBanner').classList.remove('hidden');
+}
+
+// Weapon Selection Helper (Respects 3v3 Spawn-Lock!)
+export function requestWeaponSelect(idx) {
+  const h = state.myHero;
+  if (!h || h.downed) return;
+  const maxW = CLASSES[h.cls].weapons.length;
+  if (idx < 0 || idx >= maxW) return;
+
+  if (h.weaponLocked && state.playMode === '3v3') {
+    addText(h.x, h.y - 78, '🔒 Đổi vũ khí khi hồi sinh tại cứ điểm!', '#fbbf24', 11.5);
+    return;
+  }
+
+  h.weaponIdx = idx;
+  h.chargingBow = false;
+  h.bowCharge = 0;
+  h.bowStaminaSpent = 0;
+  if (state.onlineConnected && !isRoomHost()) {
+    state.desiredWeaponIdx = idx;
+  }
+  audio.play('ui_click');
+  rebuildGameHUD();
+}
+
+export function rebuildGameHUD() {
+  const h = state.myHero;
+  if (!h) return;
+  const def = CLASSES[h.cls];
+  document.getElementById('hudClassName').textContent = def.name;
+  document.getElementById('hudResName').textContent = def.resLabel;
+  document.getElementById('hudResBar').style.backgroundColor = def.resColor;
+
+  // Compact bottom-left weapon strip
+  const wb = document.getElementById('weaponButtons');
+  wb.innerHTML = '';
+  const locked = h.weaponLocked && state.playMode === '3v3';
+  def.weapons.forEach((w, idx) => {
+    const active = h.weaponIdx === idx;
+    const b = document.createElement('button');
+    b.className = `text-[11px] font-bold px-2.5 py-1 rounded-lg border transition backdrop-blur-sm ${
+      active ? 'pill-active' : (locked ? 'pill-locked' : 'pill-idle cursor-pointer')
+    }`;
+    b.textContent = `${locked && !active ? '🔒 ' : ''}${w.label}`;
+    b.title = locked ? 'Chỉ đổi vũ khí trong 5s hồi sinh tại cứ điểm' : w.hint;
+    b.onclick = () => requestWeaponSelect(idx);
+    wb.appendChild(b);
+  });
+
+  // 5s Spawn Prep Loadout Cards (if active!)
+  const prepCards = document.getElementById('spawnWeaponCards');
+  prepCards.innerHTML = '';
+  def.weapons.forEach((w, idx) => {
+    const active = h.weaponIdx === idx;
+    const card = document.createElement('button');
+    card.className = `text-left p-2.5 rounded-xl border transition cursor-pointer ${active ? 'pill-active' : 'pill-idle'}`;
+    card.innerHTML = `
+      <div class="text-xs font-black">${w.label}</div>
+      <div class="text-[10px] opacity-85 mt-0.5 leading-snug">${w.hint}</div>
+    `;
+    card.onclick = () => requestWeaponSelect(idx);
+    prepCards.appendChild(card);
+  });
+
+  // Bottom-center Skill Cooldown HUD (dynamically updates Mage's R name & color!)
+  const sh = document.getElementById('skillHudBar');
+  sh.innerHTML = '';
+  def.skills.forEach(sk => {
+    let displayName = sk.name;
+    let displayColor = sk.color;
+    if (h.cls === 'mage' && sk.slot === 'R') {
+      const mUlt = getMageUltMeta(h.weaponIdx);
+      displayName = mUlt.name;
+      displayColor = mUlt.color;
+    }
+    const btn = document.createElement('button');
+    btn.className = 'relative overflow-hidden text-left px-3 py-1.5 rounded-xl bg-slate-950/90 text-white border border-white/20 shadow-lg min-w-[138px] cursor-pointer hover:brightness-110 active:scale-95 transition backdrop-blur-sm';
+    btn.innerHTML = `
+      <div id="skillCdFill_${sk.slot}" class="cd-bar pointer-events-none absolute inset-y-0 left-0 bg-white/15" style="width:0%"></div>
+      <div class="relative flex items-center justify-between gap-2 text-[10px] font-bold">
+        <span class="px-1.5 py-0.2 rounded" style="background:${displayColor}">${sk.passive ? 'NỘI TẠI' : sk.slot}</span>
+        <span id="skillCdText_${sk.slot}" class="font-mono text-emerald-300">SẴN SÀNG</span>
+      </div>
+      <div class="relative text-xs font-black mt-0.5 truncate">${displayName}</div>
+      <div class="relative text-[10px] text-slate-300">${sk.cost} • CD ${sk.cd}s</div>
+    `;
+    if (!sk.passive) {
+      btn.onclick = () => {
+        if (sk.slot === 'Q') state.pendingActions.q = true;
+        else if (sk.slot === 'R') state.pendingActions.r = true;
+      };
+    }
+    sh.appendChild(btn);
+  });
+
+  document.querySelectorAll('.prac-class-btn').forEach(b => {
+    const act = b.dataset.pracClass === h.cls;
+    b.classList.toggle('pill-active', act);
+    b.classList.toggle('pill-idle', !act);
+  });
+}
+
+export function updatePlayerHUD() {
+  const h = state.myHero;
+  if (!h) return;
+  const def = CLASSES[h.cls];
+
+  document.getElementById('hudHpBar').style.width = `${(h.hp / h.maxHp) * 100}%`;
+  document.getElementById('hudHpNum').textContent = `${Math.ceil(h.hp)}/${h.maxHp}`;
+  document.getElementById('hudResBar').style.width = `${(h.res / h.maxRes) * 100}%`;
+  document.getElementById('hudResNum').textContent = `${Math.floor(h.res)}/${h.maxRes}`;
+
+  const isStill = Math.abs(h.vx) < 18 && h.onGround;
+  const rate = isPracticeInfiniteRes(h)
+    ? '∞ Vô hạn'
+    : (def.resType === 'stamina'
+      ? ((isStill || h.crouching || h.killBoostTimer > 0) ? '+5 TL/s' : '+2 TL/s')
+      : (h.cls === 'mage' ? '+6.5 MP/s' : '+7 MP/s'));
+  document.getElementById('hudRegenText').firstElementChild.textContent = `Hồi: ${rate}`;
+
+  const ammoEl = document.getElementById('hudAmmoText');
+  if (h.cls === 'archer') {
+    const wId = def.weapons[h.weaponIdx].id;
+    if (wId === 'longbow') ammoEl.textContent = h.longReload > 0 ? `Nạp Dài: ${h.longReload.toFixed(1)}s` : `Cung Dài: ${h.longAmmo}/1`;
+    else if (wId === 'crossbow') ammoEl.textContent = h.xbowReload > 0 ? `Nạp Nỏ: ${h.xbowReload.toFixed(1)}s` : `Nỏ: ${h.xbowAmmo}/4`;
+    else ammoEl.textContent = h.shortReload > 0 ? `Nạp Ngắn: ${h.shortReload.toFixed(1)}s` : `Cung Ngắn: ${h.shortAmmo}/8`;
+  } else if (h.cls === 'vanguard' && h.blocking) {
+    ammoEl.textContent = '🛡️ ĐỠ (-60%)';
+  } else {
+    ammoEl.textContent = `${h.kills}K/${h.deaths}D/${h.assists}A`;
+  }
+
+  const badges = [];
+  if (h.spawnPrepTimer > 0) badges.push(`🛡️ ${h.spawnPrepTimer.toFixed(1)}s`);
+  if (h.freeze > 0) badges.push('🧊 Băng');
+  if (h.burn > 0) badges.push('🔥 Cháy');
+  if (h.antiHeal > 0) badges.push('💔 -30%');
+  if (h.stealthMode === 'invisible') badges.push('👻 Vô hình');
+  else if (h.stealthMode === 'stealth') badges.push('🌫️ Tàng hình');
+  document.getElementById('hudExtraBadge').textContent = badges.join(' ');
+
+  // Show/hide 5s Spawn Prep Loadout Overlay
+  const prepBox = document.getElementById('spawnPrepOverlay');
+  const showPrep = state.playMode === '3v3' && h.spawnPrepTimer > 0 && !h.downed && !state.matchOver;
+  prepBox.classList.toggle('hidden', !showPrep);
+  if (showPrep) {
+    document.getElementById('spawnPrepClock').textContent = `${h.spawnPrepTimer.toFixed(1)}s`;
+  }
+
+  def.skills.forEach(sk => {
+    const cdVal = sk.slot === 'Q' ? h.cdQ : (sk.slot === 'R' ? h.cdR : h.cdStealth);
+    const fillEl = document.getElementById(`skillCdFill_${sk.slot}`);
+    const textEl = document.getElementById(`skillCdText_${sk.slot}`);
+    if (!fillEl || !textEl) return;
+    if (cdVal > 0) {
+      fillEl.style.width = `${(cdVal / sk.cd) * 100}%`;
+      textEl.textContent = `${cdVal.toFixed(1)}s`;
+      textEl.className = 'font-mono text-amber-300';
+    } else {
+      fillEl.style.width = '0%';
+      if (sk.passive) {
+        if (h.stealthMode === 'invisible') textEl.textContent = 'VÔ HÌNH!';
+        else if (h.stealthMode === 'stealth') textEl.textContent = 'TÀNG HÌNH';
+        else if (h.crouchStillTimer > 0.05) textEl.textContent = `Ngồi ${(2 - h.crouchStillTimer).toFixed(1)}s`;
+        else textEl.textContent = 'Giữ S 2s';
+        textEl.className = 'font-mono text-cyan-300';
+      } else {
+        textEl.textContent = 'SẴN SÀNG';
+        textEl.className = 'font-mono text-emerald-300';
+      }
+    }
+  });
+
+  if (state.tabHeld) renderKdaOverlay();
+}
+
+// --- LOBBY & MAP PICKER ---
+export function renderLobby() {
+  const room = state.currentRoom;
+  if (!room) return;
+  const host = isRoomHost();
+  document.getElementById('lobbyRoomCode').textContent = room.code;
+  document.getElementById('lobbyRoleBadge').textContent = host ? '👑 Chủ Phòng' : '🎮 Thành Viên';
+  document.getElementById('btnFillBots').classList.toggle('hidden', !host);
+  document.getElementById('btnAddBotBlue').classList.toggle('hidden', !host);
+  document.getElementById('btnAddBotRed').classList.toggle('hidden', !host);
+  document.getElementById('btnStartMatch').classList.toggle('hidden', !host);
+  document.getElementById('lobbyWaitHint').textContent = host
+    ? 'Chọn Map, thời gian & bấm Vào Game!'
+    : 'Đang chờ Chủ Phòng bắt đầu trận...';
+
+  const blues = room.slots.filter(s => s.team === 'blue');
+  const reds = room.slots.filter(s => s.team === 'red');
+  document.getElementById('blueCount').textContent = blues.length;
+  document.getElementById('redCount').textContent = reds.length;
+
+  const renderTeamList = (arr, containerId) => {
+    const el = document.getElementById(containerId);
+    let html = '';
+    for (let i = 0; i < 3; i++) {
+      const s = arr[i];
+      if (s) {
+        const isMe = s.clientId === state.myClientId;
+        const isH = s.clientId === room.hostId;
+        const clsDef = CLASSES[s.cls] || CLASSES.vanguard;
+        html += `
+          <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-950/55 border ${isMe ? 'border-amber-400/70' : 'border-white/10'} text-xs">
+            <span class="font-bold truncate">${isH ? '👑 ' : ''}${s.isBot ? '🤖 ' : ''}${s.name}${isMe ? ' (Bạn)' : ''}</span>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button ${s.isBot && host ? `data-cycle-bot="${s.slotId}"` : ''} class="px-2 py-0.5 rounded-md bg-white/10 text-[11px] font-bold ${s.isBot && host ? 'cursor-pointer hover:bg-white/20' : ''}">
+                ${clsDef.name}
+              </button>
+              ${s.isBot && host ? `<button data-rm-bot="${s.slotId}" class="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 hover:bg-rose-500 hover:text-white cursor-pointer font-bold">×</button>` : ''}
+            </div>
+          </div>`;
+      } else {
+        html += `<div class="px-3 py-2 rounded-xl border border-dashed border-slate-700 text-xs muted-txt italic">Trống — Chờ người chơi hoặc thêm BOT...</div>`;
+      }
+    }
+    el.innerHTML = html;
+    el.querySelectorAll('[data-rm-bot]').forEach(b => b.onclick = () => lobbyRemoveBot(b.dataset.rmBot));
+    el.querySelectorAll('[data-cycle-bot]').forEach(b => b.onclick = () => lobbyCycleBot(b.dataset.cycleBot));
+  };
+  renderTeamList(blues, 'blueSlots');
+  renderTeamList(reds, 'redSlots');
+
+  // 4 Visual Map Cards
+  const mapGrid = document.getElementById('lobbyMapGrid');
+  mapGrid.innerHTML = MAP_LIST.map(m => {
+    const act = m.id === room.mapId;
+    return `
+      <button data-map="${m.id}" ${host ? '' : 'disabled'}
+        class="map-btn text-left p-2.5 rounded-xl border transition ${host ? 'cursor-pointer' : 'cursor-default'} ${act ? 'border-amber-400 ring-2 ring-amber-400/40' : 'border-slate-700 hover:border-slate-500'}"
+        style="background: ${m.previewGrad}">
+        <div class="bg-slate-950/75 rounded-lg px-2 py-1.5 backdrop-blur-[2px]">
+          <div class="font-black text-xs text-white">${m.icon} ${m.name}</div>
+          <div class="text-[10px] text-slate-300 truncate">${m.tag}</div>
+        </div>
+      </button>`;
+  }).join('');
+  mapGrid.querySelectorAll('.map-btn').forEach(b => {
+    b.onclick = () => {
+      if (!state.currentRoom || !isRoomHost()) return;
+      if (state.onlineConnected) sendWS({ type: 'set_config', mapId: b.dataset.map });
+      else { state.currentRoom.mapId = b.dataset.map; renderLobby(); }
+    };
+  });
+
+  document.querySelectorAll('.dur-btn').forEach(b => {
+    const act = Number(b.dataset.dur) === Number(room.durationMin);
+    b.classList.toggle('pill-active', act); b.classList.toggle('pill-idle', !act);
+    b.disabled = !host;
+  });
+
+  const mySlot = room.slots.find(s => s.clientId === state.myClientId);
+  const myCls = mySlot ? mySlot.cls : 'vanguard';
+  document.querySelectorAll('.lobby-class-btn').forEach(b => {
+    const act = b.dataset.lobbyClass === myCls;
+    b.classList.toggle('pill-active', act); b.classList.toggle('pill-idle', !act);
+  });
+  document.getElementById('lobbyClassSummary').textContent = CLASSES[myCls].summary;
+}
+
+function genLocalCode() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let s = ''; for (let i = 0; i < 6; i++) s += chars[Math.floor(Math.random() * chars.length)];
+  return s;
+}
+
+function lobbyAddBot(team) {
+  if (!state.currentRoom || !isRoomHost()) return;
+  if (state.onlineConnected) { sendWS({ type: 'add_bot', team }); return; }
+  if (state.currentRoom.slots.filter(s => s.team === team).length >= 3) return;
+  const c = CLASS_LIST[Math.floor(Math.random() * CLASS_LIST.length)];
+  const n = state.currentRoom.slots.filter(s => s.isBot).length + 1;
+  state.currentRoom.slots.push({ slotId: `BOT_${Date.now()}_${n}`, team, isBot: true, clientId: null, name: `BOT ${team === 'blue' ? 'Xanh' : 'Đỏ'} #${n}`, cls: c });
+  renderLobby();
+}
+
+function lobbyRemoveBot(slotId) {
+  if (!state.currentRoom || !isRoomHost()) return;
+  if (state.onlineConnected) { sendWS({ type: 'remove_bot', slotId }); return; }
+  state.currentRoom.slots = state.currentRoom.slots.filter(s => !(s.isBot && s.slotId === slotId));
+  renderLobby();
+}
+
+function lobbyCycleBot(slotId) {
+  if (!state.currentRoom || !isRoomHost()) return;
+  if (state.onlineConnected) { sendWS({ type: 'cycle_bot_class', slotId }); return; }
+  const b = state.currentRoom.slots.find(s => s.isBot && s.slotId === slotId);
+  if (b) b.cls = CLASS_LIST[(CLASS_LIST.indexOf(b.cls) + 1) % CLASS_LIST.length];
+  renderLobby();
+}
+
+function lobbySwitchTeam(team) {
+  if (!state.currentRoom) return;
+  if (state.onlineConnected) { sendWS({ type: 'switch_team', team }); return; }
+  if (state.currentRoom.slots.filter(s => s.team === team).length >= 3) return;
+  const me = state.currentRoom.slots.find(s => s.clientId === state.myClientId);
+  if (me) me.team = team;
+  renderLobby();
+}
+
+function lobbySelectClass(cls) {
+  if (!state.currentRoom) return;
+  if (state.onlineConnected) { sendWS({ type: 'select_class', cls }); return; }
+  const me = state.currentRoom.slots.find(s => s.clientId === state.myClientId);
+  if (me) me.cls = cls;
+  renderLobby();
+}
+
+export function begin3v3MatchFromRoom(room) {
+  resetMatchWorld(room.slots, '3v3', room.mapId, room.durationMin);
+  document.getElementById('centerBanner').classList.add('hidden');
+  document.getElementById('practiceToolbar').classList.add('hidden');
+  document.getElementById('scoreboardBar').classList.remove('hidden');
+  showScreen('game');
+  rebuildGameHUD();
+  updateScoreAndClock();
+  renderKillfeed();
+}
+
+export function startPracticeMode(mapId = 'village') {
+  state.currentRoom = null;
+  const pName = getPlayerName();
+  const slots = [
+    { slotId: 'PRAC_ME', team: 'blue', isBot: false, clientId: state.myClientId, name: pName, cls: 'vanguard' },
+    { slotId: 'PRAC_ALLY', team: 'blue', isBot: true, clientId: null, name: 'Đồng Minh (Tu Sĩ)', cls: 'cleric' },
+    { slotId: 'PRAC_EN1', team: 'red', isBot: true, clientId: null, name: 'Bia Tập 1 (Tiên Phong)', cls: 'vanguard' },
+    { slotId: 'PRAC_EN2', team: 'red', isBot: true, clientId: null, name: 'Bia Tập 2 (Pháp Sư)', cls: 'mage' },
+  ];
+  resetMatchWorld(slots, 'practice', mapId, 99);
+  document.getElementById('pracMapSelect').value = mapId;
+  document.getElementById('centerBanner').classList.add('hidden');
+  document.getElementById('practiceToolbar').classList.remove('hidden');
+  document.getElementById('scoreboardBar').classList.add('hidden');
+  syncPracticeButtons();
+  showScreen('game');
+  rebuildGameHUD();
+  renderKillfeed();
+}
+
+function syncPracticeButtons() {
+  const setBtn = (id, on, labelOn, labelOff) => {
+    const el = document.getElementById(id);
+    el.textContent = on ? labelOn : labelOff;
+    el.classList.toggle('pill-active', on); el.classList.toggle('pill-idle', !on);
+  };
+  setBtn('togGodMode', state.practiceOpts.godMode, '♾️ Bất Tử: BẬT', '♾️ Bất Tử: TẮT');
+  setBtn('togInfRes', state.practiceOpts.infRes, '⚡ Vô Hạn MP/TL: BẬT', '⚡ Vô Hạn MP/TL: TẮT');
+  setBtn('togNoCd', state.practiceOpts.noCd, '⏱️ Không CD: BẬT', '⏱️ Không CD: TẮT');
+  setBtn('togBotFight', state.practiceOpts.botFight, '🤖 Bot Đánh: BẬT', '🤖 Bot Đánh: TẮT');
+}
+
+export function bindClientUI() {
+  // Wire UI hooks into shared state
+  state.uiHooks.onScoreClock = updateScoreAndClock;
+  state.uiHooks.onKillfeed = renderKillfeed;
+  state.uiHooks.onMatchOver = showMatchOverBanner;
+  state.uiHooks.onRebuildHud = rebuildGameHUD;
+  state.uiHooks.onRoomUpdate = () => { showScreen('lobby'); renderLobby(); };
+  state.uiHooks.onNotice = showNotice;
+  state.uiHooks.onError = (msg) => {
+    const errEl = document.getElementById('homeJoinErr');
+    errEl.textContent = msg;
+    errEl.classList.remove('hidden');
+    showNotice(msg);
+    setTimeout(() => errEl.classList.add('hidden'), 5000);
+  };
+
+  // Player name persistence
+  const nameInput = document.getElementById('inputPlayerName');
+  try { nameInput.value = localStorage.getItem('sfh_player_name') || 'Chiến Binh'; } catch { nameInput.value = 'Chiến Binh'; }
+  nameInput.addEventListener('input', () => { try { localStorage.setItem('sfh_player_name', nameInput.value.trim()); } catch {} });
+
+  // Pre-fill room code from ?room=XXXXXX
+  const urlRoom = new URLSearchParams(location.search).get('room');
+  if (urlRoom) document.getElementById('inputJoinCode').value = urlRoom.toUpperCase();
+
+  // Audio toggles
+  document.getElementById('btnToggleBgm').onclick = () => {
+    const on = audio.toggleBgm();
+    document.getElementById('btnToggleBgm').textContent = on ? '🎵 Nhạc: BẬT' : '🔇 Nhạc: TẮT';
+  };
+  document.getElementById('btnToggleSfx').onclick = () => {
+    const on = audio.toggleSfx();
+    document.getElementById('btnToggleSfx').textContent = on ? '🔊 SFX: BẬT' : '🔇 SFX: TẮT';
+  };
+  document.getElementById('btnCloseNotice').onclick = () => document.getElementById('globalNotice').classList.add('hidden');
+
+  // Home actions
+  document.getElementById('btnCreateRoom').onclick = () => {
+    audio.unlock(); audio.play('ui_click');
+    const name = getPlayerName();
+    if (state.onlineConnected) {
+      sendWS({ type: 'create_room', name, cls: 'vanguard', mapId: 'village' });
+    } else {
+      state.myClientId = 'LOCAL_HOST';
+      state.currentRoom = {
+        code: genLocalCode(),
+        hostId: state.myClientId,
+        mapId: 'village',
+        durationMin: 10,
+        status: 'lobby',
+        slots: [{ slotId: 'S_ME', team: 'blue', isBot: false, clientId: state.myClientId, name, cls: 'vanguard' }],
+      };
+      showScreen('lobby');
+      renderLobby();
+    }
+  };
+
+  document.getElementById('btnJoinRoom').onclick = () => {
+    audio.unlock(); audio.play('ui_click');
+    const code = document.getElementById('inputJoinCode').value.trim().toUpperCase();
+    const errEl = document.getElementById('homeJoinErr');
+    if (!code) { errEl.textContent = 'Vui lòng nhập Mã Phòng!'; errEl.classList.remove('hidden'); return; }
+    if (state.onlineConnected) {
+      sendWS({ type: 'join_room', name: getPlayerName(), code, cls: 'vanguard' });
+    } else {
+      errEl.textContent = 'Đang ở chế độ Offline — hãy mở bản Web trên Render để vào phòng khác máy/mạng!';
+      errEl.classList.remove('hidden');
+    }
+  };
+
+  document.getElementById('btnEnterPractice').onclick = () => {
+    audio.unlock(); audio.play('ui_click');
+    startPracticeMode('village');
+  };
+
+  const leaveToHome = () => {
+    if (state.onlineConnected && state.currentRoom) sendWS({ type: 'leave_room' });
+    state.currentRoom = null;
+    showScreen('home');
+  };
+  document.getElementById('btnBackHomeTop').onclick = leaveToHome;
+  document.getElementById('btnLeaveLobby').onclick = leaveToHome;
+
+  // Copy room code & invite link
+  document.getElementById('btnCopyCode').onclick = () => {
+    if (!state.currentRoom) return;
+    navigator.clipboard?.writeText(state.currentRoom.code);
+    const b = document.getElementById('btnCopyCode'); b.textContent = '✅ Đã Copy!';
+    setTimeout(() => b.textContent = '📋 Copy Mã', 1400);
+  };
+  document.getElementById('btnCopyLink').onclick = () => {
+    if (!state.currentRoom) return;
+    const link = `${location.origin}${location.pathname}?room=${state.currentRoom.code}`;
+    navigator.clipboard?.writeText(link);
+    const b = document.getElementById('btnCopyLink'); b.textContent = '✅ Đã Copy!';
+    setTimeout(() => b.textContent = '🔗 Link Mời', 1500);
+  };
+
+  // Lobby roster & settings
+  document.getElementById('btnJoinBlue').onclick = () => lobbySwitchTeam('blue');
+  document.getElementById('btnJoinRed').onclick = () => lobbySwitchTeam('red');
+  document.getElementById('btnAddBotBlue').onclick = () => lobbyAddBot('blue');
+  document.getElementById('btnAddBotRed').onclick = () => lobbyAddBot('red');
+  document.getElementById('btnFillBots').onclick = () => {
+    if (!state.currentRoom || !isRoomHost()) return;
+    while (state.currentRoom.slots.filter(s => s.team === 'blue').length < 3) lobbyAddBot('blue');
+    while (state.currentRoom.slots.filter(s => s.team === 'red').length < 3) lobbyAddBot('red');
+  };
+  document.querySelectorAll('.dur-btn').forEach(b => b.onclick = () => {
+    if (!state.currentRoom || !isRoomHost()) return;
+    if (state.onlineConnected) sendWS({ type: 'set_config', durationMin: Number(b.dataset.dur) });
+    else { state.currentRoom.durationMin = Number(b.dataset.dur); renderLobby(); }
+  });
+  document.querySelectorAll('.lobby-class-btn').forEach(b => b.onclick = () => lobbySelectClass(b.dataset.lobbyClass));
+
+  document.getElementById('btnStartMatch').onclick = () => {
+    audio.unlock(); audio.play('ui_click');
+    if (!state.currentRoom || !isRoomHost()) return;
+    if (state.onlineConnected) {
+      sendWS({ type: 'start_match' });
+    } else {
+      if (state.currentRoom.slots.filter(s => s.team === 'blue').length === 0) lobbyAddBot('blue');
+      if (state.currentRoom.slots.filter(s => s.team === 'red').length === 0) lobbyAddBot('red');
+      begin3v3MatchFromRoom(state.currentRoom);
+    }
+  };
+
+  // Exit Match -> Host returns everyone to lobby; Peer leaves room cleanly (if last player leaves, server cancels room!)
+  document.getElementById('btnExitMatch').onclick = () => {
+    if (state.playMode === '3v3' && state.currentRoom) {
+      if (state.onlineConnected) {
+        if (isRoomHost()) sendWS({ type: 'return_lobby' });
+        else { sendWS({ type: 'leave_room' }); state.currentRoom = null; showScreen('home'); }
+      } else {
+        showScreen('lobby');
+        renderLobby();
+      }
+    } else {
+      showScreen('home');
+    }
+  };
+  document.getElementById('btnBannerReturn').onclick = () => document.getElementById('btnExitMatch').click();
+
+  // Practice Controls
+  document.getElementById('togGodMode').onclick = () => { state.practiceOpts.godMode = !state.practiceOpts.godMode; syncPracticeButtons(); };
+  document.getElementById('togInfRes').onclick = () => { state.practiceOpts.infRes = !state.practiceOpts.infRes; syncPracticeButtons(); };
+  document.getElementById('togNoCd').onclick = () => { state.practiceOpts.noCd = !state.practiceOpts.noCd; syncPracticeButtons(); };
+  document.getElementById('togBotFight').onclick = () => { state.practiceOpts.botFight = !state.practiceOpts.botFight; syncPracticeButtons(); };
+  document.getElementById('btnResetPracticeBots').onclick = () => {
+    if (state.playMode !== 'practice') return;
+    state.heroes.forEach(h => {
+      if (!h.isBot) return;
+      h.downed = false; h.downedTimer = 0; h.hp = h.maxHp; h.res = h.maxRes;
+      h.stun = 0; h.freeze = 0; h.slow = 0; h.burn = 0; h.poison = 0; h.antiHeal = 0; h.marked = 0;
+    });
+    if (state.myHero) addText(state.myHero.x, state.myHero.y - 76, '↺ Đã hồi phục Bia Tập!', '#34d399', 12.5);
+  };
+  document.getElementById('pracMapSelect').onchange = (e) => {
+    if (state.playMode !== 'practice') return;
+    startPracticeMode(e.target.value);
+  };
+  document.querySelectorAll('.prac-class-btn').forEach(b => b.onclick = () => {
+    if (state.playMode !== 'practice' || !state.myHero) return;
+    const cls = b.dataset.pracClass;
+    const def = CLASSES[cls];
+    const h = state.myHero;
+    h.cls = cls; h.weaponIdx = 0;
+    h.maxHp = def.maxHp; h.hp = def.maxHp;
+    h.maxRes = def.maxRes; h.res = def.maxRes;
+    h.cdQ = 0; h.cdR = 0; h.cdStealth = 0;
+    h.longAmmo = 1; h.longReload = 0; h.xbowAmmo = 4; h.xbowReload = 0; h.shortAmmo = 8; h.shortReload = 0;
+    h.chargingBow = false; h.bowCharge = 0; h.stealthMode = 'none'; h.stealthLevel = 0; h.crouchStillTimer = 0; h.blocking = false;
+    rebuildGameHUD();
+  });
+}

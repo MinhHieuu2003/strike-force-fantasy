@@ -5,15 +5,25 @@ const { WebSocketServer } = require('ws');
 
 const PORT = process.env.PORT || 3000;
 const app = express();
-app.use(express.static(path.join(__dirname, 'public')));
 
-app.get('/health', (_req, res) => res.json({ ok: true, rooms: rooms.size }));
+app.use(express.static(path.join(__dirname, 'public'), {
+  etag: true,
+  maxAge: 0,
+}));
+
+app.get('/health', (_req, res) => {
+  res.json({ ok: true, rooms: rooms.size, endedRooms: endedRooms.size });
+});
 
 const server = http.createServer(app);
-const wss = new WebSocketServer({ server });
+// Disable perMessageDeflate for lower real-time latency on 30Hz game ticks
+const wss = new WebSocketServer({ server, perMessageDeflate: false });
 
 const CLASS_LIST = ['vanguard', 'mage', 'archer', 'cleric'];
-const rooms = new Map(); // code -> RoomState
+const VALID_MAPS = ['village', 'liurnia', 'erdtree', 'altus'];
+
+const rooms = new Map();      // code -> RoomState
+const endedRooms = new Map(); // code -> timestamp (ms)
 let nextClientId = 1;
 
 function randomClass() {
@@ -24,7 +34,18 @@ function generateRoomCode() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let code = '';
   for (let i = 0; i < 6; i++) code += chars[Math.floor(Math.random() * chars.length)];
-  return rooms.has(code) ? generateRoomCode() : code;
+  return (rooms.has(code) || endedRooms.has(code)) ? generateRoomCode() : code;
+}
+
+function markRoomEnded(code) {
+  if (!code) return;
+  rooms.delete(code);
+  endedRooms.set(code, Date.now());
+  // Keep ended room codes for 60 minutes so late joiners get a clear "ended" notice
+  const cutoff = Date.now() - 60 * 60 * 1000;
+  for (const [k, ts] of endedRooms.entries()) {
+    if (ts < cutoff) endedRooms.delete(k);
+  }
 }
 
 function serializeRoom(room) {
@@ -43,6 +64,12 @@ function serializeRoom(room) {
       cls: s.cls,
     })),
   };
+}
+
+function sendJSON(ws, payload) {
+  if (ws && ws.readyState === 1) {
+    ws.send(JSON.stringify(payload));
+  }
 }
 
 function broadcastRoom(room, payload, excludeWs = null) {
@@ -65,15 +92,24 @@ function findFreeTeam(room) {
 
 function leaveCurrentRoom(client) {
   if (!client.roomCode) return;
-  const room = rooms.get(client.roomCode);
+  const code = client.roomCode;
+  const room = rooms.get(code);
   client.roomCode = null;
   if (!room) return;
 
   room.clients.delete(client.id);
   room.slots = room.slots.filter(s => s.clientId !== client.id);
 
-  if (room.clients.size === 0) {
-    rooms.delete(room.code);
+  // Check if any real human players remain in the room
+  const humanSlots = room.slots.filter(s => !s.isBot);
+  if (room.clients.size === 0 || humanSlots.length === 0) {
+    // Cancel room code and record it as ended!
+    broadcastRoom(room, {
+      type: 'room_ended',
+      code,
+      message: `Phòng ${code} không còn người chơi — mã phòng đã bị hủy và trận đấu đã kết thúc.`,
+    });
+    markRoomEnded(code);
     return;
   }
 
@@ -81,11 +117,35 @@ function leaveCurrentRoom(client) {
   if (room.hostId === client.id) {
     const nextHost = room.clients.values().next().value;
     room.hostId = nextHost.id;
+    // If match was playing and host left, return remaining players cleanly to lobby so new host takes over
+    if (room.status === 'playing') {
+      room.status = 'lobby';
+      broadcastRoom(room, {
+        type: 'return_lobby',
+        room: serializeRoom(room),
+        notice: 'Chủ phòng cũ đã rời trận — quyền Chủ phòng đã chuyển giao!',
+      });
+      return;
+    }
   }
   broadcastRoom(room, { type: 'room_update', room: serializeRoom(room) });
 }
 
+// Keep connections alive through Render's reverse proxy
+const heartbeatInterval = setInterval(() => {
+  wss.clients.forEach((ws) => {
+    if (ws.isAlive === false) return ws.terminate();
+    ws.isAlive = false;
+    ws.ping();
+  });
+}, 25000);
+
+wss.on('close', () => clearInterval(heartbeatInterval));
+
 wss.on('connection', (ws) => {
+  ws.isAlive = true;
+  ws.on('pong', () => { ws.isAlive = true; });
+
   const client = {
     id: `P${nextClientId++}`,
     name: 'Chiến Binh',
@@ -93,11 +153,16 @@ wss.on('connection', (ws) => {
     ws,
   };
 
-  ws.send(JSON.stringify({ type: 'welcome', clientId: client.id }));
+  sendJSON(ws, { type: 'welcome', clientId: client.id });
 
   ws.on('message', (buf) => {
     let msg;
     try { msg = JSON.parse(buf.toString()); } catch { return; }
+
+    if (msg.type === 'ping_rtt') {
+      sendJSON(ws, { type: 'pong_rtt', t: msg.t });
+      return;
+    }
 
     if (msg.type === 'create_room') {
       leaveCurrentRoom(client);
@@ -106,7 +171,7 @@ wss.on('connection', (ws) => {
       const room = {
         code,
         hostId: client.id,
-        mapId: 'village_day',
+        mapId: VALID_MAPS.includes(msg.mapId) ? msg.mapId : 'village',
         durationMin: 10,
         status: 'lobby',
         clients: new Map([[client.id, client]]),
@@ -123,22 +188,34 @@ wss.on('connection', (ws) => {
       };
       rooms.set(code, room);
       client.roomCode = code;
-      ws.send(JSON.stringify({ type: 'room_joined', room: serializeRoom(room), youId: client.id }));
+      sendJSON(ws, { type: 'room_joined', room: serializeRoom(room), youId: client.id });
       return;
     }
 
     if (msg.type === 'join_room') {
       const code = String(msg.code || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (endedRooms.has(code)) {
+        sendJSON(ws, {
+          type: 'error',
+          code: 'ROOM_ENDED',
+          message: `Phòng "${code}" đã kết thúc và mã phòng đã bị hủy!`,
+        });
+        return;
+      }
       const room = rooms.get(code);
       if (!room) {
-        ws.send(JSON.stringify({ type: 'error', message: `Không tìm thấy phòng "${code}"!` }));
+        sendJSON(ws, {
+          type: 'error',
+          code: 'ROOM_NOT_FOUND',
+          message: `Mã phòng "${code}" không tồn tại hoặc đã kết thúc!`,
+        });
         return;
       }
       if (room.status === 'playing') {
-        ws.send(JSON.stringify({ type: 'error', message: 'Phòng này đang trong trận đấu!' }));
+        sendJSON(ws, { type: 'error', message: `Phòng "${code}" đang trong trận đấu!` });
         return;
       }
-      // If room is full of bots, replace one bot to let a real player in!
+
       let team = findFreeTeam(room);
       if (!team) {
         const botIdx = room.slots.findIndex(s => s.isBot);
@@ -146,7 +223,7 @@ wss.on('connection', (ws) => {
           team = room.slots[botIdx].team;
           room.slots.splice(botIdx, 1);
         } else {
-          ws.send(JSON.stringify({ type: 'error', message: 'Phòng đã đủ 6 người chơi (3v3)!' }));
+          sendJSON(ws, { type: 'error', message: 'Phòng đã đủ 6 người chơi (3v3)!' });
           return;
         }
       }
@@ -163,7 +240,7 @@ wss.on('connection', (ws) => {
         name: client.name,
         cls: CLASS_LIST.includes(msg.cls) ? msg.cls : randomClass(),
       });
-      ws.send(JSON.stringify({ type: 'room_joined', room: serializeRoom(room), youId: client.id }));
+      sendJSON(ws, { type: 'room_joined', room: serializeRoom(room), youId: client.id });
       broadcastRoom(room, { type: 'room_update', room: serializeRoom(room) }, ws);
       return;
     }
@@ -182,7 +259,7 @@ wss.on('connection', (ws) => {
       const targetTeam = msg.team === 'red' ? 'red' : 'blue';
       if (slot.team === targetTeam) return;
       if (room.slots.filter(s => s.team === targetTeam).length >= 3) {
-        ws.send(JSON.stringify({ type: 'error', message: 'Đội này đã đủ 3 người!' }));
+        sendJSON(ws, { type: 'error', message: 'Đội này đã đủ 3 người!' });
         return;
       }
       slot.team = targetTeam;
@@ -231,7 +308,7 @@ wss.on('connection', (ws) => {
         return;
       }
       if (msg.type === 'set_config') {
-        if (msg.mapId) room.mapId = String(msg.mapId);
+        if (msg.mapId && VALID_MAPS.includes(String(msg.mapId))) room.mapId = String(msg.mapId);
         if ([3, 5, 10, 15].includes(Number(msg.durationMin))) room.durationMin = Number(msg.durationMin);
         broadcastRoom(room, { type: 'room_update', room: serializeRoom(room) });
         return;
@@ -254,13 +331,11 @@ wss.on('connection', (ws) => {
       }
     }
 
-    // Real-time gameplay relay:
-    // - Non-host clients send their input/action snapshots to the room Host
-    // - Host simulates authoritative match physics/bots & broadcasts compact world snapshots at ~25-30Hz!
+    // Real-time gameplay relay (low-latency forward without re-parsing deep payloads)
     if (msg.type === 'player_input' && room.status === 'playing') {
       const host = room.clients.get(room.hostId);
       if (host && host.ws.readyState === 1 && host.id !== client.id) {
-        host.ws.send(JSON.stringify({ type: 'player_input', fromId: client.id, input: msg.input }));
+        sendJSON(host.ws, { type: 'player_input', fromId: client.id, input: msg.input });
       }
       return;
     }
@@ -275,5 +350,5 @@ wss.on('connection', (ws) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`Strike Force Fantasy 3v3 Server listening on http://localhost:${PORT}`);
+  console.log(`Strike Force: Realmbreakers 3v3 Server listening on http://localhost:${PORT}`);
 });
