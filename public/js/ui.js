@@ -376,14 +376,19 @@ export function renderLobby() {
   const room = state.currentRoom;
   if (!room) return;
   const host = isRoomHost();
+  const isPractice = room.mode === 'practice';
+  document.getElementById('lobbyRoomTitle').textContent = isPractice ? '🎯 Mã Phòng Tập (Tự Do 2 Team)' : 'Mã Phòng 3v3';
   document.getElementById('lobbyRoomCode').textContent = room.code;
   document.getElementById('lobbyRoleBadge').textContent = host ? '👑 Chủ Phòng' : '🎮 Thành Viên';
   document.getElementById('btnFillBots').classList.toggle('hidden', !host);
   document.getElementById('btnAddBotBlue').classList.toggle('hidden', !host);
   document.getElementById('btnAddBotRed').classList.toggle('hidden', !host);
-  document.getElementById('btnStartMatch').classList.toggle('hidden', !host);
+  const startBtn = document.getElementById('btnStartMatch');
+  startBtn.classList.toggle('hidden', !host);
+  startBtn.textContent = isPractice ? '🎯 VÀO PHÒNG TẬP' : '🚀 VÀO GAME';
+  document.getElementById('lobbyDurationBlock').classList.toggle('hidden', isPractice);
   document.getElementById('lobbyWaitHint').textContent = host
-    ? 'Chọn Map 3D, thời gian & bấm Vào Game!'
+    ? (isPractice ? 'Tự do chọn đội Xanh/Đỏ, thêm BOT tùy ý & bấm Vào Phòng Tập!' : 'Chọn Map, thời gian & bấm Vào Game!')
     : 'Đang chờ Chủ Phòng bắt đầu trận...';
 
   const blues = room.slots.filter(s => s.team === 'blue');
@@ -501,24 +506,33 @@ function lobbySelectClass(cls) {
 }
 
 export function begin3v3MatchFromRoom(room) {
-  resetMatchWorld(room.slots, '3v3', room.mapId, room.durationMin);
+  const mode = room.mode === 'practice' ? 'practice' : '3v3';
+  resetMatchWorld(room.slots, mode, room.mapId, mode === 'practice' ? 99 : room.durationMin);
   document.getElementById('centerBanner').classList.add('hidden');
-  document.getElementById('practiceToolbar').classList.add('hidden');
-  document.getElementById('scoreboardBar').classList.remove('hidden');
+  if (mode === 'practice') {
+    document.getElementById('pracMapSelect').value = room.mapId || 'village';
+    document.getElementById('practiceToolbar').classList.toggle('hidden', !isRoomHost());
+    document.getElementById('scoreboardBar').classList.add('hidden');
+    syncPracticeButtons();
+  } else {
+    document.getElementById('practiceToolbar').classList.add('hidden');
+    document.getElementById('scoreboardBar').classList.remove('hidden');
+    updateScoreAndClock();
+  }
   showScreen('game');
   rebuildGameHUD();
-  updateScoreAndClock();
   renderKillfeed();
 }
 
 export function startPracticeMode(mapId = 'village') {
-  state.currentRoom = null;
+  if (state.currentRoom && state.currentRoom.mode === 'practice') {
+    state.currentRoom.mapId = mapId;
+    begin3v3MatchFromRoom(state.currentRoom);
+    return;
+  }
   const pName = getPlayerName();
   const slots = [
     { slotId: 'PRAC_ME', team: 'blue', isBot: false, clientId: state.myClientId, name: pName, cls: 'vanguard' },
-    { slotId: 'PRAC_ALLY', team: 'blue', isBot: true, clientId: null, name: 'Đồng Minh (Tu Sĩ)', cls: 'cleric' },
-    { slotId: 'PRAC_EN1', team: 'red', isBot: true, clientId: null, name: 'Bia Tập 1 (Tiên Phong)', cls: 'vanguard' },
-    { slotId: 'PRAC_EN2', team: 'red', isBot: true, clientId: null, name: 'Bia Tập 2 (Pháp Sư)', cls: 'mage' },
   ];
   resetMatchWorld(slots, 'practice', mapId, 99);
   document.getElementById('pracMapSelect').value = mapId;
@@ -557,7 +571,11 @@ export function bindClientUI() {
   state.uiHooks.onKillfeed = renderKillfeed;
   state.uiHooks.onMatchOver = showMatchOverBanner;
   state.uiHooks.onRebuildHud = rebuildGameHUD;
-  state.uiHooks.onRoomUpdate = () => { showScreen('lobby'); renderLobby(); };
+  state.uiHooks.onRoomUpdate = () => {
+    if (state.currentRoom?.status === 'playing' && state.screen === 'game') return;
+    showScreen('lobby');
+    renderLobby();
+  };
   state.uiHooks.onNotice = showNotice;
   state.uiHooks.onError = (msg) => {
     const errEl = document.getElementById('homeJoinErr');
@@ -600,11 +618,12 @@ export function bindClientUI() {
     audio.unlock(); audio.play('ui_click');
     const name = getPlayerName();
     if (state.onlineConnected) {
-      sendWS({ type: 'create_room', name, cls: 'vanguard', mapId: 'village' });
+      sendWS({ type: 'create_room', name, cls: 'vanguard', mapId: 'village', mode: '3v3' });
     } else {
       state.myClientId = 'LOCAL_HOST';
       state.currentRoom = {
         code: genLocalCode(),
+        mode: '3v3',
         hostId: state.myClientId,
         mapId: 'village',
         durationMin: 10,
@@ -631,7 +650,23 @@ export function bindClientUI() {
 
   document.getElementById('btnEnterPractice').onclick = () => {
     audio.unlock(); audio.play('ui_click');
-    startPracticeMode('village');
+    const name = getPlayerName();
+    if (state.onlineConnected) {
+      sendWS({ type: 'create_room', name, cls: 'vanguard', mapId: 'village', mode: 'practice' });
+    } else {
+      state.myClientId = 'LOCAL_HOST';
+      state.currentRoom = {
+        code: genLocalCode(),
+        mode: 'practice',
+        hostId: state.myClientId,
+        mapId: 'village',
+        durationMin: 99,
+        status: 'lobby',
+        slots: [{ slotId: 'S_ME', team: 'blue', isBot: false, clientId: state.myClientId, name, cls: 'vanguard' }],
+      };
+      showScreen('lobby');
+      renderLobby();
+    }
   };
 
   const leaveToHome = () => {
@@ -678,14 +713,16 @@ export function bindClientUI() {
     if (state.onlineConnected) {
       sendWS({ type: 'start_match' });
     } else {
-      if (state.currentRoom.slots.filter(s => s.team === 'blue').length === 0) lobbyAddBot('blue');
-      if (state.currentRoom.slots.filter(s => s.team === 'red').length === 0) lobbyAddBot('red');
+      if (state.currentRoom.mode !== 'practice') {
+        if (state.currentRoom.slots.filter(s => s.team === 'blue').length === 0) lobbyAddBot('blue');
+        if (state.currentRoom.slots.filter(s => s.team === 'red').length === 0) lobbyAddBot('red');
+      }
       begin3v3MatchFromRoom(state.currentRoom);
     }
   };
 
   document.getElementById('btnExitMatch').onclick = () => {
-    if (state.playMode === '3v3' && state.currentRoom) {
+    if (state.currentRoom) {
       if (state.onlineConnected) {
         if (isRoomHost()) sendWS({ type: 'return_lobby' });
         else { sendWS({ type: 'leave_room' }); state.currentRoom = null; showScreen('home'); }
@@ -712,8 +749,14 @@ export function bindClientUI() {
     });
   };
   document.getElementById('pracMapSelect').onchange = (e) => {
-    if (state.playMode !== 'practice') return;
-    startPracticeMode(e.target.value);
+    if (state.playMode !== 'practice' || !isRoomHost()) return;
+    const nextMap = e.target.value;
+    if (state.currentRoom && state.onlineConnected) {
+      sendWS({ type: 'set_config', mapId: nextMap });
+      sendWS({ type: 'start_match' });
+    } else {
+      startPracticeMode(nextMap);
+    }
   };
   document.querySelectorAll('.prac-class-btn').forEach(b => b.onclick = () => {
     if (state.playMode !== 'practice' || !state.myHero) return;

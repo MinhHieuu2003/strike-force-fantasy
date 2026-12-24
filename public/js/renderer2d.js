@@ -469,91 +469,56 @@ export class Arena2DEngine {
     }
   }
 
-  // v10 Cleric Q (220px): Radiant Holy Sanctuary projecting glowing golden-emerald light onto ALL nearby floors, ramps & roofs!
+  // v11 Cleric Q (220px): Soft low-opacity sanctuary circle + crisp floating '+ HP' crosses drifting upward inside!
   drawHealCircles(ctx, time) {
-    const map = getMap(this.activeMapId);
     for (const c of state.healCircles) {
       const fade = Math.min(1, c.life * 1.4);
-      const pulse = 0.94 + Math.sin(time * 6) * 0.06;
+      const pulse = 0.96 + Math.sin(time * 4.8) * 0.04;
       const rad = c.r * pulse;
+      const cy = c.y - 10;
       ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
 
-      // 1. Soft radiant holy sanctuary dome atmosphere
-      const dome = ctx.createRadialGradient(c.x, c.y - 10, 14, c.x, c.y - 10, rad);
-      dome.addColorStop(0, `rgba(254, 240, 138, ${0.24 * fade})`);
-      dome.addColorStop(0.55, `rgba(52, 211, 153, ${0.18 * fade})`);
+      // 1. Gentle low-opacity sanctuary dome (reduced opacity so arena stays crisp & readable!)
+      ctx.globalCompositeOperation = 'lighter';
+      const dome = ctx.createRadialGradient(c.x, cy, 18, c.x, cy, rad);
+      dome.addColorStop(0, `rgba(110, 231, 183, ${0.10 * fade})`);
+      dome.addColorStop(0.65, `rgba(52, 211, 153, ${0.06 * fade})`);
       dome.addColorStop(1, 'rgba(16, 185, 129, 0)');
       ctx.fillStyle = dome;
-      ctx.beginPath(); ctx.arc(c.x, c.y - 10, rad, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(c.x, cy, rad, 0, Math.PI * 2); ctx.fill();
 
-      // Subtle outer golden perimeter ring
-      ctx.strokeStyle = `rgba(253, 224, 71, ${0.42 * fade})`;
-      ctx.lineWidth = 2.0;
-      ctx.setLineDash([12, 8]);
-      ctx.beginPath(); ctx.arc(c.x, c.y - 10, rad, 0, Math.PI * 2); ctx.stroke();
+      // Subtle low-opacity outer dashed range ring
+      ctx.strokeStyle = `rgba(52, 211, 153, ${0.24 * fade})`;
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([12, 9]);
+      ctx.beginPath(); ctx.arc(c.x, cy, rad, 0, Math.PI * 2); ctx.stroke();
       ctx.setLineDash([]);
 
-      // 2. PROJECT LUMINOUS HOLY SHEEN DIRECTLY ONTO EVERY PLATFORM, RAMP & ROOF SURFACE INSIDE 220px!
-      const drawSurfaceGlow = (x1, y1, x2, y2) => {
-        const dx = x2 - x1, dy = y2 - y1;
-        const segLen = Math.hypot(dx, dy);
-        if (segLen < 2) return;
-        const steps = Math.max(4, Math.ceil(segLen / 18));
-        let inSeg = false;
-        let sx = 0, sy = 0, ex = 0, ey = 0;
-        for (let s = 0; s <= steps; s++) {
-          const t = s / steps;
-          const px = x1 + dx * t, py = y1 + dy * t;
-          const inside = Math.hypot(px - c.x, py - (c.y - 10)) <= rad;
-          if (inside) {
-            if (!inSeg) { inSeg = true; sx = px; sy = py; }
-            ex = px; ey = py;
-          } else if (inSeg) {
-            break;
-          }
-        }
-        if (!inSeg || Math.hypot(ex - sx, ey - sy) < 4) return;
-        ctx.lineCap = 'round';
-        // Wide emerald-gold surface bloom
-        ctx.strokeStyle = `rgba(52, 211, 153, ${0.58 * fade})`;
-        ctx.lineWidth = 14;
-        ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke();
-        // Crisp golden surface light band glued onto terrain/roof!
-        ctx.strokeStyle = `rgba(253, 224, 71, ${0.90 * fade})`;
-        ctx.lineWidth = 6.5;
-        ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke();
-        // Specular white glossy highlight line!
-        ctx.strokeStyle = `rgba(255, 255, 255, ${0.88 * fade})`;
-        ctx.lineWidth = 2.4;
-        ctx.beginPath(); ctx.moveTo(sx, sy - 1); ctx.lineTo(ex, ey - 1); ctx.stroke();
-      };
+      // 2. Crisp Animated Floating '+' HP Crosses rising softly inside the Q zone!
+      ctx.globalCompositeOperation = 'source-over';
+      for (let k = 0; k < 14; k++) {
+        const seedA = (k * 2.39996) + (c.x * 0.01); // Golden-angle even spread across circle!
+        const fracR = 0.16 + ((k * 0.37) % 0.74);
+        const prog = (time * (0.34 + (k % 3) * 0.08) + k * 0.19) % 1.0;
+        const px = c.x + Math.cos(seedA) * rad * fracR + Math.sin(time * 2.1 + k) * 6;
+        const baseY = cy + Math.sin(seedA) * rad * fracR * 0.65;
+        const py = baseY + 26 - prog * 68;
+        if (Math.hypot(px - c.x, py - cy) > rad * 0.94) continue;
+        const alpha = Math.sin(prog * Math.PI) * 0.85 * fade;
+        const sz = 5.5 + (k % 3) * 1.6;
+        const th = sz * 0.38;
 
-      for (const p of map.platforms) {
-        if (p.x2 < c.x - rad || p.x1 > c.x + rad) continue;
-        drawSurfaceGlow(p.x1, p.y1, p.x2, p.y2);
-      }
-      if (!map.hasBottomVoid && Math.abs(map.groundY - (c.y - 10)) <= rad) {
-        const halfChord = Math.sqrt(Math.max(0, rad * rad - Math.pow(map.groundY - (c.y - 10), 2)));
-        const gx1 = Math.max(map.bounds ? map.bounds.minX : 40, c.x - halfChord);
-        const gx2 = Math.min(map.bounds ? map.bounds.maxX : WORLD_W - 40, c.x + halfChord);
-        if (map.lavaPit) {
-          if (gx1 < map.lavaPit.x1) drawSurfaceGlow(gx1, map.groundY, Math.min(gx2, map.lavaPit.x1), map.groundY);
-          if (gx2 > map.lavaPit.x2) drawSurfaceGlow(Math.max(gx1, map.lavaPit.x2), map.groundY, gx2, map.groundY);
-        } else {
-          drawSurfaceGlow(gx1, map.groundY, gx2, map.groundY);
-        }
-      }
-
-      // 3. Rising golden holy sparkles inside sanctuary!
-      for (let k = 0; k < 8; k++) {
-        const ang = (k / 8) * Math.PI * 2 + time * 0.7;
-        const dist = (0.28 + ((k * 37) % 60) / 100) * rad;
-        const sx = c.x + Math.cos(ang) * dist;
-        const sy = (c.y - 10) + Math.sin(ang) * dist * 0.55 - ((time * 38 + k * 17) % 44);
-        ctx.fillStyle = k % 2 === 0 ? '#fef08a' : '#6ee7b7';
-        ctx.globalAlpha = 0.75 * fade;
-        ctx.beginPath(); ctx.arc(sx, sy, 2.8, 0, Math.PI * 2); ctx.fill();
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.translate(px, py);
+        // Crisp dark ink outline + bright emerald/white medical '+' cross
+        ctx.fillStyle = INK;
+        ctx.fillRect(-th - 1, -sz - 1, (th + 1) * 2, (sz + 1) * 2);
+        ctx.fillRect(-sz - 1, -th - 1, (sz + 1) * 2, (th + 1) * 2);
+        ctx.fillStyle = k % 3 === 0 ? '#ecfdf5' : '#34d399';
+        ctx.fillRect(-th, -sz, th * 2, sz * 2);
+        ctx.fillRect(-sz, -th, sz * 2, th * 2);
+        ctx.restore();
       }
       ctx.restore();
     }
@@ -918,8 +883,8 @@ export class Arena2DEngine {
       ctx.save();
       ctx.translate(p.x, p.y);
 
-      if (p.kind === 'fireball' || p.kind === 'meteor') {
-        const sc = p.kind === 'meteor' ? 1.85 : 1.05;
+      if (p.kind === 'fireball' || p.kind === 'meteor' || p.kind === 'drake_meteor') {
+        const sc = p.kind === 'meteor' ? 1.85 : (p.kind === 'drake_meteor' ? 1.65 : 1.05);
         ctx.rotate(ang);
         ctx.scale(sc, sc);
         // Blazing additive aura
@@ -937,7 +902,7 @@ export class Arena2DEngine {
         ctx.quadraticCurveTo(-tailLen * 0.35, 7, 4, 6); ctx.closePath(); ctx.fill();
         // Hot molten core
         ctx.globalCompositeOperation = 'source-over';
-        ctx.fillStyle = p.kind === 'meteor' ? '#7c2d12' : '#fb923c';
+        ctx.fillStyle = (p.kind === 'meteor' || p.kind === 'drake_meteor') ? '#7c2d12' : '#fb923c';
         ctx.strokeStyle = INK; ctx.lineWidth = 2.2;
         ctx.beginPath(); ctx.arc(0, 0, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         ctx.fillStyle = '#fef9c3';
@@ -1145,14 +1110,6 @@ export class Arena2DEngine {
         ctx.beginPath(); ctx.arc(-3.5, -2, 2.5, 0, Math.PI * 2); ctx.arc(3.5, -2, 2.5, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = isBlue ? '#0284c7' : '#a855f7';
         ctx.beginPath(); ctx.arc(-3.5, -2, 1.4, 0, Math.PI * 2); ctx.arc(3.5, -2, 1.4, 0, Math.PI * 2); ctx.fill();
-      } else if (p.kind === 'drake_fire') {
-        ctx.rotate(ang);
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.drawImage(this.pickGlow(p.color), -30, -30, 60, 60);
-        ctx.fillStyle = p.color || '#f97316';
-        ctx.beginPath(); ctx.ellipse(0, 0, 16, 9, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#fef9c3';
-        ctx.beginPath(); ctx.arc(4, 0, 5, 0, Math.PI * 2); ctx.fill();
       } else {
         // Bounce heal orb
         ctx.globalCompositeOperation = 'lighter';

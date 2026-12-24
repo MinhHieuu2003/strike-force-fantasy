@@ -47,12 +47,6 @@
           <input id="inputPlayerName" type="text" maxlength="18" placeholder="Nhập tên của bạn..."
             class="px-3 py-1.5 rounded-xl text-sm font-bold bg-slate-950/60 border border-slate-600/70 focus:outline-none focus:ring-2 focus:ring-sky-500 w-56 text-white" />
         </div>
-        <div class="text-xs muted-txt">
-          <kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 font-mono text-slate-200">W/S</kbd> Leo thang / Cầu thang •
-          <kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 font-mono text-slate-200">Space</kbd> Nhảy •
-          <kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 font-mono text-slate-200">Giữ R</kbd> Thương •
-          <kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 font-mono text-slate-200">Tab</kbd> <b>KDA</b>
-        </div>
       </div>
 
       <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -83,16 +77,16 @@
         <div class="mode-card glass-card rounded-2xl p-5 flex flex-col justify-between gap-5">
           <div class="space-y-2.5">
             <div class="flex items-center justify-between">
-              <span class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">SANDBOX 3D</span>
+              <span class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">SANDBOX ROOM</span>
               <span class="text-3xl">🎯</span>
             </div>
             <h2 class="text-xl font-black text-white">Phòng Tập</h2>
             <p class="text-xs muted-txt leading-relaxed">
-              Bật/tắt <b>Bất Tử</b>, <b>Vô Hạn Mana/TL</b>, <b>Không CD</b>, thử toàn bộ 6 Class (gồm <b>Sát Thủ</b> &amp; <b>Triệu Hồi Sư</b>) &amp; 4 Bản Đồ SFH.
+              Tạo phòng tập như <b>Đấu Đội</b>: tự do chọn 2 team Xanh/Đỏ, thêm/đổi class <b>BOT</b>, bật/tắt <b>Bất Tử</b>, <b>Vô Hạn Mana/TL</b>, <b>Không CD</b> &amp; thử 6 Class trên 4 Map SFH.
             </p>
           </div>
           <button id="btnEnterPractice" class="w-full py-2.5 rounded-xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-500 text-white shadow-md transition cursor-pointer">
-            🎯 Vào Phòng Tập
+            🎯 Tạo Phòng Tập
           </button>
         </div>
 
@@ -119,7 +113,7 @@
       <div class="glass-card rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-3">
           <div>
-            <div class="text-[10px] uppercase font-bold tracking-wider muted-txt">Mã Phòng 3v3</div>
+            <div id="lobbyRoomTitle" class="text-[10px] uppercase font-bold tracking-wider muted-txt">Mã Phòng 3v3</div>
             <div class="flex items-center gap-2">
               <span id="lobbyRoomCode" class="text-2xl font-black tracking-widest font-mono text-amber-400">------</span>
               <button id="btnCopyCode" class="text-xs px-2.5 py-1 rounded-lg border cursor-pointer pill-idle">📋 Copy Mã</button>
@@ -164,7 +158,7 @@
             <div class="text-[11px] font-bold uppercase tracking-wider muted-txt">1. Chọn Bản Đồ Đấu Trường (4 Map SFH)</div>
             <div id="lobbyMapGrid" class="grid grid-cols-2 gap-2"></div>
           </div>
-          <div class="space-y-1.5">
+          <div id="lobbyDurationBlock" class="space-y-1.5">
             <div class="text-[11px] font-bold uppercase tracking-wider muted-txt">2. Thời Gian Trận Đấu</div>
             <div class="flex flex-wrap gap-1.5">
               <button data-dur="3" class="dur-btn text-xs font-bold px-3 py-1.5 rounded-lg border cursor-pointer pill-idle">3 Phút</button>

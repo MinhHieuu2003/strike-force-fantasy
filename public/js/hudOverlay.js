@@ -89,26 +89,13 @@ export function renderHudOverlay(ctx, engine) {
       ctx.restore();
     }
 
-    // C. v10 Vanguard Hammer R Target-Area Piercing Crash Reticle (540px range + 195px AoE landing zone!)
+    // C. v11 Vanguard Hammer R: Clean faint cast-range circle ONLY (no giant cursor AoE/line blocking vision!)
     if (myHero.cls === 'vanguard' && wId === 'hammer' && myHero.cdR <= 0) {
       const c = engine.world2DToScreen(myHero.x, myHero.y - 34);
       const rPx = CLASSES.vanguard.ultRange * engine.zoom;
-      const dx0 = mouse.wx - myHero.x, dy0 = mouse.wy - (myHero.y - 34);
-      const d0 = Math.hypot(dx0, dy0) || 1;
-      const clampD = Math.min(d0, CLASSES.vanguard.ultRange);
-      const tx = myHero.x + (dx0 / d0) * clampD;
-      const ty = (myHero.y - 34) + (dy0 / d0) * clampD;
-      const lp = engine.world2DToScreen(tx, ty);
       ctx.save();
-      ctx.strokeStyle = 'rgba(251,191,36,0.28)'; ctx.lineWidth = 1.8; ctx.setLineDash([8, 6]);
+      ctx.strokeStyle = 'rgba(251,191,36,0.24)'; ctx.lineWidth = 1.6; ctx.setLineDash([8, 6]);
       ctx.beginPath(); ctx.arc(c.x, c.y, rPx, 0, Math.PI * 2); ctx.stroke();
-      // Dashed straight-line piercing trajectory & AoE crash zone
-      ctx.strokeStyle = 'rgba(250,204,21,0.55)'; ctx.lineWidth = 2.4;
-      ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.lineTo(lp.x, lp.y); ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.strokeStyle = '#facc15'; ctx.lineWidth = 2.6;
-      ctx.fillStyle = 'rgba(251,191,36,0.12)';
-      ctx.beginPath(); ctx.arc(lp.x, lp.y, 195 * engine.zoom, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.restore();
     }
 
@@ -280,7 +267,7 @@ export function renderHudOverlay(ctx, engine) {
 
   // 2b. Clean Overhead HP + Shield Bars for Living Summons!
   (state.summons || []).forEach(s => {
-    if (s.hp <= 0) return;
+    if (s.hp <= 0 || s.ascending) return;
     const hH = (s.height || 50) * (s.scale || 1);
     const sp = engine.world2DToScreen(s.x, s.y - hH - 12);
     const bw = s.kind === 'golem' ? 42 : 30;
@@ -374,6 +361,14 @@ export function renderHudOverlay(ctx, engine) {
     ctx.lineTo(mx + (p.x2 / WORLD_W) * mw, my + (p.y2 / WORLD_H) * mh);
     ctx.stroke();
   });
+
+  // Solid Hanging Walls / Pillars (e.g. Village Crouch Column)
+  if (map.walls) {
+    ctx.fillStyle = 'rgba(180, 130, 75, 0.92)';
+    map.walls.forEach(w => {
+      ctx.fillRect(mx + (w.x / WORLD_W) * mw, my + (w.y / WORLD_H) * mh, Math.max(2, (w.w / WORLD_W) * mw), Math.max(2, (w.h / WORLD_H) * mh));
+    });
+  }
 
   // Health Pickups
   state.healthPickups.forEach(pk => {

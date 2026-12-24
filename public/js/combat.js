@@ -18,7 +18,7 @@ import { audio } from './audio.js';
 import { state, pushNetEvent, spawnPickupOnSide, createHero } from './state.js';
 import {
   clamp, rectHitPoint, getHeadPos, getBodyBox,
-  hitTerrainSegment, findTouchingLadder, findBranchStairToEnter, findSupportYBelow,
+  hitTerrainSegment, hasLowCeilingAbove, findTouchingLadder, findBranchStairToEnter, findSupportYBelow,
   resolveSolidBlinkPos, findNearestSafePlatformSpot, ejectFromSolidSlabs, stepHeroPhysics,
 } from './physics.js';
 import {
@@ -27,7 +27,7 @@ import {
 } from './summons.js';
 
 function getSummonApi() {
-  return { applyDamage, applyHeal, playSfx, spawnParticles, addShockwave, addText, isRollingDodging };
+  return { applyDamage, applyHeal, playSfx, spawnParticles, addShockwave, addLightningArc, addText, isRollingDodging };
 }
 
 function hitSummonsInRadius(team, owner, cx, cy, rad, dmg, knockX = 0, knockY = 0) {
@@ -113,13 +113,13 @@ function spawnUndeadHeroClone(victim, curseOwnerId, curseTeam) {
 }
 
 export function isPracticeInfiniteRes(h) {
-  return state.playMode === 'practice' && state.practiceOpts.infRes && h === state.myHero;
+  return state.playMode === 'practice' && state.practiceOpts.infRes && !h.isBot;
 }
 export function isPracticeNoCd(h) {
-  return state.playMode === 'practice' && state.practiceOpts.noCd && h === state.myHero;
+  return state.playMode === 'practice' && state.practiceOpts.noCd && !h.isBot;
 }
 export function isPracticeGod(h) {
-  return state.playMode === 'practice' && state.practiceOpts.godMode && h === state.myHero;
+  return state.playMode === 'practice' && state.practiceOpts.godMode && !h.isBot;
 }
 export function isRollingDodging(h) {
   return !!(h && h.cls === 'archer' && h.rollTimer > 0);
@@ -435,6 +435,11 @@ export function applyDamage(target, attacker, rawDmg, opts = {}) {
   // v9 Summoner Passive (Hộ Mệnh Cộng Sinh): -12% damage taken while within 300px of a living summon!
   if (!isExecute && target.cls === 'summoner' && target.summonTetherActive && dmg > 0) {
     dmg = Math.max(1, Math.round(dmg * 0.88));
+  }
+
+  // v11 Vanguard Sword R (Bão Kiếm Xoay): -50% damage reduction while spinning!
+  if (!isExecute && target.cls === 'vanguard' && target.swordSpinTimer > 0 && dmg > 0) {
+    dmg = Math.max(1, Math.round(dmg * 0.5));
   }
 
   const incomingFromFront = attacker ? ((attacker.x - target.x) * target.facing >= -8) : true;
@@ -1349,7 +1354,7 @@ export function triggerUltR(h, aimWx = state.mouse.wx, aimWy = state.mouse.wy) {
       playSfx('shuriken');
       playSfx('double_jump');
       const sy = h.y - (h.crouching ? HERO_SHOULDER_CROUCH : HERO_SHOULDER_STAND);
-      const sharedCast = { outHits: new Map(), hitAnyEnemy: false, execRefunded: false };
+      const sharedCast = { outHits: new Map(), hitEnemyIds: new Set(), execRefunded: false };
       const count = 10;
       for (let k = 0; k < count; k++) {
         const frac = (k / (count - 1)) - 0.5;
@@ -1728,7 +1733,8 @@ export function applyPlayerControl(h, inp, dt) {
         }
       }
 
-      h.crouching = !!inp.crouch && h.onGround && !h.activeStair && h.swordSpinTimer <= 0 && h.katanaUltWindup <= 0;
+      const forcedCrouch = h.onGround && hasLowCeilingAbove(h, state.activeMapId);
+      h.crouching = forcedCrouch || (!!inp.crouch && h.onGround && !h.activeStair && h.swordSpinTimer <= 0 && h.katanaUltWindup <= 0);
       const spearBoost = (h.cls === 'vanguard' && wId === 'spear' && h.qEmpowerTimer > 0) ? 1.38 : 1.0;
       const assBoost = (h.cls === 'assassin' ? ((h.assassinKillSpeedTimer > 0 ? 1.25 : 1.0) * (h.smokeSpeedTimer > 0 ? 1.28 : 1.0)) : 1.0);
       const classWalk = h.cls === 'assassin' ? 348 : 325;
@@ -1746,7 +1752,7 @@ export function applyPlayerControl(h, inp, dt) {
 
       if (h.onGround) h.airJumpsLeft = 1;
 
-      if ((inp.spaceJump || (inp.up && !enteredStairViaUp && !h.activeStair)) && h.onGround && h.katanaUltWindup <= 0) {
+      if ((inp.spaceJump || (inp.up && !enteredStairViaUp && !h.activeStair)) && h.onGround && !forcedCrouch && h.katanaUltWindup <= 0) {
         h.activeStair = null;
         h.vy = JUMP_VEL;
         h.onGround = false;
@@ -2190,12 +2196,13 @@ export function updateCombatSystems(dt) {
       playSfx('explode');
       addShockwave({ x: mc.x, y: mc.y - 30, r: 14, maxR: 125, color: col, life: 0.34, maxLife: 0.34 });
       spawnParticles(mc.x, mc.y - 30, 22, col, 210, 4.6, 80);
+      // v11 Mage Q Clone: Reduced balanced explosion damage (30 dmg heroes / 34 dmg summons!)
       state.heroes.forEach(en => {
         if (en.team !== mc.team && !en.downed && en.spawnPrepTimer <= 0 && Math.hypot(en.x - mc.x, (en.y - 34) - (mc.y - 30)) <= 128) {
-          applyDamage(en, owner, 52, { knockX: Math.sign(en.x - mc.x || 1) * 145, color: col });
+          applyDamage(en, owner, 30, { knockX: Math.sign(en.x - mc.x || 1) * 125, color: col });
         }
       });
-      hitSummonsInRadius(mc.team, owner, mc.x, mc.y - 30, 128, 56, 0, -100);
+      hitSummonsInRadius(mc.team, owner, mc.x, mc.y - 30, 128, 34, 0, -90);
       state.mageClones.splice(i, 1);
     }
   }
@@ -2462,19 +2469,20 @@ export function updateCombatSystems(dt) {
       }
     }
 
-    // v10 Assassin Shuriken R (Vũ Bão Phi Tiêu): After 0.6s, IF Phase 1 hit an enemy -> ALL 10 auto-home to LOWEST-HP enemy!
+    // v11 Assassin Shuriken R (Vũ Bão Phi Tiêu): After 0.6s, ALL 10 shurikens auto-home (piercing walls, speed 1280) to the LOWEST-HP enemy among those hit by >=1 shuriken!
     if (p.kind === 'shuriken_ult') {
       if (!p.recalling) {
         p.recallTimer -= dt;
         if (p.recallTimer <= 0) {
-          if (!p.castTracker || !p.castTracker.hitAnyEnemy) {
+          if (!p.castTracker || !p.castTracker.hitEnemyIds || p.castTracker.hitEnemyIds.size === 0) {
             spawnParticles(p.x, p.y, 4, p.color || '#38bdf8', 70, 2.5, 40);
             state.projectiles.splice(i, 1);
             continue;
           }
-          // Pick enemy hero with LOWEST current HP!
+          // Pick the LOWEST-HP living enemy among those struck by at least 1 shuriken in Phase 1!
           const lowest = state.heroes
             .filter(en => en.team !== p.team && !en.downed && en.spawnPrepTimer <= 0 &&
+              p.castTracker.hitEnemyIds.has(en.id) &&
               !(en.cls === 'archer' && en.stealthMode === 'invisible' && en.marked <= 0) &&
               !(en.inSmokeInvis && en.marked <= 0))
             .sort((a, b) => a.hp - b.hp)[0];
@@ -2487,8 +2495,10 @@ export function updateCombatSystems(dt) {
       }
       if (p.recalling) {
         let tgt = state.heroes.find(h => h.id === p.homingTargetId && !h.downed);
-        if (!tgt) {
-          tgt = state.heroes.filter(en => en.team !== p.team && !en.downed && en.spawnPrepTimer <= 0).sort((a, b) => a.hp - b.hp)[0];
+        if (!tgt && p.castTracker?.hitEnemyIds) {
+          tgt = state.heroes
+            .filter(en => en.team !== p.team && !en.downed && en.spawnPrepTimer <= 0 && p.castTracker.hitEnemyIds.has(en.id))
+            .sort((a, b) => a.hp - b.hp)[0];
           if (tgt) p.homingTargetId = tgt.id;
         }
         if (!tgt) { state.projectiles.splice(i, 1); continue; }
@@ -2501,13 +2511,13 @@ export function updateCombatSystems(dt) {
       }
     }
 
-    // Flame / Ice / Holy / Potion / Drake trail particles
-    if (p.kind === 'fireball' || p.kind === 'meteor') {
+    // Flame / Ice / Holy / Potion / Drake Meteor trail particles
+    if (p.kind === 'fireball' || p.kind === 'meteor' || p.kind === 'drake_meteor') {
       if (Math.random() < 0.85) {
         state.particles.push({
           x: p.x + (Math.random() - 0.5) * 10, y: p.y + (Math.random() - 0.5) * 10,
           vx: -p.vx * 0.14 + (Math.random() - 0.5) * 45, vy: -p.vy * 0.14 - 35,
-          size: p.kind === 'meteor' ? 6.5 : 4.8,
+          size: (p.kind === 'meteor' || p.kind === 'drake_meteor') ? 6.5 : 4.8,
           color: Math.random() < 0.45 ? '#fde047' : '#f97316',
           gravity: -60, life: 0.24, maxLife: 0.24,
         });
@@ -2534,10 +2544,25 @@ export function updateCombatSystems(dt) {
 
     let remove = p.life <= 0 || p.x < 10 || p.x > WORLD_W - 10 || p.y > map.groundY + 25;
 
-    // Cleric Purple Potion Flask hitting ground floor -> AoE Splash!
+    // Cleric Purple Potion Flask or Dragon Fire Meteor hitting ground floor -> Explosion!
     if (p.kind === 'cleric_orb' && p.y >= map.groundY - 4) {
       p.y = map.groundY - 4;
       explodeClericPotion(p);
+      state.projectiles.splice(i, 1);
+      continue;
+    }
+    if (p.kind === 'drake_meteor' && p.y >= map.groundY - 4) {
+      p.y = map.groundY - 4;
+      playSfx('explode');
+      addShockwave({ x: p.x, y: p.y, r: 10, maxR: 96, color: '#f97316', life: 0.34, maxLife: 0.34 });
+      spawnParticles(p.x, p.y, 20, '#f97316', 210, 4.8, 220);
+      state.heroes.forEach(en => {
+        if (en.team !== p.team && !en.downed && en.spawnPrepTimer <= 0 && Math.hypot(en.x - p.x, (en.y - 34) - p.y) <= 102) {
+          if (isRollingDodging(en)) { applyDamage(en, p.owner, p.dmg); return; }
+          en.burn = 3.2; en.burnTick = 0.45; en.burnSource = p.owner;
+          applyDamage(en, p.owner, p.dmg, { knockX: (en.x >= p.x ? 1 : -1) * 90, pierceShield: true, statusTag: 'THIÊU ĐỐT', color: '#fb923c' });
+        }
+      });
       state.projectiles.splice(i, 1);
       continue;
     }
@@ -2589,12 +2614,15 @@ export function updateCombatSystems(dt) {
         explodeFireball(p);
         state.projectiles.splice(i, 1);
         continue;
-      } else if (p.kind === 'drake_fire') {
-        addShockwave({ x: p.x, y: p.y, r: 8, maxR: 75, color: p.color, life: 0.24, maxLife: 0.24 });
-        spawnParticles(p.x, p.y, 12, p.color, 150, 3.8, 80);
+      } else if (p.kind === 'drake_meteor') {
+        playSfx('explode');
+        addShockwave({ x: p.x, y: p.y, r: 10, maxR: 96, color: '#f97316', life: 0.34, maxLife: 0.34 });
+        spawnParticles(p.x, p.y, 20, '#f97316', 210, 4.8, 220);
         state.heroes.forEach(en => {
-          if (en.team !== p.team && !en.downed && Math.hypot(en.x - p.x, (en.y - 34) - p.y) <= 78) {
-            applyDamage(en, p.owner, p.dmg, { color: p.color });
+          if (en.team !== p.team && !en.downed && en.spawnPrepTimer <= 0 && Math.hypot(en.x - p.x, (en.y - 34) - p.y) <= 102) {
+            if (isRollingDodging(en)) { applyDamage(en, p.owner, p.dmg); return; }
+            en.burn = 3.2; en.burnTick = 0.45; en.burnSource = p.owner;
+            applyDamage(en, p.owner, p.dmg, { knockX: (en.x >= p.x ? 1 : -1) * 90, pierceShield: true, statusTag: 'THIÊU ĐỐT', color: '#fb923c' });
           }
         });
         remove = true;
@@ -2669,6 +2697,20 @@ export function updateCombatSystems(dt) {
           explodeFireball(p);
           remove = true;
           break;
+        } else if (p.kind === 'drake_meteor') {
+          playSfx('explode');
+          addShockwave({ x: p.x, y: p.y, r: 10, maxR: 96, color: '#f97316', life: 0.34, maxLife: 0.34 });
+          spawnParticles(p.x, p.y, 20, '#f97316', 210, 4.8, 220);
+          damageSummon(sm, p.owner, p.dmg, api, Math.sign(p.vx || 1) * 90);
+          state.heroes.forEach(o => {
+            if (o.team !== p.team && !o.downed && o.spawnPrepTimer <= 0 && Math.hypot(o.x - p.x, (o.y - 34) - p.y) <= 102) {
+              if (isRollingDodging(o)) { applyDamage(o, p.owner, p.dmg); return; }
+              o.burn = 3.2; o.burnTick = 0.45; o.burnSource = p.owner;
+              applyDamage(o, p.owner, p.dmg, { knockX: (o.x >= p.x ? 1 : -1) * 90, pierceShield: true, statusTag: 'THIÊU ĐỐT', color: '#fb923c' });
+            }
+          });
+          remove = true;
+          break;
         } else if (p.kind === 'cleric_orb') {
           explodeClericPotion(p);
           remove = true;
@@ -2717,7 +2759,7 @@ export function updateCombatSystems(dt) {
             en.soulCurseTick = 0.25;
             en.soulCurseOwnerId = p.owner ? p.owner.id : null;
             en.soulCurseTeam = p.team;
-            en.commandMark = 4.0;
+            en.commandMark = 3.0;
             if (p.owner) en.commandMarkOwnerId = p.owner.id;
             playSfx('soul_curse');
             addShockwave({ x: en.x, y: en.y - 34, r: 10, maxR: 68, color: p.color, life: 0.28, maxLife: 0.28 });
@@ -2727,12 +2769,12 @@ export function updateCombatSystems(dt) {
           }
           remove = true;
         } else if (p.kind === 'bird_flock') {
-          // v10 Summoner Trượng Q: Wall-piercing Dove/Raven Flock AoE + Slow + Command Mark 4s!
+          // v11 Summoner Trượng Q: Wall-piercing Dove/Raven Flock AoE + Slow + Command Mark 3s!
           if (!p.hitIds.has(en.id)) {
             p.hitIds.add(en.id);
             if (!isRollingDodging(en)) {
               en.slow = Math.max(en.slow, 2.2);
-              en.commandMark = 4.0;
+              en.commandMark = 3.0;
               if (p.owner) en.commandMarkOwnerId = p.owner.id;
             }
             applyDamage(en, p.owner, p.dmg, {
@@ -2747,7 +2789,7 @@ export function updateCombatSystems(dt) {
           remove = true;
         } else if (p.kind === 'shuriken_ult') {
           if (p.recalling) {
-            // Phase 2: ALL 10 homing shurikens count damage against lowest-HP enemy + <5% HP Execute -> -30% R CD!
+            // Phase 2: ALL 10 homing shurikens count damage against lowest-HP phase-1-hit enemy (9 dmg pierceShield each = 90 dmg!) + <5% Execute -> -30% R CD!
             if (isRollingDodging(en)) {
               applyDamage(en, p.owner, 9);
             } else {
@@ -2776,7 +2818,7 @@ export function updateCombatSystems(dt) {
             remove = true;
           } else if (!p.hitIds.has(en.id)) {
             p.hitIds.add(en.id);
-            if (p.castTracker) p.castTracker.hitAnyEnemy = true;
+            if (p.castTracker?.hitEnemyIds) p.castTracker.hitEnemyIds.add(en.id);
             const cnt = (p.castTracker?.outHits.get(en.id) || 0) + 1;
             if (p.castTracker) p.castTracker.outHits.set(en.id, cnt);
             if (cnt <= 3) {
@@ -2802,9 +2844,9 @@ export function updateCombatSystems(dt) {
             remove = true;
           } else continue;
         } else if (p.kind === 'rune_stone' || p.kind === 'necro_bolt' || p.kind === 'beast_claw') {
-          // v10 SUMMONER BASIC ATTACKS: Apply 4.0s Ấn Chỉ Huy (makes ALL summons fly through walls to attack!)
+          // v11 SUMMONER BASIC ATTACKS: Apply 3.0s Ấn Chỉ Huy (makes ALL summons fly through walls to attack!)
           if (!isRollingDodging(en) && p.owner) {
-            en.commandMark = 4.0;
+            en.commandMark = 3.0;
             en.commandMarkOwnerId = p.owner.id;
           }
           if (p.kind === 'rune_stone') {
@@ -2827,12 +2869,16 @@ export function updateCombatSystems(dt) {
         } else if (p.kind === 'bone_arrow') {
           applyDamage(en, p.owner, p.dmg, { knockX: Math.sign(p.vx) * 35, color: p.color });
           remove = true;
-        } else if (p.kind === 'drake_fire') {
-          addShockwave({ x: p.x, y: p.y, r: 8, maxR: 75, color: p.color, life: 0.24, maxLife: 0.24 });
-          spawnParticles(p.x, p.y, 12, p.color, 150, 3.8, 80);
+        } else if (p.kind === 'drake_meteor') {
+          // v11 Dragon Shot #1: Single Fiery Meteor -> Explodes w/ 100% GUARANTEED Burn!
+          playSfx('explode');
+          addShockwave({ x: p.x, y: p.y, r: 10, maxR: 96, color: '#f97316', life: 0.34, maxLife: 0.34 });
+          spawnParticles(p.x, p.y, 20, '#f97316', 210, 4.8, 220);
           state.heroes.forEach(o => {
-            if (o.team !== p.team && !o.downed && Math.hypot(o.x - p.x, (o.y - 34) - p.y) <= 78) {
-              applyDamage(o, p.owner, p.dmg, { color: p.color });
+            if (o.team !== p.team && !o.downed && o.spawnPrepTimer <= 0 && Math.hypot(o.x - p.x, (o.y - 34) - p.y) <= 102) {
+              if (isRollingDodging(o)) { applyDamage(o, p.owner, p.dmg); return; }
+              o.burn = 3.2; o.burnTick = 0.45; o.burnSource = p.owner;
+              applyDamage(o, p.owner, p.dmg, { knockX: (o.x >= p.x ? 1 : -1) * 90, pierceShield: true, statusTag: 'THIÊU ĐỐT', color: '#fb923c' });
             }
           });
           remove = true;

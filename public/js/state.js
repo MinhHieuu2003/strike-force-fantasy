@@ -86,7 +86,7 @@ export function isRoomHost() {
 }
 
 export function pushNetEvent(ev) {
-  if (state.onlineConnected && state.playMode === '3v3' && isRoomHost()) {
+  if (state.onlineConnected && state.currentRoom && isRoomHost()) {
     state.outgoingNetEvents.push(ev);
   }
 }
@@ -288,29 +288,36 @@ export function resetMatchWorld(slots, mode, mapId, durationMin) {
 
   if (mode === 'practice') {
     const map = getMap(state.activeMapId);
-    // Clean, 100% solid floor Practice positions tailored to each of the 4 exact 2400x1350 paintings!
-    if (map.id === 'liurnia') {
-      state.heroes[0].x = 720; state.heroes[0].y = 815;
-      if (state.heroes[1]) { state.heroes[1].x = 560; state.heroes[1].y = 815; }
-      if (state.heroes[2]) { state.heroes[2].x = 1120; state.heroes[2].y = 1122; }
-      if (state.heroes[3]) { state.heroes[3].x = 1320; state.heroes[3].y = 1122; }
-    } else if (map.id === 'altus') {
-      state.heroes[0].x = 520; state.heroes[0].y = 1005;
-      if (state.heroes[1]) { state.heroes[1].x = 400; state.heroes[1].y = 1005; }
-      if (state.heroes[2]) { state.heroes[2].x = 1150; state.heroes[2].y = 1210; }
-      if (state.heroes[3]) { state.heroes[3].x = 1280; state.heroes[3].y = 1210; }
-    } else if (map.id === 'erdtree') {
-      state.heroes[0].x = 640; state.heroes[0].y = 1062;
-      if (state.heroes[1]) { state.heroes[1].x = 540; state.heroes[1].y = 1062; }
-      if (state.heroes[2]) { state.heroes[2].x = 1100; state.heroes[2].y = 955; }
-      if (state.heroes[3]) { state.heroes[3].x = 1300; state.heroes[3].y = 955; }
-    } else {
-      state.heroes[0].x = 540; state.heroes[0].y = 815;
-      if (state.heroes[1]) { state.heroes[1].x = 380; state.heroes[1].y = 850; }
-      if (state.heroes[2]) { state.heroes[2].x = 1080; state.heroes[2].y = 950; }
-      if (state.heroes[3]) { state.heroes[3].x = 1280; state.heroes[3].y = 975; }
-    }
-    state.heroes.forEach(h => { h.netTargetX = h.x; h.netTargetY = h.y; });
+    // Clean, 100% solid floor Practice positions per team (supports any 0..3 Blue & 0..3 Red custom Practice lobby setup!)
+    const presets = {
+      liurnia: {
+        blue: [{ x: 720, y: 815 }, { x: 560, y: 815 }, { x: 880, y: 815 }],
+        red:  [{ x: 1120, y: 1122 }, { x: 1260, y: 1122 }, { x: 1380, y: 1122 }],
+      },
+      altus: {
+        blue: [{ x: 520, y: 1005 }, { x: 400, y: 1005 }, { x: 600, y: 1005 }],
+        red:  [{ x: 1140, y: 1210 }, { x: 1220, y: 1210 }, { x: 1300, y: 1210 }],
+      },
+      erdtree: {
+        blue: [{ x: 640, y: 1062 }, { x: 540, y: 1062 }, { x: 760, y: 1032 }],
+        red:  [{ x: 1080, y: 955 }, { x: 1200, y: 955 }, { x: 1320, y: 955 }],
+      },
+      village: {
+        blue: [{ x: 480, y: 826 }, { x: 340, y: 855 }, { x: 640, y: 792 }],
+        red:  [{ x: 1080, y: 951 }, { x: 1350, y: 983 }, { x: 1690, y: 718 }],
+      },
+    };
+    const spots = presets[map.id] || presets.village;
+    let bi = 0, ri = 0;
+    state.heroes.forEach(h => {
+      const pool = h.team === 'blue' ? spots.blue : spots.red;
+      const idx = h.team === 'blue' ? bi++ : ri++;
+      const pt = pool[idx % pool.length];
+      h.x = pt.x;
+      h.y = pt.y;
+      h.netTargetX = h.x;
+      h.netTargetY = h.y;
+    });
   }
 
   state.cam.x = state.myHero.x;

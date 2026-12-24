@@ -62,7 +62,7 @@ function updateWorld(dt) {
   syncMouseWorld();
 
   // Non-Host Online Client: 30Hz input stream + smooth 60/144fps interpolation!
-  if (state.onlineConnected && state.playMode === '3v3' && !isRoomHost()) {
+  if (state.onlineConnected && state.currentRoom && !isRoomHost()) {
     state.netSyncTimer += dt;
     if (state.netSyncTimer >= 0.033 && state.myHero) {
       state.netSyncTimer = 0;
@@ -88,7 +88,7 @@ function updateWorld(dt) {
   updateCombatSystems(dt);
   stepVisualFX(dt);
 
-  if (state.onlineConnected && state.playMode === '3v3' && isRoomHost()) {
+  if (state.onlineConnected && state.currentRoom && isRoomHost()) {
     state.netSyncTimer += dt;
     if (state.netSyncTimer >= 0.033) {
       state.netSyncTimer = 0;

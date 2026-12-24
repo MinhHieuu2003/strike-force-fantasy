@@ -136,7 +136,7 @@ export function buildWorldSnapshot() {
       cm: +(h.commandMark.toFixed(1)), stt: h.summonTetherActive ? 1 : 0, srcd: +(h.summonRecastCd.toFixed(1)),
       sct: +(h.soulCurseTimer || 0).toFixed(1), stm: h.soulCurseTeam || '',
       uc: h.isUndeadClone ? 1 : 0, ul: +(h.undeadLife || 0).toFixed(1),
-      cls: h.isUndeadClone ? h.cls : undefined, tm: h.isUndeadClone ? h.team : undefined, nm: h.isUndeadClone ? h.name : undefined,
+      cls: (h.isUndeadClone || state.playMode === 'practice') ? h.cls : undefined, tm: h.isUndeadClone ? h.team : undefined, nm: h.isUndeadClone ? h.name : undefined,
       st: +(h.stun.toFixed(1)), fr: +(h.freeze.toFixed(1)), slw: +(h.slow.toFixed(1)),
       bn: +(h.burn.toFixed(1)), mk: +(h.marked.toFixed(1)), ah: +(h.antiHeal.toFixed(1)),
       dn: h.downed ? 1 : 0, hd: h.hazardDead ? 1 : 0, dt: +(h.downedTimer.toFixed(1)),
@@ -161,6 +161,8 @@ export function buildWorldSnapshot() {
       aa: +(s.attackAnim || 0).toFixed(2), hf: +(s.hitFlash || 0).toFixed(2),
       frz: +(s.frenzyTimer || 0).toFixed(1), rp: +(s.runPhase || 0).toFixed(2),
       cf: s.isCommandFlying ? 1 : 0,
+      ibt: +(s.iceBreathTimer || 0).toFixed(2), iba: +(s.iceBreathAngle || 0).toFixed(2),
+      le: s.lastElement || 0, asc: s.ascending ? 1 : 0,
     })),
     gd: (state.golemDrops || []).map(g => ({ t: g.team, x: Math.round(g.x), y: Math.round(g.y), d: +(g.delay.toFixed(2)), md: g.maxDelay })),
     np: (state.necroPortals || []).map(n => ({ t: n.team, x: Math.round(n.x), y: Math.round(n.y), l: +(n.life.toFixed(2)) })),
@@ -258,6 +260,7 @@ export function applyWorldSnapshot(snap) {
     local.commandMark = sh.cm || 0; local.summonTetherActive = !!sh.stt; local.summonRecastCd = sh.srcd || 0;
     local.soulCurseTimer = sh.sct || 0; local.soulCurseTeam = sh.stm || null;
     local.isUndeadClone = !!sh.uc; local.undeadLife = sh.ul || 0;
+    if (sh.cls && local.cls !== sh.cls) local.cls = sh.cls;
     local.stun = sh.st; local.freeze = sh.fr; local.slow = sh.slw;
     local.burn = sh.bn; local.marked = sh.mk; local.antiHeal = sh.ah;
     local.downed = !!sh.dn; local.hazardDead = !!sh.hd; local.downedTimer = sh.dt;
@@ -289,6 +292,8 @@ export function applyWorldSnapshot(snap) {
     x: s.x, y: s.y, facing: s.f, hp: s.hp, maxHp: s.mhp, shield: s.sh,
     scale: s.sc, life: s.l, maxLife: s.ml, attackAnim: s.aa, hitFlash: s.hf,
     frenzyTimer: s.frz, runPhase: s.rp, isCommandFlying: !!s.cf,
+    iceBreathTimer: s.ibt || 0, iceBreathAngle: s.iba || 0,
+    lastElement: s.le || 0, ascending: !!s.asc,
   }));
   state.golemDrops = (snap.gd || []).map(g => ({
     team: g.t, x: g.x, y: g.y, delay: g.d, maxDelay: g.md || 0.55,
@@ -398,7 +403,8 @@ export function stepClientInterpolation(dt) {
   (state.summons || []).forEach(s => {
     if (s.hitFlash > 0) s.hitFlash = Math.max(0, s.hitFlash - dt);
     if (s.attackAnim > 0) s.attackAnim = Math.max(0, s.attackAnim - dt);
-    s.runPhase = (s.runPhase || 0) + dt * 6;
+    if (s.iceBreathTimer > 0) s.iceBreathTimer = Math.max(0, s.iceBreathTimer - dt);
+    s.runPhase = (s.runPhase || 0) + dt * (s.ascending ? 16 : 6);
   });
   (state.mageClones || []).forEach(c => {
     c.life = Math.max(0, c.life - dt);

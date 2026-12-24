@@ -112,6 +112,10 @@ export const MAPS = {
     ],
     // NO ladders on Village — traverse naturally via tree roots, stone boulders, sloped bridges & open-shaft jump pads!
     ladders: [],
+    // Solid hanging central wooden pillar beneath Watchtower (y=612..916 -> blocks standing heroes & projectiles; hold S to crouch-crawl cleanly underneath!)
+    walls: [
+      { x: 1196, y: 612, w: 70, h: 304 },
+    ],
     covers: [],
     jumpPads: [
       { x: 1048, y: 948,  vy: -900 }, // Open center shaft up toward Center Watchtower & Left Deck!

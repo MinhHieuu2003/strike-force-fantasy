@@ -42,7 +42,7 @@ export const CLASSES = {
     weapons: [
       {
         id: 'sword', name: 'Kiếm & Khiên', label: '1. Kiếm & Khiên',
-        hint: '25% giảm 25% CD • Q: Lướt đâm ngắn • R: Xoay kiếm ngang 2 bên 3s (ST tăng dần)',
+        hint: '25% giảm 25% CD • Q: Lướt đâm ngắn • R: Xoay kiếm ngang 2 bên 3s (ST tăng dần & giảm 50% ST nhận vào)',
         qName: 'Đột Kích Kiếm', qColor: '#0284c7', qPassive: false,
         ultName: 'Bão Kiếm Xoay (3s)', ultColor: '#0ea5e9',
       },
@@ -174,7 +174,7 @@ export const CLASSES = {
       },
       {
         id: 'shuriken', name: 'Phi Tiêu', label: '2. Phi Tiêu',
-        hint: 'Nội tại: Đánh thường tầm xa • Q: Bom Khói • R: Tung 10 Phi Tiêu; trúng địch sẽ tự động bay cả 10 phi tiêu dồn kẻ ít HP nhất (kết liễu <5% HP -30% CD R)',
+        hint: 'Nội tại: Đánh thường tầm xa • Q: Bom Khói • R: Tung 10 Phi Tiêu; 10 phi tiêu bay xuyên tường (1280) dồn kẻ dính tiêu ít HP nhất (90 ST xuyên khiên) & kết liễu <5% (-30% CD R)',
         qName: 'Bom Khói', qColor: '#0284c7', qCd: 10, qCost: '0 TL',
         ultName: 'Vũ Bão Phi Tiêu', ultColor: '#0ea5e9', ultCd: 16, ultCost: '0 TL',
       },
@@ -204,23 +204,23 @@ export const CLASSES = {
     cdQ: 13,
     cdR: 19,
     ultRange: 500,
-    summary: '210 HP • 180 MP • Đánh thường nhanh (0.5s) gắn Ấn Chỉ Huy 4s (mọi đệ tử bay xuyên địa hình tới tấn công!) • Gần đệ (300px) -12% ST • Đá Golem | Sách Xương (R Đạn Linh Hồn 500px ST tăng dần, địch chết hồi sinh làm BOT đồng minh 5s!) | Trượng (Q Đàn Bồ Câu/Quạ xuyên tường, R Cự Long bay).',
+    summary: '210 HP • 180 MP • Đánh thường nhanh (0.5s) gắn Ấn Chỉ Huy 3s (mọi đệ tử bay xuyên địa hình tới tấn công!) • Gần đệ (300px) -12% ST • Đá Golem | Sách Xương (R Đạn Linh Hồn 500px ST tăng dần, địch chết hồi sinh làm BOT đồng minh 5s!) | Trượng (Q Đàn Bồ Câu/Quạ xuyên tường, R Rồng 3 nguyên tố Lửa–Băng–Sét).',
     weapons: [
       {
         id: 'runestone', name: 'Đá Cổ Ngữ (Golem)', label: '1. Đá Golem',
-        hint: '5 MP (0.5s): Mảnh Đá nhanh + Ấn Chỉ Huy 4s • Q: Thạch Golem chắn đạn (Q2 +40 Giáp) • R: Đại Golem dậm sóng Hất Tung 1s',
+        hint: '5 MP (0.5s): Mảnh Đá nhanh + Ấn Chỉ Huy 3s • Q: Thạch Golem chắn đạn (Q2 +40 Giáp) • R: Đại Golem dậm sóng Hất Tung 1s',
         qName: 'Triệu Hồi Golem', qColor: '#0284c7', qCd: 13, qCost: '40 MP',
         ultName: 'Cự Nhân Nộ Địa', ultColor: '#ea580c', ultCd: 19, ultCost: '55 MP',
       },
       {
         id: 'necronomicon', name: 'Sách Undeath (Xương)', label: '2. Sách Xương',
-        hint: '5 MP (0.5s): Tia Tử Khí + Ấn 4s • Q: Song Cốt Binh • R: Đạn Linh Hồn khóa 500px ST tăng dần, địch chết trỗi dậy làm BOT đồng minh 5s!',
+        hint: '5 MP (0.5s): Tia Tử Khí + Ấn 3s • Q: Song Cốt Binh • R: Đạn Linh Hồn khóa 500px ST tăng dần, địch chết trỗi dậy làm BOT đồng minh 5s!',
         qName: 'Song Cốt Binh', qColor: '#7c3aed', qCd: 11, qCost: '35 MP',
         ultName: 'Hồn Ấn Tử Linh', ultColor: '#be123c', ultCd: 18, ultCost: '55 MP',
       },
       {
         id: 'beast_staff', name: 'Trượng Linh Thú', label: '3. Trượng Thú',
-        hint: '5 MP (0.5s): Trảo Quang + Ấn 4s • Q: Đàn Bồ Câu (Xanh) / Đàn Quạ (Đỏ) xuyên tường gây ST diện rộng + Làm chậm • R: Cự Long Huyền Ảo khạc lửa',
+        hint: '5 MP (0.5s): Trảo Quang + Ấn 3s • Q: Đàn Bồ Câu (Xanh) / Đàn Quạ (Đỏ) xuyên tường • R: Rồng phun Thiên Thạch Lửa (Thiêu đốt) → Hơi Thở Băng 2s (Đóng băng) → Tia Sét giật lan rồi bay lên trời',
         qName: 'Đàn Bồ Câu / Quạ', qColor: '#0d9488', qCd: 10, qCost: '30 MP',
         ultName: 'Cự Long Huyền Ảo', ultColor: '#d97706', ultCd: 20, ultCost: '55 MP',
       },
@@ -228,7 +228,7 @@ export const CLASSES = {
     skills: [
       { slot: 'Q', name: 'Triệu Hồi Golem', cost: '40 MP', cd: 13, color: '#0284c7' },
       { slot: 'R', name: 'Cự Nhân Nộ Địa', cost: '55 MP', cd: 19, color: '#ea580c' },
-      { slot: 'P', name: 'Ấn 4s (Đệ Bay) • -12% ST', cost: 'Nội tại', cd: 0, color: '#a855f7', passive: true },
+      { slot: 'P', name: 'Ấn 3s (Đệ Bay) • -12% ST', cost: 'Nội tại', cd: 0, color: '#a855f7', passive: true },
     ],
   },
 };

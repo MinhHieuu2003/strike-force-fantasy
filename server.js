@@ -56,6 +56,7 @@ function markRoomEnded(code) {
 function serializeRoom(room) {
   return {
     code: room.code,
+    mode: room.mode || '3v3', // '3v3' | 'practice'
     hostId: room.hostId,
     mapId: room.mapId,
     durationMin: room.durationMin,
@@ -173,11 +174,13 @@ wss.on('connection', (ws) => {
       leaveCurrentRoom(client);
       client.name = String(msg.name || 'Chủ Phòng').trim().slice(0, 20) || 'Chủ Phòng';
       const code = generateRoomCode();
+      const mode = msg.mode === 'practice' ? 'practice' : '3v3';
       const room = {
         code,
+        mode,
         hostId: client.id,
         mapId: VALID_MAPS.includes(msg.mapId) ? msg.mapId : 'village',
-        durationMin: 10,
+        durationMin: mode === 'practice' ? 99 : 10,
         status: 'lobby',
         clients: new Map([[client.id, client]]),
         slots: [
@@ -319,11 +322,13 @@ wss.on('connection', (ws) => {
         return;
       }
       if (msg.type === 'start_match') {
-        if (room.slots.filter(s => s.team === 'blue').length === 0) {
-          room.slots.push({ slotId: `BOT_B_${Date.now()}`, team: 'blue', isBot: true, clientId: null, name: 'BOT Xanh #1', cls: randomClass() });
-        }
-        if (room.slots.filter(s => s.team === 'red').length === 0) {
-          room.slots.push({ slotId: `BOT_R_${Date.now()}`, team: 'red', isBot: true, clientId: null, name: 'BOT Đỏ #1', cls: randomClass() });
+        if (room.mode !== 'practice') {
+          if (room.slots.filter(s => s.team === 'blue').length === 0) {
+            room.slots.push({ slotId: `BOT_B_${Date.now()}`, team: 'blue', isBot: true, clientId: null, name: 'BOT Xanh #1', cls: randomClass() });
+          }
+          if (room.slots.filter(s => s.team === 'red').length === 0) {
+            room.slots.push({ slotId: `BOT_R_${Date.now()}`, team: 'red', isBot: true, clientId: null, name: 'BOT Đỏ #1', cls: randomClass() });
+          }
         }
         room.status = 'playing';
         broadcastRoom(room, { type: 'match_started', room: serializeRoom(room) });

@@ -1,9 +1,9 @@
 // Autonomous Bot AI (v8 — Ladder Climbing, Hazard Gap Jumping & Updated v8 Vanguard/Mage/Archer/Cleric Skills!)
 
-import { CLASSES, HERO_SHOULDER_STAND, JUMP_VEL } from './constants.js';
+import { CLASSES, HERO_SHOULDER_STAND, HERO_STAND_H, HERO_CROUCH_H, HERO_HALF_W, JUMP_VEL } from './constants.js';
 import { getMap, getPlatformYAt } from './maps.js';
 import { state } from './state.js';
-import { clamp, findTouchingLadder, findBranchStairToEnter } from './physics.js';
+import { clamp, hasLowCeilingAbove, findTouchingLadder, findBranchStairToEnter } from './physics.js';
 import {
   triggerAttack, triggerSkillQ, triggerUltR,
   launchVanguardSpearUlt, findVanguardUltTarget, findAssassinShadowTarget, findSummonerSoulTarget,
@@ -176,11 +176,23 @@ export function updateBotAI(h, dt) {
     }
   }
 
-  h.vx = desiredDir * moveSpd;
-  h.crouching = false;
+  // Smart crouch-crawl under hanging low pillars (e.g. Village Watchtower central column!)
+  let needCrawl = h.onGround && hasLowCeilingAbove(h, state.activeMapId);
+  if (!needCrawl && h.onGround && Math.abs(desiredDir) > 0.1 && map.walls) {
+    const checkX = h.x + Math.sign(desiredDir) * (HERO_HALF_W + 18);
+    for (const w of map.walls) {
+      if (checkX >= w.x && checkX <= w.x + w.w && h.y > w.y + 8 && (h.y - HERO_STAND_H) < w.y + w.h && (h.y - HERO_CROUCH_H) >= w.y + w.h) {
+        needCrawl = true;
+        break;
+      }
+    }
+  }
+
+  h.crouching = needCrawl;
+  h.vx = desiredDir * (needCrawl ? 112 : moveSpd);
 
   if (h.onGround) h.airJumpsLeft = 1;
-  if (h.onGround && h.aiJumpCd <= 0 && ((dy < -75 && Math.random() < 0.16) || Math.random() < 0.015)) {
+  if (h.onGround && !needCrawl && h.aiJumpCd <= 0 && ((dy < -75 && Math.random() < 0.16) || Math.random() < 0.015)) {
     h.vy = JUMP_VEL; h.onGround = false; h.aiJumpCd = 1.25;
   } else if (h.cls === 'assassin' && !h.onGround && !h.onLadder && h.airJumpsLeft > 0 && h.res >= 15 && dy < -110 && h.vy > -80) {
     h.res -= 15; h.airJumpsLeft = 0; h.vy = JUMP_VEL * 0.94;

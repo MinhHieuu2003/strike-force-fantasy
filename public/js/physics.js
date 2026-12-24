@@ -81,12 +81,17 @@ export function segmentIntersectsSlopedPlatform(x1, y1, x2, y2, p) {
   return segmentIntersectsRect(lx1, ly1, lx2, ly2, { x: 0, y: 0, w: len, h: th });
 }
 
-// Check solid terrain + roof shells + optional waist-high cover blocks (pass checkCovers=true for projectiles!)
+// Check solid terrain + solid walls/pillars + roof shells + optional waist-high cover blocks (pass checkCovers=true for projectiles!)
 export function hitTerrainSegment(x1, y1, x2, y2, mapId, checkCovers = false, ignoreCoverNear = null) {
   const map = getMap(mapId);
   for (const p of map.platforms) {
     if (p.oneWay && !p.roof) continue;
     if (segmentIntersectsSlopedPlatform(x1, y1, x2, y2, p)) return p;
+  }
+  if (map.walls) {
+    for (const w of map.walls) {
+      if (segmentIntersectsRect(x1, y1, x2, y2, w)) return w;
+    }
   }
   if (checkCovers && map.covers) {
     for (const c of map.covers) {
@@ -97,6 +102,19 @@ export function hitTerrainSegment(x1, y1, x2, y2, mapId, checkCovers = false, ig
     }
   }
   return null;
+}
+
+// Returns true if standing upright (HERO_STAND_H) at (h.x, h.y) would clip into an overhead solid wall / hanging pillar!
+export function hasLowCeilingAbove(h, mapId) {
+  const map = getMap(mapId);
+  if (!map.walls || map.walls.length === 0) return false;
+  const standTop = h.y - HERO_STAND_H;
+  for (const w of map.walls) {
+    if (h.x + HERO_HALF_W - 2 > w.x && h.x - HERO_HALF_W + 2 < w.x + w.w) {
+      if (h.y > w.y + 8 && standTop < w.y + w.h) return true;
+    }
+  }
+  return false;
 }
 
 // Find vertical ladder hero is currently touching (generous grab width so ladders feel crisp & responsive!)
@@ -152,6 +170,14 @@ export function resolveSolidBlinkPos(startX, startY, endX, endY, heroH, mapId) {
       if (cy > surfY + 18 && cTop < botY - 2) {
         blocked = true;
         break;
+      }
+    }
+    if (!blocked && map.walls) {
+      for (const w of map.walls) {
+        if (cx + HERO_HALF_W > w.x && cx - HERO_HALF_W < w.x + w.w && cy > w.y + 6 && cTop < w.y + w.h) {
+          blocked = true;
+          break;
+        }
       }
     }
     if (blocked) break;
@@ -220,6 +246,16 @@ export function ejectFromSolidSlabs(x, y, heroH, mapId) {
         const distBot = Math.abs((ry - heroH) - botY);
         ry = distTop <= distBot ? surfY : (botY + heroH + 2);
         pushed = true;
+      }
+    }
+    if (map.walls) {
+      for (const w of map.walls) {
+        if (rx + HERO_HALF_W > w.x && rx - HERO_HALF_W < w.x + w.w && ry > w.y + 6 && (ry - heroH) < w.y + w.h) {
+          const leftDist = Math.abs(rx - (w.x - HERO_HALF_W - 2));
+          const rightDist = Math.abs(rx - (w.x + w.w + HERO_HALF_W + 2));
+          rx = leftDist <= rightDist ? (w.x - HERO_HALF_W - 2) : (w.x + w.w + HERO_HALF_W + 2);
+          pushed = true;
+        }
       }
     }
     if (!pushed) break;
@@ -352,6 +388,17 @@ export function stepHeroPhysics(h, dt, mapId, heroes, onVanguardSlam, onJumpPad,
     }
   }
 
+  // Solid vertical hanging walls / pillars (e.g. Village Watchtower central column — blocks standing heroes; crouch S fits underneath!)
+  if (!blockedX && map.walls) {
+    const heroTop = h.y - heroH;
+    for (const w of map.walls) {
+      if (nextX + HERO_HALF_W > w.x && nextX - HERO_HALF_W < w.x + w.w && h.y > w.y + 6 && heroTop < w.y + w.h) {
+        blockedX = true;
+        break;
+      }
+    }
+  }
+
   if (!blockedX) {
     h.x = nextX;
   } else {
@@ -414,6 +461,15 @@ export function stepHeroPhysics(h, dt, mapId, heroes, onVanguardSlam, onJumpPad,
       // while heroes jumping off the top (prevY <= surfY + 18) or clearing OVER an outer roof corner (prevHead < surfY - 6) pass cleanly!
       if (prevY > surfY + 18 && prevHead >= surfY - 6 && nextHead <= botY) {
         if (botY > bestBotY) bestBotY = botY;
+      }
+    }
+    if (map.walls) {
+      for (const w of map.walls) {
+        if (h.x + HERO_HALF_W - 2 <= w.x || h.x - HERO_HALF_W + 2 >= w.x + w.w) continue;
+        const wBot = w.y + w.h;
+        if (prevY > wBot - 8 && prevHead >= w.y && nextHead <= wBot) {
+          if (wBot > bestBotY) bestBotY = wBot;
+        }
       }
     }
     if (bestBotY > -Infinity) {
