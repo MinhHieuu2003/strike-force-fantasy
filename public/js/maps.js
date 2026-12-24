@@ -91,6 +91,24 @@ export const MAPS = {
       { x1: 1320, y1: 1278, x2: 1460, y2: 1165, thickness: 20, oneWay: true },
       { x1: 1460, y1: 1165, x2: 1585, y2: 1165, thickness: 20, oneWay: true },
       { x1: 1585, y1: 1165, x2: 1695, y2: 1278, thickness: 20, oneWay: true },
+
+      // Walkable Thatched Stilt-Hut Roofs (4 pitched straw roofs!)
+      // Left Hut #1
+      { x1: 295,  y1: 706,  x2: 445,  y2: 515,  thickness: 16, oneWay: true, roof: true },
+      { x1: 445,  y1: 515,  x2: 472,  y2: 515,  thickness: 16, oneWay: true, roof: true },
+      { x1: 472,  y1: 515,  x2: 575,  y2: 625,  thickness: 16, oneWay: true, roof: true },
+      // Left Hut #2
+      { x1: 555,  y1: 635,  x2: 705,  y2: 505,  thickness: 16, oneWay: true, roof: true },
+      { x1: 705,  y1: 505,  x2: 735,  y2: 505,  thickness: 16, oneWay: true, roof: true },
+      { x1: 735,  y1: 505,  x2: 855,  y2: 615,  thickness: 16, oneWay: true, roof: true },
+      // Right Hut #3
+      { x1: 1525, y1: 562,  x2: 1680, y2: 418,  thickness: 16, oneWay: true, roof: true },
+      { x1: 1680, y1: 418,  x2: 1712, y2: 418,  thickness: 16, oneWay: true, roof: true },
+      { x1: 1712, y1: 418,  x2: 1835, y2: 540,  thickness: 16, oneWay: true, roof: true },
+      // Right Hut #4
+      { x1: 1810, y1: 555,  x2: 1945, y2: 482,  thickness: 16, oneWay: true, roof: true },
+      { x1: 1945, y1: 482,  x2: 1972, y2: 482,  thickness: 16, oneWay: true, roof: true },
+      { x1: 1972, y1: 482,  x2: 2095, y2: 702,  thickness: 16, oneWay: true, roof: true },
     ],
     // NO ladders on Village — traverse naturally via tree roots, stone boulders, sloped bridges & jump pads!
     ladders: [],
@@ -153,6 +171,15 @@ export const MAPS = {
       { x1: 765,  y1: 625,  x2: 985,  y2: 515,  thickness: 26, oneWay: true },
       { x1: 985,  y1: 515,  x2: 1415, y2: 515,  thickness: 28 },
       { x1: 1415, y1: 515,  x2: 1635, y2: 625,  thickness: 26, oneWay: true },
+
+      // Walkable Gothic Peaked Cathedral Hall Roofs (Left & Right!)
+      { x1: 472,  y1: 598,  x2: 616,  y2: 392,  thickness: 18, oneWay: true, roof: true },
+      { x1: 616,  y1: 392,  x2: 636,  y2: 392,  thickness: 18, oneWay: true, roof: true },
+      { x1: 636,  y1: 392,  x2: 795,  y2: 598,  thickness: 18, oneWay: true, roof: true },
+
+      { x1: 1605, y1: 598,  x2: 1764, y2: 392,  thickness: 18, oneWay: true, roof: true },
+      { x1: 1764, y1: 392,  x2: 1784, y2: 392,  thickness: 18, oneWay: true, roof: true },
+      { x1: 1784, y1: 392,  x2: 1928, y2: 598,  thickness: 18, oneWay: true, roof: true },
     ],
     // Exact Painted Vertical Ladders (Left Library, Center Hanging, Right Library!)
     ladders: [
@@ -229,6 +256,15 @@ export const MAPS = {
       { x1: 810,  y1: 740,  x2: 990,  y2: 632,  thickness: 22, oneWay: true },
       { x1: 990,  y1: 632,  x2: 1410, y2: 632,  thickness: 28 },
       { x1: 1410, y1: 632,  x2: 1590, y2: 740,  thickness: 22, oneWay: true },
+
+      // Walkable Flat Mossy Marble Temple Roofs (Left & Right — reachable cleanly from Altar / Root Bridges!)
+      { x1: 356,  y1: 466,  x2: 418,  y2: 424,  thickness: 20, oneWay: true, roof: true },
+      { x1: 418,  y1: 424,  x2: 682,  y2: 424,  thickness: 20, oneWay: true, roof: true },
+      { x1: 682,  y1: 424,  x2: 744,  y2: 466,  thickness: 20, oneWay: true, roof: true },
+
+      { x1: 1656, y1: 466,  x2: 1718, y2: 424,  thickness: 20, oneWay: true, roof: true },
+      { x1: 1718, y1: 424,  x2: 1982, y2: 424,  thickness: 20, oneWay: true, roof: true },
+      { x1: 1982, y1: 424,  x2: 2044, y2: 466,  thickness: 20, oneWay: true, roof: true },
     ],
     // Exact Painted Wooden Ladders!
     ladders: [
@@ -299,6 +335,15 @@ export const MAPS = {
       { x1: 685,  y1: 720,  x2: 922,  y2: 595,  thickness: 26, oneWay: true },
       { x1: 922,  y1: 595,  x2: 1478, y2: 595,  thickness: 30 },
       { x1: 1478, y1: 595,  x2: 1715, y2: 720,  thickness: 26, oneWay: true },
+
+      // Walkable Wooden Shingle Watchtower Pyramidal Roofs (Left & Right!)
+      { x1: 356,  y1: 568,  x2: 505,  y2: 452,  thickness: 16, oneWay: true, roof: true },
+      { x1: 505,  y1: 452,  x2: 528,  y2: 452,  thickness: 16, oneWay: true, roof: true },
+      { x1: 528,  y1: 452,  x2: 676,  y2: 568,  thickness: 16, oneWay: true, roof: true },
+
+      { x1: 1724, y1: 568,  x2: 1872, y2: 452,  thickness: 16, oneWay: true, roof: true },
+      { x1: 1872, y1: 452,  x2: 1895, y2: 452,  thickness: 16, oneWay: true, roof: true },
+      { x1: 1895, y1: 452,  x2: 2044, y2: 568,  thickness: 16, oneWay: true, roof: true },
     ],
     // Exact Painted Vertical Wooden Ladders (5 ladders!)
     ladders: [

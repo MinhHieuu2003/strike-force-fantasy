@@ -257,9 +257,10 @@ export function renderHudOverlay(ctx, engine) {
     });
   }
 
-  // Platforms
-  ctx.strokeStyle = 'rgba(217,178,124,0.92)'; ctx.lineWidth = 2;
+  // Platforms & Walkable Rooftops
   map.platforms.forEach(p => {
+    ctx.strokeStyle = p.roof ? 'rgba(251,191,36,0.72)' : 'rgba(217,178,124,0.92)';
+    ctx.lineWidth = p.roof ? 1.5 : 2;
     ctx.beginPath();
     ctx.moveTo(mx + (p.x1 / WORLD_W) * mw, my + (p.y1 / WORLD_H) * mh);
     ctx.lineTo(mx + (p.x2 / WORLD_W) * mw, my + (p.y2 / WORLD_H) * mh);

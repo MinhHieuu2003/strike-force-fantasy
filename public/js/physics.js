@@ -75,11 +75,11 @@ export function segmentIntersectsSlopedPlatform(x1, y1, x2, y2, p) {
   return segmentIntersectsRect(lx1, ly1, lx2, ly2, { x: 0, y: 0, w: len, h: th });
 }
 
-// Check solid terrain + optional waist-high cover blocks (pass checkCovers=true for projectiles!)
+// Check solid terrain + roof shells + optional waist-high cover blocks (pass checkCovers=true for projectiles!)
 export function hitTerrainSegment(x1, y1, x2, y2, mapId, checkCovers = false, ignoreCoverNear = null) {
   const map = getMap(mapId);
   for (const p of map.platforms) {
-    if (p.oneWay) continue;
+    if (p.oneWay && !p.roof) continue;
     if (segmentIntersectsSlopedPlatform(x1, y1, x2, y2, p)) return p;
   }
   if (checkCovers && map.covers) {
@@ -307,8 +307,8 @@ export function stepHeroPhysics(h, dt, mapId, heroes, onVanguardSlam, onJumpPad,
           if (!h.wantStairUp && !h.wantStairDown && !midAirLand) continue;
         }
 
-        const crossedDown = prevY <= prevSurfY + 28 && h.y >= nextSurfY - 2;
-        const slopeGlue = wasOnGround && h.vy < 260 && Math.abs(prevY - prevSurfY) <= 18 && Math.abs(nextSurfY - prevY) <= 38;
+        const crossedDown = prevY <= prevSurfY + (p.roof ? 32 : 28) && h.y >= nextSurfY - 2;
+        const slopeGlue = wasOnGround && h.vy < 260 && Math.abs(prevY - prevSurfY) <= (p.roof ? 26 : 18) && Math.abs(nextSurfY - prevY) <= (p.roof ? 54 : 38);
 
         if ((crossedDown || slopeGlue) && nextSurfY < bestSurfY) {
           bestSurfY = nextSurfY;
