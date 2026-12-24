@@ -220,9 +220,9 @@ export function renderHudOverlay(ctx, engine) {
     ctx.restore();
   }
 
-  // 5. Exact 2400x1350 (16:9) Tactical Mini-map (bottom-right)
+  // 5. Exact 2400x1350 (16:9) Tactical Mini-map — TOP-RIGHT CORNER (below compact top-right buttons!)
   const map = getMap(state.activeMapId);
-  const mw = 192, mh = 108, mx = VW - mw - 14, my = VH - mh - 14;
+  const mw = 196, mh = 110, mx = VW - mw - 12, my = 44;
   ctx.save();
   ctx.fillStyle = 'rgba(9,14,26,0.84)'; ctx.strokeStyle = 'rgba(255,255,255,0.24)'; ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.roundRect(mx, my, mw, mh, 9); ctx.fill(); ctx.stroke();

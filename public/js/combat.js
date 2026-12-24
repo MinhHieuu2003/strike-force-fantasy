@@ -355,6 +355,28 @@ function dropHammerOnGround(owner, x, y, vx) {
   spawnParticles(x, floorY - 6, 10, '#fbbf24', 125, 3.6, 220);
 }
 
+// Helper: Mage Fireball AoE Explosion (used on enemy impact, terrain impact, AND reaching max travel distance!)
+function explodeFireball(p) {
+  playSfx('explode');
+  addShockwave({ x: p.x, y: p.y, r: 8, maxR: 92, color: '#f97316', life: 0.3, maxLife: 0.3 });
+  spawnParticles(p.x, p.y, 18, '#f97316', 190, 4.6, 140);
+  state.heroes.forEach(o => {
+    if (o.team !== p.team && !o.downed && Math.hypot(o.x - p.x, (o.y - 36) - p.y) < 98 && !hitTerrainSegment(p.x, p.y, o.x, o.y - 36, state.activeMapId)) {
+      if (isRollingDodging(o)) { applyDamage(o, p.owner, 32); return; }
+      let burned = false;
+      if (Math.random() < 0.25) {
+        o.burn = 3.0; o.burnTick = 0.45; o.burnSource = p.owner;
+        burned = true;
+      }
+      applyDamage(o, p.owner, 32, {
+        knockX: Math.sign(o.x - p.x || 1) * 70,
+        statusTag: burned ? 'THIÊU ĐỐT' : '',
+        color: '#fb923c',
+      });
+    }
+  });
+}
+
 // Helper: Cleric Purple Potion Bottle AoE Splash (triggered on enemy/ally impact OR landing on terrain!)
 function explodeClericPotion(p) {
   playSfx('holy_wave');
@@ -559,16 +581,18 @@ export function triggerAttack(h, forcedBowPower = null) {
       playSfx('fireball');
       state.projectiles.push({
         kind: 'fireball', team: h.team, owner: h, x: muzzleX, y: muzzleY,
+        startX: muzzleX, startY: muzzleY, maxDist: 560,
         vx: Math.cos(h.aimAngle) * 650, vy: Math.sin(h.aimAngle) * 650,
-        r: 11.5, color: '#f97316', life: 2.5, blocksOnTerrain: true,
+        r: 11.5, color: '#f97316', life: 2.0, blocksOnTerrain: true,
         spawnX: h.x, spawnY: h.y,
       });
     } else if (wId === 'staff_ice') {
       playSfx('ice');
       state.projectiles.push({
         kind: 'icebolt', team: h.team, owner: h, x: muzzleX, y: muzzleY,
+        startX: muzzleX, startY: muzzleY, maxDist: 560,
         vx: Math.cos(h.aimAngle) * 710, vy: Math.sin(h.aimAngle) * 710,
-        r: 9.5, color: '#38bdf8', life: 2.4, blocksOnTerrain: true,
+        r: 9.5, color: '#38bdf8', life: 2.0, blocksOnTerrain: true,
         spawnX: h.x, spawnY: h.y,
       });
     } else if (wId === 'staff_lightning') {
@@ -987,7 +1011,7 @@ export function triggerVanguardSlam(h) {
   h.leapTargetId = null;
   h.vx = 0;
   playSfx('vanguard_ult');
-  if (h === state.myHero) state.screenShake = 11;
+  if (h === state.myHero) state.screenShake = 15;
 
   const BLAST_R = 195;
   addShockwave({ x: h.x, y: h.y - 8, r: 16, maxR: BLAST_R, color: '#fbbf24', life: 0.42, maxLife: 0.42 });
@@ -1079,8 +1103,8 @@ export function applyPlayerControl(h, inp, dt) {
 
     if (h.onLadder) {
       h.crouching = false;
-      h.vx = ((inp.moveR ? 1 : 0) - (inp.moveL ? 1 : 0)) * 175;
-      h.vy = inp.up ? -265 : (inp.crouch ? 285 : 0);
+      h.vx = ((inp.moveR ? 1 : 0) - (inp.moveL ? 1 : 0)) * 185;
+      h.vy = inp.up ? -325 : (inp.crouch ? 345 : 0);
       if (inp.spaceJump) {
         h.onLadder = false;
         h.vy = JUMP_VEL * 0.86;
@@ -1456,7 +1480,7 @@ export function updateCombatSystems(dt) {
   });
   state.healCircles = state.healCircles.filter(c => c.life > 0);
 
-  // v8 Mage Ice Ult (Bão Tuyết): Continuous DoT every 0.45s + Slow + 25% Freeze!
+  // v8.2 Mage Ice Ult (Bão Tuyết): Continuous DoT ESCALATING over time (7 -> 22 dmg/tick) + Slow + 25% Freeze!
   state.blizzardZones.forEach(bz => {
     bz.life -= dt;
     bz.tick -= dt;
@@ -1469,10 +1493,12 @@ export function updateCombatSystems(dt) {
       if (fl.ox < -bz.halfW) fl.ox = bz.halfW;
     });
     if (bz.tick <= 0) {
-      bz.tick = 0.45; // Smooth continuous DoT over 3.6s!
+      bz.tick = 0.45; // Smooth continuous escalating DoT over 3.6s!
+      const prog = clamp(1 - bz.life / (bz.maxLife || 3.6), 0, 1);
+      const tickDmg = Math.round(7 + prog * 15);
       state.heroes.forEach(en => {
         if (en.team !== bz.team && !en.downed && en.spawnPrepTimer <= 0 && Math.abs(en.x - bz.x) <= bz.halfW && en.y > cloudY) {
-          if (isRollingDodging(en)) { applyDamage(en, bz.owner, 11); return; }
+          if (isRollingDodging(en)) { applyDamage(en, bz.owner, tickDmg); return; }
           const wasSlow = en.slow > 0.3;
           en.slow = Math.max(en.slow, 2.2);
           const didFreeze = Math.random() < 0.25;
@@ -1481,10 +1507,10 @@ export function updateCombatSystems(dt) {
             playSfx('freeze');
             spawnParticles(en.x, en.y - 36, 10, '#bae6fd', 120, 3.8, 50);
           }
-          applyDamage(en, bz.owner, 11, {
+          applyDamage(en, bz.owner, tickDmg, {
             pierceShield: true,
             statusTag: didFreeze ? 'ĐÓNG BĂNG' : (!wasSlow ? 'LÀM CHẬM' : ''),
-            color: '#7dd3fc',
+            color: prog > 0.6 ? '#38bdf8' : '#7dd3fc',
           });
         }
       });
@@ -1611,6 +1637,19 @@ export function updateCombatSystems(dt) {
       spawnParticles(p.x, p.y, 12, '#fb7185', 140, 3.8, 120);
     }
 
+    // Mage Fireball & Icebolt fixed max travel distance (Fireball explodes as normal; Icebolt dissipates into frost!)
+    if (!remove && p.maxDist && (p.kind === 'fireball' || p.kind === 'icebolt')) {
+      if (Math.hypot(p.x - p.startX, p.y - p.startY) >= p.maxDist) {
+        if (p.kind === 'fireball') {
+          explodeFireball(p);
+        } else {
+          spawnParticles(p.x, p.y, 7, '#bae6fd', 78, 2.8, 30);
+        }
+        state.projectiles.splice(i, 1);
+        continue;
+      }
+    }
+
     // Terrain & Waist-High Cover collision
     const ignoreOrigin = p.spawnX ? { x: p.spawnX, y: p.spawnY } : null;
     if (!remove && p.blocksOnTerrain && hitTerrainSegment(prevX, prevY, p.x, p.y, state.activeMapId, true, ignoreOrigin)) {
@@ -1624,12 +1663,13 @@ export function updateCombatSystems(dt) {
         state.projectiles.splice(i, 1);
         continue;
       }
+      if (p.kind === 'fireball') {
+        explodeFireball(p);
+        state.projectiles.splice(i, 1);
+        continue;
+      }
       remove = true;
       spawnParticles(p.x, p.y, 7, '#cbd5e1', 110, 3.2, 200);
-      if (p.kind === 'fireball') {
-        playSfx('explode');
-        addShockwave({ x: p.x, y: p.y, r: 8, maxR: 84, color: '#f97316', life: 0.25, maxLife: 0.25 });
-      }
     }
 
     if (p.kind === 'meteor') {
@@ -1730,24 +1770,7 @@ export function updateCombatSystems(dt) {
           }
           continue;
         } else if (p.kind === 'fireball') {
-          playSfx('explode');
-          addShockwave({ x: p.x, y: p.y, r: 8, maxR: 92, color: '#f97316', life: 0.3, maxLife: 0.3 });
-          spawnParticles(p.x, p.y, 18, '#f97316', 190, 4.6, 140);
-          state.heroes.forEach(o => {
-            if (o.team !== p.team && !o.downed && Math.hypot(o.x - p.x, (o.y - 36) - p.y) < 98 && !hitTerrainSegment(p.x, p.y, o.x, o.y - 36, state.activeMapId)) {
-              if (isRollingDodging(o)) { applyDamage(o, p.owner, 32); return; }
-              let burned = false;
-              if (Math.random() < 0.25) {
-                o.burn = 3.0; o.burnTick = 0.45; o.burnSource = p.owner;
-                burned = true;
-              }
-              applyDamage(o, p.owner, 32, {
-                knockX: Math.sign(o.x - p.x || 1) * 70,
-                statusTag: burned ? 'THIÊU ĐỐT' : '',
-                color: '#fb923c',
-              });
-            }
-          });
+          explodeFireball(p);
           remove = true;
         } else if (p.kind === 'icebolt') {
           if (isRollingDodging(en)) { applyDamage(en, p.owner, 24); remove = true; break; }

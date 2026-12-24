@@ -25,6 +25,31 @@ function createGlowSprite(inner, mid, size = 64) {
   return c;
 }
 
+// Pre-bake soft painterly volumetric cloud puff sprite (zero flat cartoon outlines!)
+function createCloudPuffSprite(topCol, midCol, botCol, size = 128) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d');
+  const blobs = [
+    [0.50, 0.52, 0.36, midCol, 0.85],
+    [0.32, 0.58, 0.28, botCol, 0.78],
+    [0.68, 0.58, 0.28, botCol, 0.78],
+    [0.44, 0.40, 0.26, topCol, 0.72],
+    [0.60, 0.42, 0.24, topCol, 0.68],
+  ];
+  for (const [fx, fy, fr, col, alpha] of blobs) {
+    const cx = fx * size, cy = fy * size, rad = fr * size;
+    const grad = g.createRadialGradient(cx, cy - rad * 0.15, rad * 0.08, cx, cy, rad);
+    grad.addColorStop(0, col);
+    grad.addColorStop(0.58, col);
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    g.globalAlpha = alpha;
+    g.fillStyle = grad;
+    g.beginPath(); g.arc(cx, cy, rad, 0, Math.PI * 2); g.fill();
+  }
+  return c;
+}
+
 export class Arena2DEngine {
   constructor(canvas) {
     this.canvas = canvas;
@@ -47,6 +72,16 @@ export class Arena2DEngine {
       violet: createGlowSprite('rgba(245,208,254,0.95)', 'rgba(168,85,247,0.50)'),
       crimson: createGlowSprite('rgba(254,205,211,0.95)', 'rgba(244,63,94,0.48)'),
       white: createGlowSprite('rgba(255,255,255,0.95)', 'rgba(226,232,240,0.35)'),
+    };
+
+    // Pre-baked painterly volumetric storm cloud puff textures (Blizzard winter cumulus & Supercell thunderhead!)
+    this.clouds = {
+      snowTop: createCloudPuffSprite('rgba(240,249,255,0.96)', 'rgba(186,230,253,0.88)', 'rgba(125,211,252,0.72)'),
+      snowMid: createCloudPuffSprite('rgba(186,230,253,0.90)', 'rgba(100,116,139,0.85)', 'rgba(51,65,85,0.82)'),
+      snowBot: createCloudPuffSprite('rgba(100,116,139,0.86)', 'rgba(51,65,85,0.88)', 'rgba(30,41,59,0.85)'),
+      stormTop: createCloudPuffSprite('rgba(99,102,241,0.78)', 'rgba(49,46,129,0.88)', 'rgba(23,23,54,0.92)'),
+      stormDark: createCloudPuffSprite('rgba(55,48,107,0.90)', 'rgba(30,27,75,0.94)', 'rgba(15,15,38,0.96)'),
+      stormFlash: createCloudPuffSprite('rgba(250,245,255,0.95)', 'rgba(192,132,252,0.82)', 'rgba(99,102,241,0.45)'),
     };
 
     // Deterministic ambient particle seeds per biome (zero per-frame allocations!)
@@ -494,33 +529,35 @@ export class Arena2DEngine {
     }
   }
 
-  // Blizzard: Fluffy 2D Icy Storm Clouds Overhead + Snow Falling from Clouds!
+  // Blizzard: Realistic Painterly Multi-Layered Volumetric Winter Storm Clouds + Dense Snowfall!
   drawBlizzards(ctx, time) {
     for (const bz of state.blizzardZones) {
       const cloudY = bz.cloudY || 220;
       const map = getMap(this.activeMapId);
       const botY = map.groundY;
       const fade = Math.min(1, bz.life * 1.4);
+      const spanW = bz.halfW * 2.15;
 
       ctx.save();
-      // Subtle icy frost curtain from clouds down to floor
-      const vg = ctx.createLinearGradient(bz.x, cloudY, bz.x, botY);
-      vg.addColorStop(0, `rgba(186, 230, 253, ${0.22 * fade})`);
-      vg.addColorStop(0.5, `rgba(125, 211, 252, ${0.14 * fade})`);
-      vg.addColorStop(1, `rgba(56, 189, 248, ${0.24 * fade})`);
+      // Soft atmospheric snow-curtain haze falling beneath the cloud belly
+      const vg = ctx.createLinearGradient(bz.x, cloudY - 10, bz.x, botY);
+      vg.addColorStop(0, `rgba(203, 226, 245, ${0.32 * fade})`);
+      vg.addColorStop(0.28, `rgba(147, 197, 253, ${0.14 * fade})`);
+      vg.addColorStop(0.85, `rgba(125, 211, 252, ${0.12 * fade})`);
+      vg.addColorStop(1, `rgba(186, 230, 253, ${0.26 * fade})`);
       ctx.fillStyle = vg;
-      ctx.fillRect(bz.x - bz.halfW, cloudY, bz.halfW * 2, botY - cloudY);
+      ctx.fillRect(bz.x - bz.halfW, cloudY - 10, bz.halfW * 2, botY - cloudY + 10);
 
-      // Crystalline snowflakes falling out of clouds!
+      // Dense crystalline 6-point snowflakes & soft snow pellets pouring out of clouds!
       ctx.globalCompositeOperation = 'lighter';
       for (const fl of (bz.flakes || [])) {
-        const fy = Math.max(cloudY + 8, fl.y);
+        const fy = Math.max(cloudY + 4, fl.y);
         const fx = bz.x + fl.ox;
         ctx.save();
         ctx.translate(fx, fy);
         ctx.rotate(fl.rot);
         ctx.globalAlpha = 0.88 * fade;
-        ctx.strokeStyle = '#e0f2fe';
+        ctx.strokeStyle = '#f0f9ff';
         ctx.lineWidth = 1.8;
         const r = fl.sz;
         for (let a = 0; a < 3; a++) {
@@ -530,62 +567,137 @@ export class Arena2DEngine {
         ctx.restore();
       }
 
-      // Layered Fluffy Inked Storm Clouds hovering cleanly overhead!
+      // VOLUMETRIC MULTI-LAYERED WINTER CUMULUS STORM CLOUD BANK (3 depth passes!)
       ctx.globalCompositeOperation = 'source-over';
-      ctx.globalAlpha = 0.94 * fade;
-      const puffs = 7;
-      for (let i = 0; i < puffs; i++) {
-        const frac = (i / (puffs - 1)) - 0.5;
-        const px = bz.x + frac * (bz.halfW * 1.75) + Math.sin(time * 1.5 + i) * 6;
-        const py = cloudY + (i % 2 === 0 ? -8 : 6);
-        const pr = 46 + (1 - Math.abs(frac) * 1.2) * 24;
-        ctx.fillStyle = i % 2 === 0 ? '#bae6fd' : '#64748b';
-        ctx.strokeStyle = '#1e293b';
-        ctx.lineWidth = 2.6;
-        ctx.beginPath(); ctx.ellipse(px, py, pr, pr * 0.56, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      // Pass 1: Heavy cold slate-blue cloud underbelly (where snow condenses!)
+      for (let i = 0; i < 11; i++) {
+        const frac = (i / 10) - 0.5;
+        const arch = 1 - Math.abs(frac) * 1.15;
+        const drift = Math.sin(time * 0.9 + i * 1.3) * 14;
+        const px = bz.x + frac * spanW + drift;
+        const py = cloudY + 12 - arch * 12;
+        const w = (135 + arch * 75);
+        const h = (76 + arch * 36);
+        ctx.globalAlpha = (0.76 + arch * 0.2) * fade;
+        ctx.drawImage(this.clouds.snowBot, px - w * 0.5, py - h * 0.5, w, h);
       }
+      // Pass 2: Billowing mid-body silver-blue snow clouds
+      for (let i = 0; i < 13; i++) {
+        const frac = (i / 12) - 0.5;
+        const arch = 1 - Math.abs(frac) * 1.25;
+        const drift = Math.cos(time * 1.15 + i * 1.7) * 16;
+        const px = bz.x + frac * (spanW * 0.94) + drift;
+        const py = cloudY - 12 - arch * 30 + (i % 2) * 10;
+        const w = (120 + arch * 82);
+        const h = (78 + arch * 46);
+        ctx.globalAlpha = (0.82 + arch * 0.16) * fade;
+        ctx.drawImage(this.clouds.snowMid, px - w * 0.5, py - h * 0.5, w, h);
+      }
+      // Pass 3: Bright sunlit frosted cumulus tops & glowing icy rim!
+      for (let i = 0; i < 9; i++) {
+        const frac = (i / 8) - 0.5;
+        const arch = 1 - Math.abs(frac) * 1.4;
+        const drift = Math.sin(time * 0.75 + i * 2.1) * 12;
+        const px = bz.x + frac * (spanW * 0.78) + drift;
+        const py = cloudY - 32 - arch * 34;
+        const w = (115 + arch * 70);
+        const h = (72 + arch * 38);
+        ctx.globalAlpha = (0.78 + arch * 0.18) * fade;
+        ctx.drawImage(this.clouds.snowTop, px - w * 0.5, py - h * 0.5, w, h);
+      }
+      // Subtle icy-cyan mist sheen under cloud belly
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.24 * fade;
+      ctx.drawImage(this.glows.cyan, bz.x - bz.halfW, cloudY - 36, bz.halfW * 2, 92);
       ctx.restore();
     }
   }
 
-  // Thunderstorm: Dark Crackling Violet Storm Clouds + Warning Beams!
+  // Thunderstorm: Towering Realistic Dark Supercell Thunderhead w/ Internal Sheet-Lightning Flash & Micro-Arcs!
   drawThunderstorms(ctx, time) {
     if (state.thunderStrikes.length === 0) return;
-    let sumX = 0, minCloudY = 9999, anyFlash = false;
+    let sumX = 0, minCloudY = 9999, anyFlash = false, flashX = 0;
     for (const ts of state.thunderStrikes) {
       sumX += ts.x;
       minCloudY = Math.min(minCloudY, ts.cloudY || 180);
-      if (ts.struck && ts.flashLife > 0.08) anyFlash = true;
+      if (ts.struck && ts.flashLife > 0.06) { anyFlash = true; flashX = ts.x; }
     }
     const avgX = sumX / state.thunderStrikes.length;
     const map = getMap(this.activeMapId);
+    const spanW = 560;
 
     ctx.save();
-    // Warning beams before strike
+    // Subtle dark atmospheric rain-shadow under thunderhead + telegraph warning beams
+    const shadowG = ctx.createLinearGradient(avgX, minCloudY, avgX, map.groundY);
+    shadowG.addColorStop(0, 'rgba(15, 23, 42, 0.34)');
+    shadowG.addColorStop(0.5, 'rgba(30, 27, 75, 0.10)');
+    shadowG.addColorStop(1, 'rgba(15, 23, 42, 0)');
+    ctx.fillStyle = shadowG;
+    ctx.fillRect(avgX - spanW * 0.48, minCloudY, spanW * 0.96, map.groundY - minCloudY);
+
     for (const ts of state.thunderStrikes) {
       if (!ts.struck) {
         const prog = 1 - clamp(ts.delay / 0.35, 0, 1);
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
-        ctx.fillStyle = `rgba(192, 132, 252, ${0.14 + prog * 0.24})`;
-        ctx.fillRect(ts.x - 16, ts.cloudY || 180, 32, map.groundY - (ts.cloudY || 180));
-        ctx.strokeStyle = '#e879f9'; ctx.lineWidth = 2.2;
-        ctx.beginPath(); ctx.ellipse(ts.x, map.groundY - 4, 38 * (1 - prog * 0.4), 10, 0, 0, Math.PI * 2); ctx.stroke();
+        const wg = ctx.createLinearGradient(ts.x - 20, 0, ts.x + 20, 0);
+        wg.addColorStop(0, 'rgba(192,132,252,0)');
+        wg.addColorStop(0.5, `rgba(216,180,254,${0.16 + prog * 0.28})`);
+        wg.addColorStop(1, 'rgba(192,132,252,0)');
+        ctx.fillStyle = wg;
+        ctx.fillRect(ts.x - 20, ts.cloudY || 180, 40, map.groundY - (ts.cloudY || 180));
+        ctx.strokeStyle = '#e879f9'; ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.ellipse(ts.x, map.groundY - 4, 40 * (1 - prog * 0.4), 10, 0, 0, Math.PI * 2); ctx.stroke();
         ctx.restore();
       }
     }
 
-    // Dark-Violet Crackling Storm Clouds overhead!
-    const puffs = 7;
-    for (let i = 0; i < puffs; i++) {
-      const frac = (i / (puffs - 1)) - 0.5;
-      const px = avgX + frac * 430;
-      const py = minCloudY + (i % 2 === 0 ? -10 : 8);
-      const pr = 52 + (1 - Math.abs(frac) * 1.1) * 26;
-      ctx.fillStyle = anyFlash ? '#6d28d9' : (i % 2 === 0 ? '#312e81' : '#1e1b4b');
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 2.8;
-      ctx.beginPath(); ctx.ellipse(px, py, pr, pr * 0.55, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // VOLUMETRIC DARK SUPERCELL THUNDERHEAD (3 realistic rolling passes!)
+    // Pass 1: Towering outer indigo-slate anvil cloud crown
+    for (let i = 0; i < 11; i++) {
+      const frac = (i / 10) - 0.5;
+      const arch = 1 - Math.abs(frac) * 1.2;
+      const drift = Math.sin(time * 0.8 + i * 1.5) * 14;
+      const px = avgX + frac * spanW + drift;
+      const py = minCloudY - 34 - arch * 42;
+      const w = 138 + arch * 85;
+      const h = 84 + arch * 52;
+      ctx.globalAlpha = 0.82 + arch * 0.14;
+      ctx.drawImage(this.clouds.stormTop, px - w * 0.5, py - h * 0.5, w, h);
+    }
+    // Pass 2: Heavy dark brooding storm belly!
+    for (let i = 0; i < 14; i++) {
+      const frac = (i / 13) - 0.5;
+      const arch = 1 - Math.abs(frac) * 1.15;
+      const drift = Math.cos(time * 1.1 + i * 1.8) * 16;
+      const px = avgX + frac * (spanW * 0.98) + drift;
+      const py = minCloudY + 4 - arch * 18 + (i % 2) * 12;
+      const w = 148 + arch * 78;
+      const h = 82 + arch * 38;
+      ctx.globalAlpha = 0.90 + arch * 0.08;
+      ctx.drawImage(this.clouds.stormDark, px - w * 0.5, py - h * 0.5, w, h);
+    }
+
+    // Pass 3: Dynamic Internal Sheet-Lightning Illumination + Intra-Cloud Electric Arcs!
+    ctx.globalCompositeOperation = 'lighter';
+    const ambientFlicker = 0.25 + 0.22 * Math.abs(Math.sin(time * 13)) + (anyFlash ? 0.55 : 0);
+    const illumX = anyFlash ? flashX : avgX + Math.sin(time * 4) * 90;
+    ctx.globalAlpha = clamp(ambientFlicker, 0.18, 0.95);
+    ctx.drawImage(this.clouds.stormFlash, illumX - 140, minCloudY - 58, 280, 124);
+    ctx.drawImage(this.glows.violet, illumX - 170, minCloudY - 68, 340, 145);
+
+    // Subtle crackling horizontal spider-lightning dancing inside the thundercloud belly!
+    if (anyFlash || Math.sin(time * 19) > 0.55) {
+      ctx.strokeStyle = anyFlash ? '#ffffff' : '#d8b4fe';
+      ctx.lineWidth = anyFlash ? 2.8 : 1.6;
+      ctx.globalAlpha = anyFlash ? 0.9 : 0.55;
+      ctx.beginPath();
+      const bx0 = illumX - 95;
+      ctx.moveTo(bx0, minCloudY - 8);
+      for (let s = 1; s <= 6; s++) {
+        ctx.lineTo(bx0 + s * 32, minCloudY - 8 + Math.sin(s * 9.3 + Math.floor(time * 30)) * 14);
+      }
+      ctx.stroke();
     }
     ctx.restore();
   }

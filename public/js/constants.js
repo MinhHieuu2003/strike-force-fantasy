@@ -18,7 +18,7 @@ export const HERO_HEAD_R = 13.5;
 export const SPAWN_PREP_TIME = 5.0;
 export const PICKUP_HEAL_AMOUNT = 50;
 export const GRAVITY = 1380;
-export const JUMP_VEL = -710; // Smooth ~182px jump height!
+export const JUMP_VEL = -755; // Smooth ~206px jump height -> effortless tier hops balanced with vertical ladders!
 
 export const CLASS_LIST = ['vanguard', 'mage', 'archer', 'cleric'];
 
@@ -77,7 +77,7 @@ export const CLASSES = {
     cdQ: 6,
     cdR: 18,
     ultWidth: 460,
-    summary: '200 HP • 200 Mana • Lửa (Mưa Thiên Thạch 100% Thiêu đốt) | Băng (Bão Tuyết ST theo thời gian + Làm chậm + 25% Đóng băng) | Sét (Sấm Sét giáng nhanh ST cao + giật lan) • Q Dịch chuyển tức thời.',
+    summary: '200 HP • 200 Mana • Lửa (Mưa Thiên Thạch 100% Thiêu đốt) | Băng (Bão Tuyết ST tăng dần theo thời gian + Làm chậm + 25% Đóng băng) | Sét (Sấm Sét giáng nhanh ST cao + giật lan) • Q Dịch chuyển tức thời.',
     weapons: [
       {
         id: 'staff_fire', name: 'Trượng Lửa', label: '1. Trượng Lửa',
@@ -86,7 +86,7 @@ export const CLASSES = {
       },
       {
         id: 'staff_ice', name: 'Trượng Băng', label: '2. Trượng Băng',
-        hint: '5 MP • Đạn pha lê băng làm chậm + 25% Đóng băng • R: Bão Tuyết (ST theo thời gian)',
+        hint: '5 MP • Đạn pha lê băng làm chậm + 25% Đóng băng • R: Bão Tuyết (ST tăng dần theo thời gian)',
         ultName: 'Bão Tuyết', ultColor: '#0284c7',
       },
       {

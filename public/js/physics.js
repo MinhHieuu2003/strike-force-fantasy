@@ -93,12 +93,12 @@ export function hitTerrainSegment(x1, y1, x2, y2, mapId, checkCovers = false, ig
   return null;
 }
 
-// Find vertical ladder hero is currently touching
+// Find vertical ladder hero is currently touching (generous grab width so ladders feel crisp & responsive!)
 export function findTouchingLadder(h, mapId) {
   const map = getMap(mapId);
   if (!map.ladders) return null;
   for (const lad of map.ladders) {
-    if (Math.abs(h.x - lad.x) <= lad.w * 0.68 && h.y >= lad.topY - 14 && h.y <= lad.botY + 14) {
+    if (Math.abs(h.x - lad.x) <= lad.w * 0.82 && h.y >= lad.topY - 18 && h.y <= lad.botY + 18) {
       return lad;
     }
   }
@@ -253,8 +253,8 @@ export function stepHeroPhysics(h, dt, mapId, heroes, onVanguardSlam, onJumpPad,
       const prevSurfY = getPlatformYAt(p, clamp(prevX, p.x1, p.x2));
       const nextSurfY = getPlatformYAt(p, clamp(h.x, p.x1, p.x2));
 
-      const crossedDown = prevY <= prevSurfY + 26 && h.y >= nextSurfY - 2;
-      const slopeGlue = wasOnGround && h.vy < 230 && Math.abs(prevY - prevSurfY) <= 16 && Math.abs(nextSurfY - prevY) <= 32;
+      const crossedDown = prevY <= prevSurfY + 28 && h.y >= nextSurfY - 2;
+      const slopeGlue = wasOnGround && h.vy < 260 && Math.abs(prevY - prevSurfY) <= 18 && Math.abs(nextSurfY - prevY) <= 38;
 
       if ((crossedDown || slopeGlue) && nextSurfY < bestSurfY) {
         bestSurfY = nextSurfY;

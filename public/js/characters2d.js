@@ -737,12 +737,10 @@ export function drawHero2D(ctx, h, time, glowSprites) {
   }
 }
 
-// Helper: Draw Vanguard's 3 Melee Weapons (Sword, Spear w/ Q glow & Hold-R raise/throw, Hammer w/ empty hand when thrown!)
+// Helper: Draw Vanguard's 3 Melee Weapons (Sword, Spear w/ Q glow & Hold-R raise/throw, Hammer always kept visible in hand!)
 function drawVanguardWeapon(ctx, h, time, shoulderY, localAim, swing, teamMain) {
   const wId = CLASSES.vanguard.weapons[h.weaponIdx].id;
 
-  // Hide hammer in hand while thrown and waiting to be picked up!
-  if (wId === 'hammer' && h.hammerAway) return;
   // Hide spear briefly right after hurling R Spear!
   if (wId === 'spear' && h.spearThrowAnim > 0.14) return;
 

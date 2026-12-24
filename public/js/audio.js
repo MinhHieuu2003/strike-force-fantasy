@@ -109,9 +109,13 @@ class SoundEngine {
         this.tone(480, 0.25, 'sine', 0.1, 760, 0.06);
         break;
       case 'vanguard_ult':
-        this.tone(180, 0.35, 'sawtooth', 0.18, 45);
-        this.noise(0.32, 320, 'lowpass', 0.24);
-        this.tone(95, 0.4, 'sine', 0.2, 36, 0.04);
+        // Massive thunderous ground-shattering explosion boom!
+        this.noise(0.14, 1500, 'bandpass', 0.36);
+        this.noise(0.68, 360, 'lowpass', 0.48);
+        this.noise(0.45, 220, 'lowpass', 0.38, 0.08);
+        this.tone(175, 0.42, 'sawtooth', 0.32, 34);
+        this.tone(105, 0.62, 'sine', 0.42, 26);
+        this.tone(68, 0.55, 'triangle', 0.34, 24, 0.06);
         break;
       case 'fireball':
         this.noise(0.18, 800, 'bandpass', 0.13);

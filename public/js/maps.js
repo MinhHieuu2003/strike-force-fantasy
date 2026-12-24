@@ -46,7 +46,7 @@ export const MAPS = {
     name: 'Làng Cổ Thần Rừng',
     biome: 'village',
     img: './assets/maps/village.jpg',
-    bounds: { minX: 95, maxX: 2305 },
+    bounds: { minX: 42, maxX: 2358 },
     groundY: 1278,
     hasBottomVoid: false,
     lavaPit: null,
@@ -55,7 +55,7 @@ export const MAPS = {
     spawnRed:  { xMin: 2100, xMax: 2260, y: 856 },
     platforms: [
       // Left Stilt-Hut Sloped Timber Deck (continuous smooth curve!)
-      { x1: 95,   y1: 862,  x2: 350,  y2: 855,  thickness: 26 },
+      { x1: 88,   y1: 862,  x2: 350,  y2: 855,  thickness: 26 },
       { x1: 350,  y1: 855,  x2: 650,  y2: 790,  thickness: 26 },
       { x1: 650,  y1: 790,  x2: 895,  y2: 725,  thickness: 26 },
       { x1: 895,  y1: 725,  x2: 1015, y2: 785,  thickness: 26 },
@@ -75,23 +75,30 @@ export const MAPS = {
 
       // Far-Right Elevated Stilt Deck
       { x1: 1895, y1: 865,  x2: 2025, y2: 822,  thickness: 26 },
-      { x1: 2025, y1: 822,  x2: 2305, y2: 868,  thickness: 26 },
+      { x1: 2025, y1: 822,  x2: 2312, y2: 868,  thickness: 26 },
+
+      // Walkable Giant Ancient Tree Roots (Left & Right — smooth climbable oneWay slopes straight up toward decks!)
+      { x1: 42,   y1: 985,  x2: 180,  y2: 1038, thickness: 22, oneWay: true },
+      { x1: 180,  y1: 1038, x2: 395,  y2: 1278, thickness: 22, oneWay: true },
+      { x1: 1935, y1: 1278, x2: 2205, y2: 1035, thickness: 22, oneWay: true },
+      { x1: 2205, y1: 1035, x2: 2358, y2: 982,  thickness: 22, oneWay: true },
+
+      // Walkable Ancient Carved Stone Boulders (Left & Right — climb/stand/jump straight up to timber bridges!)
+      { x1: 350,  y1: 1278, x2: 470,  y2: 1138, thickness: 20, oneWay: true },
+      { x1: 470,  y1: 1138, x2: 590,  y2: 1138, thickness: 20, oneWay: true },
+      { x1: 590,  y1: 1138, x2: 725,  y2: 1278, thickness: 20, oneWay: true },
+
+      { x1: 1320, y1: 1278, x2: 1460, y2: 1165, thickness: 20, oneWay: true },
+      { x1: 1460, y1: 1165, x2: 1585, y2: 1165, thickness: 20, oneWay: true },
+      { x1: 1585, y1: 1165, x2: 1695, y2: 1278, thickness: 20, oneWay: true },
     ],
-    // Subtle natural vine/timber post climbs for super fluid verticality
-    ladders: [
-      { x: 590,  w: 44, topY: 803, botY: 1278, style: 'vine' },
-      { x: 1235, w: 46, topY: 585, botY: 970,  style: 'vine' },
-      { x: 1645, w: 44, topY: 718, botY: 1278, style: 'vine' },
-    ],
-    // Waist-high stone boulders (crouch behind to block shots, fire cleanly over while standing!)
-    covers: [
-      { x: 430,  y: 1240, w: 165, h: 38 },
-      { x: 1435, y: 1240, w: 180, h: 38 },
-    ],
+    // NO ladders on Village — traverse naturally via tree roots, stone boulders, sloped bridges & jump pads!
+    ladders: [],
+    covers: [],
     jumpPads: [
-      { x: 325,  y: 1278, vy: -890 },
-      { x: 1180, y: 1278, vy: -820 },
-      { x: 2075, y: 1278, vy: -890 },
+      { x: 325,  y: 1278, vy: -920 },
+      { x: 1180, y: 1278, vy: -880 },
+      { x: 2075, y: 1278, vy: -920 },
     ],
     lights: [
       { x: 322,  y: 768, color: '#7dd3fc', r: 78, kind: 'lantern' },
@@ -126,6 +133,13 @@ export const MAPS = {
       { x1: 942,  y1: 1122, x2: 1458, y2: 1122, thickness: 32 },
       { x1: 1542, y1: 1122, x2: 2380, y2: 1122, thickness: 32 },
 
+      // Balanced Archway Column Stepping Ledges (Tier 1 1122 -> 968 -> Tier 2 815 = 154px easy hops alongside ladders!)
+      { x1: 220,  y1: 968,  x2: 365,  y2: 968,  thickness: 16, oneWay: true },
+      { x1: 2035, y1: 968,  x2: 2180, y2: 968,  thickness: 16, oneWay: true },
+      // Mid-Inner Pillar Stepping Ledges (Tier 1 1122 -> 968 -> Center Span 815!)
+      { x1: 985,  y1: 968,  x2: 1095, y2: 968,  thickness: 16, oneWay: true },
+      { x1: 1305, y1: 968,  x2: 1415, y2: 968,  thickness: 16, oneWay: true },
+
       // TIER 2: Outer Balconies, Sloped Ramps, Gothic Library Halls & Center Crossing
       { x1: 20,   y1: 716,  x2: 225,  y2: 716,  thickness: 26 },
       { x1: 225,  y1: 716,  x2: 435,  y2: 815,  thickness: 26 },
@@ -135,10 +149,10 @@ export const MAPS = {
       { x1: 1965, y1: 815,  x2: 2175, y2: 716,  thickness: 26 },
       { x1: 2175, y1: 716,  x2: 2380, y2: 716,  thickness: 26 },
 
-      // TIER 3: High Gothic Observatory & Flanking Arched Ramps
-      { x1: 775,  y1: 620,  x2: 985,  y2: 515,  thickness: 26 },
+      // TIER 3: High Gothic Observatory & Flanking Arched Ramps (easy 195px hop from Tier 2 OR center ladder!)
+      { x1: 765,  y1: 625,  x2: 985,  y2: 515,  thickness: 26, oneWay: true },
       { x1: 985,  y1: 515,  x2: 1415, y2: 515,  thickness: 28 },
-      { x1: 1415, y1: 515,  x2: 1625, y2: 620,  thickness: 26 },
+      { x1: 1415, y1: 515,  x2: 1635, y2: 625,  thickness: 26, oneWay: true },
     ],
     // Exact Painted Vertical Ladders (Left Library, Center Hanging, Right Library!)
     ladders: [
@@ -190,27 +204,31 @@ export const MAPS = {
       { x1: 20,   y1: 898,  x2: 496,  y2: 898,  thickness: 28 },
       { x1: 1904, y1: 898,  x2: 2380, y2: 898,  thickness: 28 },
 
-      // Ground-to-Landing Stairs & Low Landings
-      { x1: 495,  y1: 1062, x2: 710,  y2: 1062, thickness: 24 },
-      { x1: 540,  y1: 1062, x2: 815,  y2: 1260, thickness: 22 },
-      { x1: 1690, y1: 1062, x2: 1905, y2: 1062, thickness: 24 },
-      { x1: 1585, y1: 1260, x2: 1860, y2: 1062, thickness: 22 },
+      // Ground-to-Landing Stairs & Low Landings (smooth seamless step up from ground & quick hop to Vault Roofs!)
+      { x1: 495,  y1: 1062, x2: 710,  y2: 1062, thickness: 24, oneWay: true },
+      { x1: 540,  y1: 1062, x2: 825,  y2: 1272, thickness: 22, oneWay: true },
+      { x1: 1690, y1: 1062, x2: 1905, y2: 1062, thickness: 24, oneWay: true },
+      { x1: 1575, y1: 1272, x2: 1860, y2: 1062, thickness: 22, oneWay: true },
 
-      // TIER 1: Central Platform & Sloped Tree-Root Bridges
-      { x1: 685,  y1: 1062, x2: 910,  y2: 955,  thickness: 22 },
+      // TIER 1: Central Platform & Sloped Tree-Root Bridges (easy hop from ground walls OR walk stairs OR center ladder!)
+      { x1: 685,  y1: 1062, x2: 910,  y2: 955,  thickness: 22, oneWay: true },
       { x1: 910,  y1: 955,  x2: 1490, y2: 955,  thickness: 26 },
-      { x1: 1490, y1: 955,  x2: 1715, y2: 1062, thickness: 22 },
+      { x1: 1490, y1: 955,  x2: 1715, y2: 1062, thickness: 22, oneWay: true },
+
+      // Mid-Pillar Stone Stepping Ledges (Tier 1 955 -> 795 -> Tier 3 Altar 632 = 160px easy hop alongside ladder!)
+      { x1: 1020, y1: 795,  x2: 1135, y2: 795,  thickness: 16, oneWay: true },
+      { x1: 1265, y1: 795,  x2: 1380, y2: 795,  thickness: 16, oneWay: true },
 
       // TIER 2: Flanking Marble Temples & Vault-to-Temple Stairs
-      { x1: 315,  y1: 898,  x2: 495,  y2: 740,  thickness: 22 },
+      { x1: 315,  y1: 898,  x2: 495,  y2: 740,  thickness: 22, oneWay: true },
       { x1: 475,  y1: 740,  x2: 810,  y2: 740,  thickness: 26 },
       { x1: 1590, y1: 740,  x2: 1925, y2: 740,  thickness: 26 },
-      { x1: 1905, y1: 740,  x2: 2085, y2: 898,  thickness: 22 },
+      { x1: 1905, y1: 740,  x2: 2085, y2: 898,  thickness: 22, oneWay: true },
 
       // TIER 3: Central Sacred Golden Altar & Upper Root Bridges
-      { x1: 810,  y1: 740,  x2: 990,  y2: 632,  thickness: 22 },
+      { x1: 810,  y1: 740,  x2: 990,  y2: 632,  thickness: 22, oneWay: true },
       { x1: 990,  y1: 632,  x2: 1410, y2: 632,  thickness: 28 },
-      { x1: 1410, y1: 632,  x2: 1590, y2: 740,  thickness: 22 },
+      { x1: 1410, y1: 632,  x2: 1590, y2: 740,  thickness: 22, oneWay: true },
     ],
     // Exact Painted Wooden Ladders!
     ladders: [
@@ -257,24 +275,30 @@ export const MAPS = {
       // Central Obsidian Stepping Island safely sitting in the middle of the Lava Pit!
       { x1: 1035, y1: 1222, x2: 1365, y2: 1222, thickness: 48 },
 
-      // Left & Right Stone Bunker Roofs
+      // Left & Right Stone Bunker Roofs + Walkable Wooden Crate Steps alongside Bunkers (1230 -> 1125 -> 1005!)
+      { x1: 205,  y1: 1125, x2: 315,  y2: 1125, thickness: 18, oneWay: true },
+      { x1: 2085, y1: 1125, x2: 2195, y2: 1125, thickness: 18, oneWay: true },
       { x1: 295,  y1: 1005, x2: 635,  y2: 1005, thickness: 28 },
       { x1: 1765, y1: 1005, x2: 2105, y2: 1005, thickness: 28 },
 
+      // Watchtower Cross-Brace Jump Steps (Bunker Roof 1005 -> 862 -> Watchtower 720 = 143px hops alongside ladders!)
+      { x1: 390,  y1: 862,  x2: 655,  y2: 862,  thickness: 16, oneWay: true },
+      { x1: 1745, y1: 862,  x2: 2010, y2: 862,  thickness: 16, oneWay: true },
+
       // TIER 1: Wooden Siege Ramps & Split Lava-Crossing Bridge (center drop gap 1142..1258!)
-      { x1: 625,  y1: 1005, x2: 842,  y2: 895,  thickness: 22 },
+      { x1: 625,  y1: 1005, x2: 842,  y2: 895,  thickness: 22, oneWay: true },
       { x1: 842,  y1: 895,  x2: 1142, y2: 895,  thickness: 28 },
       { x1: 1258, y1: 895,  x2: 1558, y2: 895,  thickness: 28 },
-      { x1: 1558, y1: 895,  x2: 1775, y2: 1005, thickness: 22 },
+      { x1: 1558, y1: 895,  x2: 1775, y2: 1005, thickness: 22, oneWay: true },
 
       // TIER 2: Twin Timber Watchtower Platforms
       { x1: 365,  y1: 720,  x2: 685,  y2: 720,  thickness: 26 },
       { x1: 1715, y1: 720,  x2: 2035, y2: 720,  thickness: 26 },
 
       // TIER 3: High Golden Citadel Arch Bridge & Chained Side Arches
-      { x1: 685,  y1: 720,  x2: 922,  y2: 595,  thickness: 26 },
+      { x1: 685,  y1: 720,  x2: 922,  y2: 595,  thickness: 26, oneWay: true },
       { x1: 922,  y1: 595,  x2: 1478, y2: 595,  thickness: 30 },
-      { x1: 1478, y1: 595,  x2: 1715, y2: 720,  thickness: 26 },
+      { x1: 1478, y1: 595,  x2: 1715, y2: 720,  thickness: 26, oneWay: true },
     ],
     // Exact Painted Vertical Wooden Ladders (5 ladders!)
     ladders: [
