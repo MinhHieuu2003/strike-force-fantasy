@@ -30,21 +30,22 @@ function drawInkedLimb(ctx, x1, y1, x2, y2, width, fill, stroke = INK) {
 export function drawHero2D(ctx, h, time, glowSprites) {
   const isEnemy = state.myHero && h.team !== state.myHero.team;
 
-  // Hide heroes dead inside Abyss/Lava, or invisible Archer on enemy screens (unless marked!)
+  // Hide heroes dead inside Abyss/Lava, or invisible Archer / Smoke-hidden Assassin on enemy screens (unless marked!)
   if (h.hazardDead && h.downed) return;
   if (h.cls === 'archer' && h.stealthMode === 'invisible' && isEnemy && h.marked <= 0) return;
+  if (h.cls === 'assassin' && h.inSmokeInvis && isEnemy && h.marked <= 0) return;
 
   const isBlue = h.team === 'blue';
   const teamMain = isBlue ? '#2563eb' : '#dc2626';
   const teamLight = isBlue ? '#60a5fa' : '#f87171';
   const teamDark = isBlue ? '#1e3a8a' : '#7f1d1d';
   const teamRing = isBlue ? '#38bdf8' : '#fb7185';
-  const inStealth = h.cls === 'archer' && h.marked <= 0 && h.stealthMode !== 'none';
+  const inStealth = (h.cls === 'archer' && h.marked <= 0 && h.stealthMode !== 'none') || (h.cls === 'assassin' && h.inSmokeInvis && h.marked <= 0);
 
-  // Opacity for Archer stealth
+  // Opacity for Archer stealth & Assassin smoke invisibility
   let alpha = 1.0;
   if (inStealth) {
-    if (h.stealthMode === 'invisible') alpha = 0.44;
+    if (h.cls === 'assassin' || h.stealthMode === 'invisible') alpha = 0.44;
     else alpha = isEnemy ? 0.16 : 0.64;
   }
 
@@ -212,14 +213,22 @@ export function drawHero2D(ctx, h, time, glowSprites) {
   const hipY = -20 + crouchOff - bob;
   const torsoTopY = -43 + crouchOff - bob;
   const headY = -53 + crouchOff - bob;
-  const torsoLean = h.swordDashTimer > 0 ? 0.28 : (h.spearUltAiming ? -0.18 : (h.spearThrowAnim > 0 ? 0.22 : (isMoving ? 0.08 : 0)));
+  const torsoLean = h.swordDashTimer > 0 ? 0.28 : (h.katanaCounterTimer > 0 ? 0.22 : (h.katanaUltWindup > 0 ? 0.30 : (h.spearUltAiming ? -0.18 : (h.spearThrowAnim > 0 ? 0.22 : (isMoving ? (h.cls === 'assassin' ? 0.18 : 0.08) : 0)))));
 
-  // Subtle cyan stealth aura glow behind Archer (just like key art!)
+  // Subtle cyan stealth aura glow behind Archer / Smoke Assassin, OR Summoner Soul Tether protection ring!
   if (inStealth && !isEnemy && glowSprites?.cyan) {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     ctx.globalAlpha = 0.55;
     ctx.drawImage(glowSprites.cyan, -38, -76, 76, 86);
+    ctx.restore();
+  }
+  if (h.cls === 'summoner' && h.summonTetherActive && !h.downed) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = isBlue ? 'rgba(56,189,248,0.55)' : 'rgba(244,63,94,0.55)';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.ellipse(0, -30, 26, 36, 0, 0, Math.PI * 2); ctx.stroke();
     ctx.restore();
   }
 
@@ -290,22 +299,98 @@ export function drawHero2D(ctx, h, time, glowSprites) {
       ctx.beginPath(); ctx.arc(a * 2.6, -18, 2.2, 0, Math.PI * 2); ctx.fill();
     }
     ctx.restore();
+  } else if (h.cls === 'assassin') {
+    // 2-Tail Flowing Shinobi Silk Scarf + Hip Katana Scabbard!
+    const sway = (isMoving ? 14 : 5) + Math.sin(time * 9.5 + h.id) * 4;
+    const scMain = isBlue ? '#2563eb' : '#dc2626';
+    const scHi = isBlue ? '#38bdf8' : '#f87171';
+    ctx.strokeStyle = INK; ctx.lineWidth = 2.2;
+    // Upper scarf ribbon tail
+    ctx.fillStyle = scHi;
+    ctx.beginPath();
+    ctx.moveTo(-4, torsoTopY + 1);
+    ctx.quadraticCurveTo(-20 - sway * 0.5, torsoTopY - 12, -32 - sway, torsoTopY - 2 + Math.sin(time * 11) * 4);
+    ctx.quadraticCurveTo(-18 - sway * 0.4, torsoTopY - 2, -6, torsoTopY + 7);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    // Lower scarf ribbon tail
+    ctx.fillStyle = scMain;
+    ctx.beginPath();
+    ctx.moveTo(-5, torsoTopY + 5);
+    ctx.quadraticCurveTo(-22 - sway * 0.5, torsoTopY + 6, -34 - sway, torsoTopY + 18 + Math.cos(time * 10) * 4);
+    ctx.quadraticCurveTo(-18 - sway * 0.3, torsoTopY + 14, -5, torsoTopY + 10);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    // Lacquered Katana Scabbard angled across hip!
+    ctx.strokeStyle = INK; ctx.lineWidth = 6.2; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-22, hipY + 7); ctx.lineTo(10, hipY - 2); ctx.stroke();
+    ctx.strokeStyle = isBlue ? '#1e3a8a' : '#7f1d1d'; ctx.lineWidth = 3.2;
+    ctx.beginPath(); ctx.moveTo(-22, hipY + 7); ctx.lineTo(10, hipY - 2); ctx.stroke();
+  } else if (h.cls === 'summoner') {
+    // Rotating Arcane Summoning Halo behind shoulders + Translucent Flowing Bridal/Gothic Veil!
+    const haloCol = isBlue ? '#38bdf8' : '#f43f5e';
+    ctx.save();
+    ctx.translate(-3, headY + 4);
+    ctx.rotate(time * 0.9);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = haloCol; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.arc(0, 0, 23, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineWidth = 1.3;
+    ctx.beginPath(); ctx.arc(0, 0, 17, 0, Math.PI * 2); ctx.stroke();
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * 17, Math.sin(a) * 17);
+      ctx.lineTo(Math.cos(a) * 26, Math.sin(a) * 26);
+      ctx.stroke();
+    }
+    ctx.restore();
+    // Sheer flowing translucent veil behind head/dress!
+    const sway = (isMoving ? 11 : 3) + Math.sin(time * 4.8 + h.id) * 3;
+    ctx.fillStyle = isBlue ? 'rgba(224, 242, 254, 0.56)' : 'rgba(20, 14, 28, 0.72)';
+    ctx.strokeStyle = isBlue ? 'rgba(125, 211, 252, 0.8)' : 'rgba(139, 92, 246, 0.65)';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(-2, headY - 12);
+    ctx.quadraticCurveTo(-22 - sway * 0.5, torsoTopY + 4, -27 - sway, -5 + crouchOff * 0.4);
+    ctx.lineTo(-10 - sway * 0.3, -2 + crouchOff * 0.4);
+    ctx.lineTo(-2, hipY + 4);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
   }
   ctx.restore();
 
-  // --- LAYER B: LEGS & BOOTS ---
-  const legCol = h.cls === 'cleric' ? '#4b5c43' : (h.cls === 'vanguard' ? '#64748b' : '#1e293b');
-  const bootCol = h.cls === 'vanguard' ? '#b8c5d6' : (h.cls === 'cleric' ? '#e2e8f0' : '#5c361a');
+  // --- LAYER B: LEGS & BOOTS (Summoner wears full Victorian flowing gown over dainty bare feet!) ---
+  if (h.cls === 'summoner') {
+    const skirtSw = Math.sin(h.runPhase || 0) * (isMoving ? 4 : 0);
+    // Dainty bare feet peeking below hem
+    ctx.fillStyle = '#fde2d2'; ctx.strokeStyle = INK; ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.ellipse(-4 - stride * 0.45, -3, 5, 3, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(4 + stride * 0.45, -3, 5, 3, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // Flared Victorian Long Gown Skirt
+    ctx.fillStyle = isBlue ? '#e2e8f0' : '#14141c';
+    ctx.strokeStyle = INK; ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(-10, hipY - 1); ctx.lineTo(10, hipY - 1);
+    ctx.quadraticCurveTo(16 + skirtSw, -11, 17 + skirtSw, -4);
+    ctx.lineTo(-17 + skirtSw, -4);
+    ctx.quadraticCurveTo(-16 + skirtSw, -11, -10, hipY - 1);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    // Bottom hem trim (Frost-blue shimmer for Blue / Deep purple Victorian ruffle for Red!)
+    ctx.fillStyle = isBlue ? '#bae6fd' : '#581c87';
+    ctx.fillRect(-15 + skirtSw, -8, 30, 4);
+  } else {
+    const legCol = h.cls === 'cleric' ? '#4b5c43' : (h.cls === 'vanguard' ? '#64748b' : (h.cls === 'assassin' ? (isBlue ? '#111827' : '#231419') : '#1e293b'));
+    const bootCol = h.cls === 'vanguard' ? '#b8c5d6' : (h.cls === 'cleric' ? '#e2e8f0' : (h.cls === 'assassin' ? (isBlue ? '#1d4ed8' : '#991b1b') : '#5c361a'));
 
-  // Back leg
-  drawInkedLimb(ctx, -4, hipY + 2, -4 - stride, -5, 6.5, legCol);
-  ctx.fillStyle = bootCol; ctx.strokeStyle = INK; ctx.lineWidth = 2.2;
-  roundRectPath(ctx, -9 - stride, -8, 13, 8, 3); ctx.fill(); ctx.stroke();
+    // Back leg
+    drawInkedLimb(ctx, -4, hipY + 2, -4 - stride, -5, 6.5, legCol);
+    ctx.fillStyle = bootCol; ctx.strokeStyle = INK; ctx.lineWidth = 2.2;
+    roundRectPath(ctx, -9 - stride, -8, 13, 8, 3); ctx.fill(); ctx.stroke();
 
-  // Front leg
-  drawInkedLimb(ctx, 4, hipY + 2, 4 + stride, -5, 6.5, legCol);
-  ctx.fillStyle = bootCol; ctx.strokeStyle = INK; ctx.lineWidth = 2.2;
-  roundRectPath(ctx, -1 + stride, -8, 13, 8, 3); ctx.fill(); ctx.stroke();
+    // Front leg
+    drawInkedLimb(ctx, 4, hipY + 2, 4 + stride, -5, 6.5, legCol);
+    ctx.fillStyle = bootCol; ctx.strokeStyle = INK; ctx.lineWidth = 2.2;
+    roundRectPath(ctx, -1 + stride, -8, 13, 8, 3); ctx.fill(); ctx.stroke();
+  }
 
   // --- LAYER C: TORSO, BELT, PAULDRONS & HEAD ---
   ctx.save();
@@ -330,7 +415,12 @@ export function drawHero2D(ctx, h, time, glowSprites) {
   }
 
   // Main Torso Armor / Coat
-  const torsoCol = h.cls === 'vanguard' ? teamMain : (h.cls === 'mage' ? (isBlue ? '#5b21b6' : '#9f1239') : (h.cls === 'cleric' ? '#f8fafc' : (isBlue ? '#2f6b47' : '#85351e')));
+  const torsoCol = h.cls === 'vanguard' ? teamMain
+    : (h.cls === 'mage' ? (isBlue ? '#5b21b6' : '#9f1239')
+    : (h.cls === 'cleric' ? '#f8fafc'
+    : (h.cls === 'assassin' ? (isBlue ? '#111827' : '#241418')
+    : (h.cls === 'summoner' ? (isBlue ? '#f1f5f9' : '#14141c')
+    : (isBlue ? '#2f6b47' : '#85351e')))));
   ctx.fillStyle = torsoCol;
   ctx.strokeStyle = INK;
   ctx.lineWidth = 2.6;
@@ -370,13 +460,45 @@ export function drawHero2D(ctx, h, time, glowSprites) {
     // Crossed leather chest strap
     ctx.strokeStyle = '#6b3e1f'; ctx.lineWidth = 3.5;
     ctx.beginPath(); ctx.moveTo(-9, torsoTopY + 2); ctx.lineTo(9, hipY); ctx.stroke();
+  } else if (h.cls === 'assassin') {
+    // Wrapped faction collar scarf + crossed shinobi gi lapel + tied faction waist sash!
+    ctx.fillStyle = isBlue ? '#2563eb' : '#dc2626';
+    ctx.strokeStyle = INK; ctx.lineWidth = 2;
+    roundRectPath(ctx, -10, torsoTopY - 2, 20, 7, 3); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = isBlue ? '#38bdf8' : '#f87171'; ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.moveTo(-6, torsoTopY + 6); ctx.lineTo(6, hipY - 2); ctx.stroke();
+    // Faction sash ribbon knot hanging down
+    ctx.fillStyle = isBlue ? '#2563eb' : '#dc2626';
+    ctx.fillRect(-12, hipY - 4, 24, 6);
+    ctx.beginPath(); ctx.moveTo(2, hipY + 1); ctx.lineTo(8, hipY + 12); ctx.lineTo(1, hipY + 10); ctx.closePath(); ctx.fill();
+  } else if (h.cls === 'summoner') {
+    if (isBlue) {
+      // Pale Frost Maiden: Blue-gold embroidered shoulder trim + gold chest brooch medallions + twin silver chest braids!
+      ctx.fillStyle = '#38bdf8'; ctx.fillRect(-11, torsoTopY + 1, 22, 4);
+      ctx.fillStyle = '#f5b324';
+      ctx.beginPath(); ctx.arc(4, torsoTopY + 10, 3.2, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(7, torsoTopY + 14, 2.2, 0, Math.PI * 2); ctx.fill();
+    } else {
+      // Dark Gothic Maiden: Purple lace corset trim + Victorian ruffle!
+      ctx.strokeStyle = '#7e22ce'; ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.moveTo(2, torsoTopY + 3); ctx.lineTo(2, hipY + 2); ctx.stroke();
+      ctx.fillStyle = '#581c87';
+      ctx.fillRect(-11, hipY - 2, 22, 4);
+    }
+    // Iconic 2 Silver-White Twin Braids hanging straight down front of chest!
+    ctx.strokeStyle = INK; ctx.lineWidth = 4.2; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-4, torsoTopY + 1); ctx.lineTo(-5, hipY + 10); ctx.moveTo(6, torsoTopY + 1); ctx.lineTo(7, hipY + 10); ctx.stroke();
+    ctx.strokeStyle = '#f1f5f9'; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.moveTo(-4, torsoTopY + 1); ctx.lineTo(-5, hipY + 10); ctx.moveTo(6, torsoTopY + 1); ctx.lineTo(7, hipY + 10); ctx.stroke();
   }
 
-  // Waist belt + gold buckle
-  ctx.fillStyle = '#5c361a'; ctx.strokeStyle = INK; ctx.lineWidth = 2;
-  ctx.fillRect(-12, hipY - 3, 24, 5.5); ctx.strokeRect(-12, hipY - 3, 24, 5.5);
-  ctx.fillStyle = '#f5b324';
-  ctx.fillRect(1, hipY - 3.5, 6.5, 6.5); ctx.strokeRect(1, hipY - 3.5, 6.5, 6.5);
+  // Waist belt + gold buckle (skip heavy leather belt on Assassin/Summoner to preserve sleek silhouette!)
+  if (h.cls !== 'assassin' && h.cls !== 'summoner') {
+    ctx.fillStyle = '#5c361a'; ctx.strokeStyle = INK; ctx.lineWidth = 2;
+    ctx.fillRect(-12, hipY - 3, 24, 5.5); ctx.strokeRect(-12, hipY - 3, 24, 5.5);
+    ctx.fillStyle = '#f5b324';
+    ctx.fillRect(1, hipY - 3.5, 6.5, 6.5); ctx.strokeRect(1, hipY - 3.5, 6.5, 6.5);
+  }
 
   // --- HEAD & HELM / HAT / HOOD (Heroic SFH Chibi Proportions matching image.png!) ---
   ctx.save();
@@ -471,6 +593,77 @@ export function drawHero2D(ctx, h, time, glowSprites) {
     ctx.beginPath(); ctx.arc(6, -1.5, 4.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#5eead4';
     ctx.beginPath(); ctx.arc(6.5, -1.5, 2.6, 0, Math.PI * 2); ctx.fill();
+  } else if (h.cls === 'assassin') {
+    // NO HOOD! Spiky High Ponytail + Metal Forehead Headband + Crescent/Oni Half-Mask!
+    const hairCol = isBlue ? '#1e293b' : '#291a1c';
+    // Swept spiky high ponytail behind head!
+    ctx.fillStyle = hairCol; ctx.strokeStyle = INK; ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(-4, -10); ctx.lineTo(-22, -23); ctx.lineTo(-14, -12);
+    ctx.lineTo(-24, -13); ctx.lineTo(-12, -5); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    // Head base + skin upper face
+    ctx.fillStyle = '#f5d0b5';
+    ctx.beginPath(); ctx.arc(0, 0, 11.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // Hair top + sharp side bangs
+    ctx.fillStyle = hairCol;
+    ctx.beginPath(); ctx.arc(-1, -3, 11.5, Math.PI * 0.9, Math.PI * 2.05); ctx.lineTo(11, -4); ctx.lineTo(5, -7); ctx.lineTo(-8, -4); ctx.closePath(); ctx.fill(); ctx.stroke();
+    // Metal ninja forehead headband plate!
+    ctx.fillStyle = isBlue ? '#2563eb' : '#dc2626';
+    ctx.fillRect(-11, -8, 22, 4);
+    ctx.fillStyle = '#cbd5e1'; ctx.strokeStyle = INK; ctx.lineWidth = 1.6;
+    roundRectPath(ctx, 0, -9, 10, 5.5, 1.5); ctx.fill(); ctx.stroke();
+    // Half-face Mask (Azure Crescent Mask vs Crimson Oni Demon Mask!)
+    ctx.fillStyle = isBlue ? '#334155' : '#18181b';
+    ctx.strokeStyle = isBlue ? '#38bdf8' : '#dc2626'; ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.roundRect(-2, 0, 13, 10, 3); ctx.fill(); ctx.stroke();
+    if (isBlue) {
+      // Glowing cyan crescent moon on mask!
+      ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.arc(5, 5, 3, 0.5, Math.PI * 1.6); ctx.stroke();
+    } else {
+      // Oni fangs accent on red mask!
+      ctx.fillStyle = '#fef3c7';
+      ctx.beginPath(); ctx.moveTo(4, 7); ctx.lineTo(5.5, 3.5); ctx.lineTo(7, 7); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(8, 7); ctx.lineTo(9.5, 4); ctx.lineTo(10.5, 7); ctx.fill();
+    }
+    // Piercing Glowing Eyes (Frost-Cyan Blue vs Fiery Gold-Crimson Red!)
+    ctx.fillStyle = isBlue ? '#38bdf8' : '#fbbf24';
+    ctx.beginPath(); ctx.ellipse(5, -2.5, 3.5, 1.8, -0.18, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(10.2, -2.8, 2.0, 1.4, 0.1, 0, Math.PI * 2); ctx.fill();
+    // Dramatic horizontal eye flash during Katana R windup!
+    if (h.katanaUltWindup > 0) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(-14, -2.5); ctx.lineTo(28, -2.5); ctx.stroke();
+      ctx.restore();
+    }
+  } else if (h.cls === 'summoner') {
+    // Spectral Doll Maiden: Pale porcelain face + Silver-White Hair + Frost Wreath (Blue) vs Gothic Lace Bonnet (Red)!
+    ctx.fillStyle = '#f1f5f9'; ctx.strokeStyle = INK; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.arc(-2, -1, 13.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // Porcelain face
+    ctx.fillStyle = '#fdf2f0';
+    ctx.beginPath(); ctx.arc(2, 0.5, 9.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // Silver hair bangs framing face
+    ctx.fillStyle = '#e2e8f0';
+    ctx.beginPath(); ctx.arc(0, -4, 11, Math.PI * 1.0, Math.PI * 1.98); ctx.lineTo(9, -2); ctx.lineTo(2, -7); ctx.closePath(); ctx.fill(); ctx.stroke();
+    if (isBlue) {
+      // Pale Frost Maiden: Ice-blue crystal floral wreath crown!
+      ctx.fillStyle = '#7dd3fc'; ctx.strokeStyle = INK; ctx.lineWidth = 1.6;
+      for (let k = -8; k <= 8; k += 5) {
+        ctx.beginPath(); ctx.arc(k, -10.5, 3.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath(); ctx.arc(5.5, -0.5, 2.2, 0, Math.PI * 2); ctx.fill();
+    } else {
+      // Dark Gothic Maiden: Black Lace Victorian Mourning Bonnet!
+      ctx.fillStyle = '#111318'; ctx.strokeStyle = '#7e22ce'; ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.arc(-1, -3, 14, Math.PI * 0.72, Math.PI * 1.92); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#f97316';
+      ctx.beginPath(); ctx.arc(5.5, -0.5, 2.2, 0, Math.PI * 2); ctx.fill();
+    }
   }
   ctx.restore(); // end head
 
@@ -671,6 +864,135 @@ export function drawHero2D(ctx, h, time, glowSprites) {
       drawInkedLimb(ctx, -6, 1, nockX, 0, 4.8, isBlue ? '#387f54' : '#9a3412');
       ctx.fillStyle = '#5c361a'; ctx.strokeStyle = INK; ctx.lineWidth = 1.6;
       ctx.beginPath(); ctx.arc(nockX, 0, 3.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+    ctx.restore();
+  } else if (h.cls === 'assassin') {
+    // Asymmetric Layered Samurai Shoulder Pauldron + 3 Shinobi Weapons (Daggers, Shuriken, Katana)!
+    ctx.fillStyle = isBlue ? '#94a3b8' : '#27272a';
+    ctx.strokeStyle = isBlue ? INK : '#f59e0b'; ctx.lineWidth = 2.2;
+    roundRectPath(ctx, -12, torsoTopY + 1, 14, 12, 4); ctx.fill(); ctx.stroke();
+
+    const wId = CLASSES.assassin.weapons[h.weaponIdx].id;
+    const edgeCol = isBlue ? '#38bdf8' : '#fb7185';
+    const hotCol = isBlue ? '#e0f2fe' : '#fef08a';
+    ctx.save();
+    ctx.translate(4, torsoTopY + 10);
+
+    if (wId === 'daggers') {
+      // Reverse-grip Dual Daggers (front + offhand X-slash!)
+      const offSwing = h.daggerHit2Timer > 0 ? 1.4 : -0.5;
+      // Back dagger
+      ctx.save(); ctx.translate(6, -2); ctx.rotate(localAim + offSwing);
+      ctx.fillStyle = '#e2e8f0'; ctx.strokeStyle = INK; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(-4, -2); ctx.lineTo(18, -3.5); ctx.lineTo(24, 0); ctx.lineTo(16, 3.5); ctx.lineTo(-4, 2); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = edgeCol; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.moveTo(2, 0); ctx.lineTo(21, 0); ctx.stroke();
+      ctx.restore();
+      // Front arm + reverse-grip dagger w/ pommel ring
+      ctx.rotate(localAim - 0.55 + swing * 2.1);
+      drawInkedLimb(ctx, -4, 0, 11, 0, 4.8, '#cbd5e1');
+      ctx.strokeStyle = INK; ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.arc(9, 0, 3.2, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = '#f1f5f9';
+      ctx.beginPath(); ctx.moveTo(12, -2.5); ctx.lineTo(31, -4); ctx.lineTo(37, 0); ctx.lineTo(29, 4); ctx.lineTo(12, 2.5); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = edgeCol; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(15, 0); ctx.lineTo(34, 0); ctx.stroke();
+    } else if (wId === 'shuriken') {
+      // Ready Throwing Arm + Glowing 4-Blade Crescent Shuriken!
+      ctx.rotate(localAim + swing * 0.9);
+      drawInkedLimb(ctx, -4, 0, 14, 0, 4.8, '#cbd5e1');
+      ctx.save();
+      ctx.translate(20, 0);
+      ctx.rotate(time * 12);
+      ctx.fillStyle = '#cbd5e1'; ctx.strokeStyle = INK; ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      for (let k = 0; k < 4; k++) {
+        const a = k * Math.PI * 0.5;
+        ctx.lineTo(Math.cos(a) * 10, Math.sin(a) * 10);
+        ctx.lineTo(Math.cos(a + 0.45) * 4, Math.sin(a + 0.45) * 4);
+      }
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = edgeCol; ctx.beginPath(); ctx.arc(0, 0, 2.6, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    } else {
+      // Katana (Iaido Counter sheathed crouch vs wide curved katana slash!)
+      if (h.katanaCounterTimer > 0) {
+        // Sheathed hand gripping hilt at waist + Glowing Golden-Cyan Parry Crescent Arc!
+        drawInkedLimb(ctx, -4, 2, 6, 7, 4.8, '#cbd5e1');
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = '#fde047'; ctx.lineWidth = 5; ctx.globalAlpha = 0.85;
+        ctx.beginPath(); ctx.arc(4, 0, 28, -Math.PI * 0.48, Math.PI * 0.48); ctx.stroke();
+        ctx.strokeStyle = edgeCol; ctx.lineWidth = 2.6;
+        ctx.beginPath(); ctx.arc(4, 0, 32, -Math.PI * 0.4, Math.PI * 0.4); ctx.stroke();
+        ctx.restore();
+      } else {
+        const ang = h.katanaUltWindup > 0 ? (localAim - 1.15) : (localAim - 0.65 + swing * 2.25);
+        ctx.rotate(ang);
+        drawInkedLimb(ctx, -4, 0, 12, 0, 4.8, '#cbd5e1');
+        // Tsuba guard
+        ctx.fillStyle = isBlue ? '#cbd5e1' : '#f59e0b'; ctx.strokeStyle = INK; ctx.lineWidth = 1.8;
+        ctx.fillRect(11, -6.5, 3.5, 13); ctx.strokeRect(11, -6.5, 3.5, 13);
+        // Sleek curved Katana blade w/ glowing energy edge!
+        ctx.strokeStyle = INK; ctx.lineWidth = 5.6; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(14, 0); ctx.quadraticCurveTo(36, -3, 56, -6); ctx.stroke();
+        ctx.strokeStyle = '#f1f5f9'; ctx.lineWidth = 2.8;
+        ctx.beginPath(); ctx.moveTo(14, 0); ctx.quadraticCurveTo(36, -3, 56, -6); ctx.stroke();
+        ctx.strokeStyle = h.katanaCombo === 2 ? hotCol : edgeCol; ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.moveTo(16, -1.5); ctx.quadraticCurveTo(36, -4.5, 56, -7); ctx.stroke();
+      }
+    }
+    ctx.restore();
+  } else if (h.cls === 'summoner') {
+    // Summoner's 3 Signature Weapons (Levitating Runestone, Skull Necronomicon, Mythic Dragon-Claw Staff!)
+    const wId = CLASSES.summoner.weapons[h.weaponIdx].id;
+    const fxCol = isBlue ? '#38bdf8' : '#f43f5e';
+    ctx.save();
+    ctx.translate(4, torsoTopY + 10);
+
+    if (wId === 'runestone') {
+      // Upturned bandaged hand + Floating glowing carved Runestone monolith & orbiting pebble shards!
+      drawInkedLimb(ctx, -2, 2, 13, 3, 4.5, isBlue ? '#f1f5f9' : '#18181b');
+      const fy = -9 + Math.sin(time * 5.2) * 3 - swing * 4;
+      ctx.save(); ctx.translate(18, fy);
+      ctx.fillStyle = isBlue ? '#cbd5e1' : '#292524'; ctx.strokeStyle = INK; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(0, -13); ctx.lineTo(7, -4); ctx.lineTo(6, 9); ctx.lineTo(0, 14); ctx.lineTo(-6, 9); ctx.lineTo(-7, -4); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = isBlue ? '#38bdf8' : '#f97316'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(0, -7); ctx.lineTo(2, 0); ctx.lineTo(-2, 6); ctx.stroke();
+      // Orbiting stone shard
+      const ox = Math.cos(time * 6) * 11, oy = Math.sin(time * 6) * 4;
+      ctx.fillStyle = isBlue ? '#7dd3fc' : '#fb923c';
+      ctx.beginPath(); ctx.arc(ox, oy, 2.3, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    } else if (wId === 'necronomicon') {
+      // Open Skull-Clasped Necronomicon billowing spectral smoke!
+      drawInkedLimb(ctx, -2, 2, 13, 4, 4.5, isBlue ? '#f1f5f9' : '#18181b');
+      ctx.save(); ctx.translate(18, 0 - swing * 3); ctx.rotate(-0.15);
+      ctx.fillStyle = isBlue ? '#334155' : '#451a1a'; ctx.strokeStyle = INK; ctx.lineWidth = 2.2;
+      roundRectPath(ctx, -9, -7, 18, 13, 2); ctx.fill(); ctx.stroke();
+      // Skull clasp icon
+      ctx.fillStyle = '#e2e8f0'; ctx.beginPath(); ctx.arc(0, -1, 3.6, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = fxCol; ctx.fillRect(-1.8, -2, 1.4, 1.4); ctx.fillRect(0.8, -2, 1.4, 1.4);
+      // Rising necrotic flame wisp
+      ctx.fillStyle = isBlue ? '#38bdf8' : '#c084fc';
+      ctx.beginPath(); ctx.arc(0, -12 - Math.sin(time * 8) * 2, 3.5 + swing * 2, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    } else {
+      // Mythic Beast Dragon-Claw Staff + Glowing Soul Orb + Hanging Feathers!
+      ctx.rotate(localAim + swing * 0.25);
+      drawInkedLimb(ctx, -4, 2, 11, 0, 4.5, isBlue ? '#f1f5f9' : '#18181b');
+      ctx.strokeStyle = INK; ctx.lineWidth = 5.6; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(-20, 0); ctx.lineTo(27, 0); ctx.stroke();
+      ctx.strokeStyle = isBlue ? '#cbd5e1' : '#573620'; ctx.lineWidth = 2.8;
+      ctx.beginPath(); ctx.moveTo(-20, 0); ctx.lineTo(27, 0); ctx.stroke();
+      // Hanging feathers
+      ctx.fillStyle = isBlue ? '#7dd3fc' : '#f59e0b';
+      ctx.beginPath(); ctx.ellipse(21, 7, 2.5, 6, 0.3, 0, Math.PI * 2); ctx.fill();
+      // Dragon claw crown + Soul Orb
+      ctx.strokeStyle = isBlue ? '#94a3b8' : '#f59e0b'; ctx.lineWidth = 2.8;
+      ctx.beginPath(); ctx.arc(32, 0, 8, Math.PI * 0.45, Math.PI * 1.55); ctx.stroke();
+      ctx.fillStyle = isBlue ? '#38bdf8' : '#f97316'; ctx.strokeStyle = INK; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(33, 0, 5.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fef9c3'; ctx.beginPath(); ctx.arc(34.5, -1.5, 2.2, 0, Math.PI * 2); ctx.fill();
     }
     ctx.restore();
   }

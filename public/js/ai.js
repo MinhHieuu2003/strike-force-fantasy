@@ -6,7 +6,7 @@ import { state } from './state.js';
 import { clamp, findTouchingLadder, findBranchStairToEnter } from './physics.js';
 import {
   triggerAttack, triggerSkillQ, triggerUltR,
-  launchVanguardSpearUlt, findVanguardUltTarget,
+  launchVanguardSpearUlt, findVanguardUltTarget, findAssassinShadowTarget,
 } from './combat.js';
 
 function hasSolidAhead(x, y, mapId) {
@@ -51,7 +51,8 @@ export function updateBotAI(h, dt) {
 
   const enemies = state.heroes.filter(e =>
     e.team !== h.team && !e.downed && e.spawnPrepTimer <= 0 &&
-    !(e.cls === 'archer' && e.stealthMode === 'invisible' && e.marked <= 0)
+    !(e.cls === 'archer' && e.stealthMode === 'invisible' && e.marked <= 0) &&
+    !(e.cls === 'assassin' && e.inSmokeInvis && e.marked <= 0)
   );
   const allies = state.heroes.filter(a => a.team === h.team && a !== h && !a.hazardDead);
   const nearestEnemy = enemies.sort((a, b) => Math.hypot(a.x - h.x, a.y - h.y) - Math.hypot(b.x - h.x, b.y - h.y))[0];
@@ -140,8 +141,15 @@ export function updateBotAI(h, dt) {
     if (Math.random() < 0.25) h.aiStrafeDir *= -1;
   }
 
-  const desiredDist = h.cls === 'vanguard' ? (h.weaponIdx === 1 ? 125 : 68) : (h.cls === 'archer' ? 370 : (h.cls === 'cleric' ? 250 : 320));
-  const moveSpd = (h.cls === 'vanguard' && h.qEmpowerTimer > 0) ? 380 : (h.swordSpinTimer > 0 ? 275 : (h.slow > 0 ? 170 : 260));
+  const desiredDist = h.cls === 'vanguard' ? (h.weaponIdx === 1 ? 125 : 68)
+    : (h.cls === 'assassin' ? (h.weaponIdx === 1 ? 280 : (h.weaponIdx === 2 ? 88 : 58))
+    : (h.cls === 'summoner' ? 320
+    : (h.cls === 'archer' ? 370 : (h.cls === 'cleric' ? 250 : 320))));
+  const baseBotSpd = h.cls === 'assassin' ? 305 : 260;
+  const moveSpd = (h.cls === 'vanguard' && h.qEmpowerTimer > 0) ? 380
+    : (h.swordSpinTimer > 0 ? 275
+    : (h.katanaCounterTimer > 0 ? 150
+    : (h.slow > 0 ? 170 : (h.smokeBlinded ? baseBotSpd * 0.75 : baseBotSpd))));
   const toTarget = moveTargetX - h.x;
   let desiredDir = 0;
   if (Math.abs(moveTargetX - nearestEnemy.x) > 40) {
@@ -171,8 +179,11 @@ export function updateBotAI(h, dt) {
   h.vx = desiredDir * moveSpd;
   h.crouching = false;
 
+  if (h.onGround) h.airJumpsLeft = 1;
   if (h.onGround && h.aiJumpCd <= 0 && ((dy < -75 && Math.random() < 0.16) || Math.random() < 0.015)) {
     h.vy = JUMP_VEL; h.onGround = false; h.aiJumpCd = 1.25;
+  } else if (h.cls === 'assassin' && !h.onGround && !h.onLadder && h.airJumpsLeft > 0 && h.res >= 15 && dy < -110 && h.vy > -80) {
+    h.res -= 15; h.airJumpsLeft = 0; h.vy = JUMP_VEL * 0.94;
   }
 
   if (h.cls === 'vanguard') {
@@ -217,5 +228,34 @@ export function updateBotAI(h, dt) {
     const hurtNear = allies.find(a => !a.downed && a.hp < a.maxHp * 0.72 && Math.hypot(a.x - h.x, a.y - h.y) < 180);
     if ((hurtNear || h.hp < h.maxHp * 0.65) && h.cdQ <= 0 && h.res >= 25) triggerSkillQ(h);
     if (dist < 460 && h.res >= 5) triggerAttack(h);
+  } else if (h.cls === 'assassin') {
+    const wId = CLASSES.assassin.weapons[h.weaponIdx].id;
+    if (h.cdQ <= 0) {
+      if (wId === 'katana' && dist < 175 && Math.random() < 0.08) triggerSkillQ(h);
+      else if (wId !== 'katana' && (dist < 220 || h.hp < h.maxHp * 0.65) && Math.random() < 0.06) triggerSkillQ(h);
+    }
+    if (wId === 'shuriken' && h.shurikenRecallReady && dist < 240 && Math.random() < 0.08) {
+      triggerUltR(h, nearestEnemy.x, nearestEnemy.y - 34);
+    } else if (h.cdR <= 0) {
+      if (wId === 'daggers' && dist < CLASSES.assassin.ultRange && findAssassinShadowTarget(h, nearestEnemy.x, nearestEnemy.y - 34)) {
+        triggerUltR(h, nearestEnemy.x, nearestEnemy.y - 34);
+      } else if (wId === 'shuriken' && dist < 350 && Math.random() < 0.05) {
+        triggerUltR(h, nearestEnemy.x, nearestEnemy.y - 34);
+      } else if (wId === 'katana' && dist < 430 && Math.abs(dy) < 95 && Math.random() < 0.05) {
+        triggerUltR(h, nearestEnemy.x, nearestEnemy.y - 34);
+      }
+    }
+    if (wId === 'shuriken' && dist < 490) triggerAttack(h);
+    else if (wId === 'katana' && dist < 110 && Math.abs(dy) < 70) triggerAttack(h);
+    else if (wId === 'daggers' && dist < 76 && Math.abs(dy) < 64) triggerAttack(h);
+  } else if (h.cls === 'summoner') {
+    const wId = CLASSES.summoner.weapons[h.weaponIdx].id;
+    if (dist < 520 && h.res >= 35 && (h.cdQ <= 0 || h.summonRecastCd <= 0) && Math.random() < 0.08) {
+      triggerSkillQ(h, null, nearestEnemy.x, nearestEnemy.y - 24);
+    }
+    if (dist < 500 && h.cdR <= 0 && h.res >= 55 && Math.random() < 0.05) {
+      triggerUltR(h, nearestEnemy.x, nearestEnemy.y - 24);
+    }
+    if (dist < 530 && h.res >= 5) triggerAttack(h);
   }
 }

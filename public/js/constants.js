@@ -20,7 +20,7 @@ export const PICKUP_HEAL_AMOUNT = 50;
 export const GRAVITY = 1380;
 export const JUMP_VEL = -755; // Smooth ~206px jump height -> effortless tier hops balanced with vertical ladders!
 
-export const CLASS_LIST = ['vanguard', 'mage', 'archer', 'cleric'];
+export const CLASS_LIST = ['vanguard', 'mage', 'archer', 'cleric', 'assassin', 'summoner'];
 
 export const CLASSES = {
   vanguard: {
@@ -150,6 +150,85 @@ export const CLASSES = {
       { slot: 'P', name: '+20 HP Vĩnh Viễn / Hạ Gục', cost: 'Nội tại', cd: 0, color: '#10b981', passive: true },
     ],
   },
+  assassin: {
+    name: '🥷 SÁT THỦ',
+    short: 'Sát Thủ',
+    icon: '🥷',
+    accentColor: '#38bdf8',
+    maxHp: 180,
+    resType: 'stamina',
+    maxRes: 100,
+    resLabel: 'TLỰC',
+    resColor: '#38bdf8',
+    cdQ: 10,
+    cdR: 15,
+    ultRange: 500,
+    summary: '180 HP • 100 TL (+25% hồi TL) • Nội tại: Nhảy Đôi (15 TL), Đâm Sau Lưng +25% Chí Mạng, Hạ gục -50% CD Q +30 TL +25% tốc • Dao Găm (2 nhịp, Q Bom Khói, R Bước Nhảy Bóng Đêm) | Phi Tiêu (Tầm xa, Q Bom Khói, R 10 Phi Tiêu thu về) | Katana (Nhát 3 Kiếm Khí, Q Phản Đòn, R Lướt 460px nổ 3 vệt chém & kết liễu <5%).',
+    weapons: [
+      {
+        id: 'daggers', name: 'Song Dao Găm', label: '1. Song Dao Găm',
+        hint: 'Nội tại: Đánh 2 nhịp liên tiếp • Q: Bom Khói (Vô hình, +25 TL, mờ mắt & làm chậm địch) • R: Bước Nhảy Bóng Đêm (500px, Chí Mạng, hạ gục -50% CD)',
+        qName: 'Bom Khói', qColor: '#0284c7', qCd: 10, qCost: '0 TL',
+        ultName: 'Bước Nhảy Bóng Đêm', ultColor: '#7c3aed', ultCd: 15, ultCost: '0 TL',
+      },
+      {
+        id: 'shuriken', name: 'Phi Tiêu', label: '2. Phi Tiêu',
+        hint: 'Nội tại: Đánh thường tầm xa ném Shuriken • Q: Bom Khói • R: Bật nhảy tung 10 Phi Tiêu tỏa quạt rồi thu ngược cắt xuyên cực mạnh',
+        qName: 'Bom Khói', qColor: '#0284c7', qCd: 10, qCost: '0 TL',
+        ultName: 'Vũ Bão Phi Tiêu', ultColor: '#0ea5e9', ultCd: 16, ultCost: '0 TL',
+      },
+      {
+        id: 'katana', name: 'Katana', label: '3. Katana',
+        hint: 'Tam Thức (nhát 3 phóng Kiếm Khí 300px) • Q: Phản Đòn (chặn 100% & lướt chém Choáng 0.8s, -50% CD) • R: Lướt 460px nổ 3 vệt chém & kết liễu <5%',
+        qName: 'Phản Đòn (Iaido)', qColor: '#f59e0b', qCd: 9, qCost: '0 TL',
+        ultName: 'Nhất Kiếm Đoạn Không', ultColor: '#e11d48', ultCd: 17, ultCost: '0 TL',
+      },
+    ],
+    skills: [
+      { slot: 'Q', name: 'Bom Khói', cost: '0 TL', cd: 10, color: '#0284c7' },
+      { slot: 'R', name: 'Bước Nhảy Bóng Đêm', cost: '0 TL', cd: 15, color: '#7c3aed' },
+      { slot: 'P', name: 'Nhảy Đôi • Đâm Lén • Reset', cost: '15 TL', cd: 0, color: '#0891b2', passive: true },
+    ],
+  },
+  summoner: {
+    name: '🌀 TRIỆU HỒI SƯ',
+    short: 'Triệu Hồi Sư',
+    icon: '🌀',
+    accentColor: '#c084fc',
+    maxHp: 210,
+    resType: 'mana',
+    maxRes: 180,
+    resLabel: 'MANA',
+    resColor: '#c084fc',
+    cdQ: 13,
+    cdR: 19,
+    summary: '210 HP • 180 MP • Đánh thường (1.5s/lần) gắn Ấn Chỉ Huy 3s (+15% ST đệ) • Gần đệ (300px) giảm 12% ST • Đá Golem (chặn đạn, R Đại Golem hất tung) | Sách Tử Linh (2 Skeleton, R 4 Cốt Binh nổ giảm hồi máu) | Trượng Linh Thú (Linh Sói vồ làm chậm, R Ấu Long bay khạc lửa).',
+    weapons: [
+      {
+        id: 'runestone', name: 'Đá Cổ Ngữ (Golem)', label: '1. Đá Golem',
+        hint: '5 MP (1.5s): Mảnh Đá làm chậm + Ấn Chỉ Huy • Q: Thạch Golem chắn đạn (Q2 +40 Giáp) • R: Đại Golem dậm sóng Hất Tung 1s',
+        qName: 'Triệu Hồi Golem', qColor: '#0284c7', qCd: 13, qCost: '40 MP',
+        ultName: 'Cự Nhân Nộ Địa', ultColor: '#ea580c', ultCd: 19, ultCost: '55 MP',
+      },
+      {
+        id: 'necronomicon', name: 'Sách Tử Linh (Skeleton)', label: '2. Sách Xương',
+        hint: '5 MP (1.5s): Tia Tử Khí hút 5 HP + Ấn Chỉ Huy • Q: Kiếm Xương & Cung Xương • R: 4 Cốt Binh Cảm Tử nổ Giảm Hồi Máu 30%',
+        qName: 'Song Cốt Binh', qColor: '#7c3aed', qCd: 11, qCost: '35 MP',
+        ultName: 'Quân Đoàn Tử Linh', ultColor: '#be123c', ultCd: 18, ultCost: '55 MP',
+      },
+      {
+        id: 'beast_staff', name: 'Trượng Linh Thú', label: '3. Trượng Thú',
+        hint: '5 MP (1.5s): Trảo Quang (+20% tốc thú) + Ấn Chỉ Huy • Q: Linh Sói (Q2 vồ 250px làm chậm) • R: Ấu Long bay khạc 3 đợt hơi thở',
+        qName: 'Linh Sói Tinh Không', qColor: '#0d9488', qCd: 12, qCost: '35 MP',
+        ultName: 'Ấu Long Huyền Ảo', ultColor: '#d97706', ultCd: 20, ultCost: '55 MP',
+      },
+    ],
+    skills: [
+      { slot: 'Q', name: 'Triệu Hồi Golem', cost: '40 MP', cd: 13, color: '#0284c7' },
+      { slot: 'R', name: 'Cự Nhân Nộ Địa', cost: '55 MP', cd: 19, color: '#ea580c' },
+      { slot: 'P', name: 'Ấn Chỉ Huy • Hộ Mệnh -12% ST', cost: 'Nội tại', cd: 0, color: '#a855f7', passive: true },
+    ],
+  },
 };
 
 export function getDynamicSkillMeta(cls, weaponIdx, slot) {
@@ -162,6 +241,16 @@ export function getDynamicSkillMeta(cls, weaponIdx, slot) {
     const w = CLASSES.mage.weapons[weaponIdx] || CLASSES.mage.weapons[0];
     return { name: w.ultName, color: w.ultColor, passive: false, id: w.id };
   }
+  if (cls === 'assassin') {
+    const w = CLASSES.assassin.weapons[weaponIdx] || CLASSES.assassin.weapons[0];
+    if (slot === 'Q') return { name: w.qName, color: w.qColor, cd: w.qCd, cost: w.qCost, passive: false, id: w.id };
+    if (slot === 'R') return { name: w.ultName, color: w.ultColor, cd: w.ultCd, cost: w.ultCost, passive: false, id: w.id };
+  }
+  if (cls === 'summoner') {
+    const w = CLASSES.summoner.weapons[weaponIdx] || CLASSES.summoner.weapons[0];
+    if (slot === 'Q') return { name: w.qName, color: w.qColor, cd: w.qCd, cost: w.qCost, passive: false, id: w.id };
+    if (slot === 'R') return { name: w.ultName, color: w.ultColor, cd: w.ultCd, cost: w.ultCost, passive: false, id: w.id };
+  }
   const sk = CLASSES[cls].skills.find(s => s.slot === slot);
-  return { name: sk?.name || '', color: sk?.color || '#0284c7', passive: !!sk?.passive, id: cls };
+  return { name: sk?.name || '', color: sk?.color || '#0284c7', cd: sk?.cd, cost: sk?.cost, passive: !!sk?.passive, id: cls };
 }

@@ -18,7 +18,7 @@
           <h1 class="text-sm sm:text-base font-black tracking-wide leading-tight bg-gradient-to-r from-white via-sky-200 to-amber-200 bg-clip-text text-transparent">
             STRIKE FORCE: REALMBREAKERS
           </h1>
-          <p class="text-[11px] muted-txt leading-tight">2D Ink Cel-Shaded Arena • 4 Class • 4 Bản Đồ SFH</p>
+          <p class="text-[11px] muted-txt leading-tight">2D Ink Cel-Shaded Arena • 6 Class • 4 Bản Đồ SFH</p>
         </div>
       </div>
 
@@ -88,7 +88,7 @@
             </div>
             <h2 class="text-xl font-black text-white">Phòng Tập</h2>
             <p class="text-xs muted-txt leading-relaxed">
-              Bật/tắt <b>Bất Tử</b>, <b>Vô Hạn Mana/TL</b>, <b>Không CD</b>, thử toàn bộ 4 Class, bộ chiêu mới &amp; 4 Bản Đồ 3D.
+              Bật/tắt <b>Bất Tử</b>, <b>Vô Hạn Mana/TL</b>, <b>Không CD</b>, thử toàn bộ 6 Class (gồm <b>Sát Thủ</b> &amp; <b>Triệu Hồi Sư</b>) &amp; 4 Bản Đồ SFH.
             </p>
           </div>
           <button id="btnEnterPractice" class="w-full py-2.5 rounded-xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-500 text-white shadow-md transition cursor-pointer">
@@ -178,22 +178,30 @@
         <div class="lg:col-span-6 glass-card rounded-2xl p-3.5 flex flex-col justify-between gap-3">
           <div class="space-y-2">
             <div class="text-[11px] font-bold uppercase tracking-wider muted-txt">3. Chọn Class Của Bạn</div>
-            <div class="grid grid-cols-2 gap-2">
-              <button data-lobby-class="vanguard" class="lobby-class-btn text-left p-2.5 rounded-xl border cursor-pointer pill-active">
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              <button data-lobby-class="vanguard" class="lobby-class-btn text-left p-2 rounded-xl border cursor-pointer pill-active">
                 <div class="font-bold text-xs">🛡️ Tiên Phong</div>
-                <div class="text-[11px] opacity-80">400 HP • 100 TL</div>
+                <div class="text-[10.5px] opacity-80">400 HP • 100 TL</div>
               </button>
-              <button data-lobby-class="mage" class="lobby-class-btn text-left p-2.5 rounded-xl border cursor-pointer pill-idle">
+              <button data-lobby-class="mage" class="lobby-class-btn text-left p-2 rounded-xl border cursor-pointer pill-idle">
                 <div class="font-bold text-xs">🔮 Pháp Sư</div>
-                <div class="text-[11px] opacity-80">200 HP • 200 MP</div>
+                <div class="text-[10.5px] opacity-80">200 HP • 200 MP</div>
               </button>
-              <button data-lobby-class="archer" class="lobby-class-btn text-left p-2.5 rounded-xl border cursor-pointer pill-idle">
+              <button data-lobby-class="archer" class="lobby-class-btn text-left p-2 rounded-xl border cursor-pointer pill-idle">
                 <div class="font-bold text-xs">🏹 Cung Thủ</div>
-                <div class="text-[11px] opacity-80">150 HP • 100 TL</div>
+                <div class="text-[10.5px] opacity-80">150 HP • 100 TL</div>
               </button>
-              <button data-lobby-class="cleric" class="lobby-class-btn text-left p-2.5 rounded-xl border cursor-pointer pill-idle">
+              <button data-lobby-class="cleric" class="lobby-class-btn text-left p-2 rounded-xl border cursor-pointer pill-idle">
                 <div class="font-bold text-xs">📖 Tu Sĩ</div>
-                <div class="text-[11px] opacity-80">250 HP • 100 MP</div>
+                <div class="text-[10.5px] opacity-80">250 HP • 100 MP</div>
+              </button>
+              <button data-lobby-class="assassin" class="lobby-class-btn text-left p-2 rounded-xl border cursor-pointer pill-idle">
+                <div class="font-bold text-xs">🥷 Sát Thủ</div>
+                <div class="text-[10.5px] opacity-80">180 HP • 100 TL</div>
+              </button>
+              <button data-lobby-class="summoner" class="lobby-class-btn text-left p-2 rounded-xl border cursor-pointer pill-idle">
+                <div class="font-bold text-xs">🌀 Triệu Hồi Sư</div>
+                <div class="text-[10.5px] opacity-80">210 HP • 180 MP</div>
               </button>
             </div>
             <div id="lobbyClassSummary" class="text-[11px] muted-txt leading-relaxed bg-slate-950/50 rounded-xl p-2.5 border border-slate-700/60"></div>
@@ -235,6 +243,8 @@
         <button data-prac-class="mage" class="prac-class-btn text-xs font-bold px-1.5 py-0.5 rounded border cursor-pointer pill-idle" title="Pháp Sư">🔮</button>
         <button data-prac-class="archer" class="prac-class-btn text-xs font-bold px-1.5 py-0.5 rounded border cursor-pointer pill-idle" title="Cung Thủ">🏹</button>
         <button data-prac-class="cleric" class="prac-class-btn text-xs font-bold px-1.5 py-0.5 rounded border cursor-pointer pill-idle" title="Tu Sĩ">📖</button>
+        <button data-prac-class="assassin" class="prac-class-btn text-xs font-bold px-1.5 py-0.5 rounded border cursor-pointer pill-idle" title="Sát Thủ">🥷</button>
+        <button data-prac-class="summoner" class="prac-class-btn text-xs font-bold px-1.5 py-0.5 rounded border cursor-pointer pill-idle" title="Triệu Hồi Sư">🌀</button>
       </div>
     </div>
 

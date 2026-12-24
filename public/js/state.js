@@ -41,6 +41,11 @@ export const state = {
 
   projectiles: [],
   droppedHammers: [], // v8: Thrown Vanguard Q Hammers lying on ground waiting to be picked up for -50% CD!
+  smokeZones: [],     // v9 Assassin Q: Smoke Bomb clouds (r=170, 3.0s, stealth + enemy blur + 25% slow!)
+  katanaRifts: [],    // v9 Assassin Katana R: Delayed 0.45s 3-slash dimensional rifts along dash line!
+  summons: [],        // v9 Summoner: Active Golem, Skeletons, Kamikaze Skeletons, Spirit Wolf, Mythic Drake!
+  golemDrops: [],     // v9 Summoner Runestone R: 0.55s warning telegraph before Colossus Golem crashes down!
+  necroPortals: [],   // v9 Summoner Necronomicon R: Summoning portals spawning 4 Kamikaze Skeletons!
   healCircles: [],
   blizzardZones: [],
   thunderStrikes: [],
@@ -60,7 +65,7 @@ export const state = {
   mouse: { sx: 640, sy: 360, wx: 1200, wy: 740, down: false, rightDown: false },
   pendingActions: {
     q: false, r: false, rRelease: false, f: false,
-    tapAttack: false, bowRelease: false,
+    tapAttack: false, bowRelease: false, jumpTap: false,
   },
 
   uiHooks: {
@@ -175,6 +180,27 @@ export function createHero(slot, mapId = state.activeMapId, withSpawnPrep = fals
     stealthMode: 'none',
     stealthLevel: 0,
 
+    // v9 Assassin Mechanics
+    airJumpsLeft: 1,            // Double jump mid-air (15 TL)!
+    assassinKillSpeedTimer: 0,  // +25% move speed for 2.0s after Kill
+    smokeSpeedTimer: 0,         // +28% move speed after Smoke Bomb Q
+    inSmokeInvis: false,        // True while Assassin stands hidden inside friendly smoke cloud
+    smokeRevealTimer: 0,        // Brief reveal when attacking inside smoke
+    smokeBlinded: false,        // True for enemies currently inside enemy smoke cloud (blurred vision!)
+    daggerHit2Timer: 0,         // 2nd rapid dagger strike timer
+    shurikenRecallReady: false, // True when R Shurikens are out and can be recalled early with 2nd R!
+    katanaCombo: 0,             // 0, 1, 2 -> 3rd hit fires 300px Kiếm Khí!
+    katanaCounterTimer: 0,      // Q Iaido Counter stance (0.85s)
+    katanaUltWindup: 0,         // R 0.30s charge windup before 460px flash dash!
+    katanaUltAngle: 0,
+
+    // v9 Summoner Mechanics
+    summonRecastCd: 0,          // Internal 4s CD for Golem Q2 armor / Wolf Q2 pounce
+    commandMark: 0,             // Applied ON enemies hit by Summoner basic attack (3.0s)
+    commandMarkOwnerId: null,
+    summonTetherActive: false,  // True when Summoner has an active summon within 300px (-12% dmg taken!)
+    bleed: 0, bleedTick: 0, bleedSource: null, // Spirit Wolf 3rd bite light bleed
+
     // Movement / Skill states
     rollTimer: 0,
     rollDir: 1,
@@ -220,6 +246,11 @@ export function resetMatchWorld(slots, mode, mapId, durationMin) {
   state.desiredWeaponIdx = null;
   state.projectiles = [];
   state.droppedHammers = [];
+  state.smokeZones = [];
+  state.katanaRifts = [];
+  state.summons = [];
+  state.golemDrops = [];
+  state.necroPortals = [];
   state.healCircles = [];
   state.blizzardZones = [];
   state.thunderStrikes = [];

@@ -10,12 +10,26 @@ import {
 import { getMap } from './maps.js';
 import { state } from './state.js';
 import { clamp } from './physics.js';
-import { findVanguardUltTarget, findClericCursorTarget } from './combat.js';
+import { findVanguardUltTarget, findClericCursorTarget, findAssassinShadowTarget } from './combat.js';
 
 export function renderHudOverlay(ctx, engine) {
   if (state.screen !== 'game') return;
   const { VW, VH, mouse, myHero } = state;
   ctx.clearRect(0, 0, VW, VH);
+
+  // 0. v9 ASSASSIN SMOKE BOMB VISION BLUR (Obscures enemy player's screen when standing inside enemy Smoke Cloud!)
+  if (myHero && myHero.smokeBlinded && !myHero.downed) {
+    const meScr = engine.world2DToScreen(myHero.x, myHero.y - 34);
+    ctx.save();
+    const grad = ctx.createRadialGradient(meScr.x, meScr.y, 48, meScr.x, meScr.y, Math.max(VW, VH) * 0.56);
+    grad.addColorStop(0, 'rgba(15, 23, 42, 0.18)');
+    grad.addColorStop(0.28, 'rgba(15, 23, 42, 0.84)');
+    grad.addColorStop(0.55, 'rgba(9, 13, 24, 0.96)');
+    grad.addColorStop(1, 'rgba(5, 8, 16, 0.99)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, VW, VH);
+    ctx.restore();
+  }
 
   // 1. Clean Visual Skill Targeting Telegraphs (Zero noisy text spam!)
   if (myHero && !myHero.downed && myHero.spawnPrepTimer <= 0) {
@@ -117,6 +131,33 @@ export function renderHudOverlay(ctx, engine) {
       ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
       ctx.restore();
     }
+
+    // F. v9 Assassin Daggers R (500px Shadow Step Lock Reticle!)
+    if (myHero.cls === 'assassin' && wId === 'daggers' && myHero.cdR <= 0) {
+      const c = engine.world2DToScreen(myHero.x, myHero.y - 34);
+      const rPx = CLASSES.assassin.ultRange * engine.zoom;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(167,139,250,0.28)'; ctx.lineWidth = 1.8; ctx.setLineDash([8, 6]);
+      ctx.beginPath(); ctx.arc(c.x, c.y, rPx, 0, Math.PI * 2); ctx.stroke();
+      const lockEn = findAssassinShadowTarget(myHero, mouse.wx, mouse.wy);
+      if (lockEn) {
+        const lp = engine.world2DToScreen(lockEn.x, lockEn.y - 36);
+        ctx.strokeStyle = '#a855f7'; ctx.lineWidth = 3.2; ctx.setLineDash([]);
+        ctx.beginPath(); ctx.arc(lp.x, lp.y, 26 + Math.sin(state.time * 12) * 3, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // G. v9 Assassin Katana R (0.30s Windup 460px Flash Telegraph!)
+    if (myHero.cls === 'assassin' && myHero.katanaUltWindup > 0) {
+      const p0 = engine.world2DToScreen(myHero.x, myHero.y - 34);
+      const p1 = engine.world2DToScreen(myHero.x + Math.cos(myHero.katanaUltAngle) * 460, (myHero.y - 34) + Math.sin(myHero.katanaUltAngle) * 460);
+      ctx.save();
+      ctx.strokeStyle = myHero.team === 'blue' ? 'rgba(56,189,248,0.92)' : 'rgba(244,63,94,0.92)';
+      ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
+      ctx.restore();
+    }
   }
 
   // 2. Clean Overhead Hero HP Bars, Names, Reload/Charge/Stealth Bars & Minimal Statuses
@@ -124,6 +165,7 @@ export function renderHudOverlay(ctx, engine) {
     const isEnemy = myHero && h.team !== myHero.team;
     if (h.hazardDead && h.downed) return;
     if (h.cls === 'archer' && h.stealthMode !== 'none' && isEnemy && h.marked <= 0) return;
+    if (h.cls === 'assassin' && h.inSmokeInvis && isEnemy && h.marked <= 0) return;
 
     const headScr = engine.world2DToScreen(h.x, h.y - 76);
     const sx = headScr.x, sy = headScr.y;
@@ -137,7 +179,10 @@ export function renderHudOverlay(ctx, engine) {
       return;
     }
 
-    const showExec = myHero && myHero.cls === 'vanguard' && CLASSES.vanguard.weapons[myHero.weaponIdx].id === 'spear' && isEnemy && (h.hp / h.maxHp) < 0.10;
+    const showExec = myHero && isEnemy && (
+      (myHero.cls === 'vanguard' && CLASSES.vanguard.weapons[myHero.weaponIdx].id === 'spear' && (h.hp / h.maxHp) < 0.10) ||
+      (myHero.cls === 'assassin' && CLASSES.assassin.weapons[myHero.weaponIdx].id === 'katana' && (h.hp / h.maxHp) < 0.05)
+    );
 
     // HP Bar (Crisp dark frame + segmented fill)
     const bw = 50;
@@ -174,7 +219,7 @@ export function renderHudOverlay(ctx, engine) {
       ctx.fillStyle = rc; ctx.fillRect(sx - 22, sy - 21, 44 * clamp(rp, 0, 1), 3);
     }
 
-    // Crimson Mark Eye
+    // Crimson Mark Eye (Archer R)
     if (h.marked > 0) {
       const pulse = 1 + Math.sin(state.time * 10) * 0.14;
       ctx.save(); ctx.translate(sx, sy - 26); ctx.scale(pulse, pulse);
@@ -182,6 +227,30 @@ export function renderHudOverlay(ctx, engine) {
       ctx.beginPath(); ctx.ellipse(0, 0, 12, 7, 0, 0, Math.PI * 2); ctx.stroke();
       ctx.fillStyle = '#f43f5e'; ctx.beginPath(); ctx.arc(0, 0, 3.6, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
+    }
+    // Summoner Command Mark Diamond Sigil (Ấn Chỉ Huy!)
+    if (h.commandMark > 0) {
+      const pulse = 1 + Math.sin(state.time * 11) * 0.12;
+      ctx.save(); ctx.translate(sx, sy - (h.marked > 0 ? 42 : 26)); ctx.scale(pulse, pulse);
+      ctx.strokeStyle = '#c084fc'; ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(8, 0); ctx.lineTo(0, 8); ctx.lineTo(-8, 0); ctx.closePath(); ctx.stroke();
+      ctx.fillStyle = '#e879f9'; ctx.beginPath(); ctx.arc(0, 0, 2.8, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+  });
+
+  // 2b. Clean Overhead HP + Shield Bars for Living Summons!
+  (state.summons || []).forEach(s => {
+    if (s.hp <= 0) return;
+    const hH = (s.height || 50) * (s.scale || 1);
+    const sp = engine.world2DToScreen(s.x, s.y - hH - 12);
+    const bw = s.kind === 'golem' ? 42 : 30;
+    ctx.fillStyle = 'rgba(0,0,0,0.72)'; ctx.fillRect(sp.x - bw * 0.5, sp.y, bw, 5);
+    ctx.fillStyle = s.team === 'blue' ? '#38bdf8' : '#fb7185';
+    ctx.fillRect(sp.x - bw * 0.5 + 1, sp.y + 1, (bw - 2) * clamp(s.hp / s.maxHp, 0, 1), 3);
+    if (s.shield > 0) {
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(sp.x - bw * 0.5 + 1, sp.y - 2, (bw - 2) * clamp(s.shield / 40, 0, 1), 2);
     }
   });
 
@@ -280,10 +349,22 @@ export function renderHudOverlay(ctx, engine) {
     ctx.beginPath(); ctx.arc(mx + (dh.x / WORLD_W) * mw, my + (dh.y / WORLD_H) * mh, 3.0, 0, Math.PI * 2); ctx.fill();
   });
 
+  // Active Smoke Zones & Summons on Mini-map
+  (state.smokeZones || []).forEach(sz => {
+    ctx.fillStyle = 'rgba(148,163,184,0.34)';
+    ctx.beginPath(); ctx.arc(mx + (sz.x / WORLD_W) * mw, my + (sz.y / WORLD_H) * mh, Math.max(4, (sz.r / WORLD_W) * mw), 0, Math.PI * 2); ctx.fill();
+  });
+  (state.summons || []).forEach(s => {
+    if (s.hp <= 0) return;
+    ctx.fillStyle = s.team === 'blue' ? '#7dd3fc' : '#fca5a5';
+    ctx.fillRect(mx + (s.x / WORLD_W) * mw - 2, my + (s.y / WORLD_H) * mh - 2, 4, 4);
+  });
+
   // Heroes
   state.heroes.forEach(h => {
     if (h.downed) return;
     if (myHero && h.cls === 'archer' && h.stealthMode !== 'none' && h.team !== myHero.team && h.marked <= 0) return;
+    if (myHero && h.cls === 'assassin' && h.inSmokeInvis && h.team !== myHero.team && h.marked <= 0) return;
     ctx.fillStyle = h === myHero ? '#fde047' : (h.team === 'blue' ? '#38bdf8' : '#fb7185');
     ctx.beginPath(); ctx.arc(mx + (h.x / WORLD_W) * mw, my + (h.y / WORLD_H) * mh, h === myHero ? 3.8 : 2.8, 0, Math.PI * 2); ctx.fill();
   });

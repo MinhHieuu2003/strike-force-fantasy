@@ -220,6 +220,62 @@ class SoundEngine {
         this.tone(880, 0.28, 'square', 0.14, 1320, 0.04);
         this.noise(0.32, 650, 'lowpass', 0.24);
         break;
+      case 'dagger':
+        this.noise(0.07, 4200, 'highpass', 0.12);
+        this.tone(760, 0.07, 'triangle', 0.09, 320);
+        break;
+      case 'shuriken':
+        this.noise(0.08, 4800, 'bandpass', 0.11);
+        this.tone(1180, 0.08, 'sine', 0.09, 540);
+        break;
+      case 'katana':
+        this.noise(0.11, 3400, 'highpass', 0.14);
+        this.tone(920, 0.12, 'sawtooth', 0.10, 260);
+        break;
+      case 'katana_parry':
+        this.tone(1480, 0.16, 'square', 0.14, 2220);
+        this.tone(1980, 0.22, 'triangle', 0.13, 1320, 0.04);
+        this.noise(0.14, 3800, 'highpass', 0.16);
+        break;
+      case 'katana_ult':
+        this.noise(0.18, 3600, 'highpass', 0.22);
+        this.tone(1680, 0.14, 'sawtooth', 0.15, 220);
+        this.tone(130, 0.36, 'sine', 0.24, 38, 0.05);
+        break;
+      case 'smoke':
+        this.noise(0.42, 720, 'lowpass', 0.22);
+        this.tone(190, 0.24, 'sine', 0.12, 68);
+        break;
+      case 'shadow_step':
+        this.noise(0.16, 1800, 'bandpass', 0.16);
+        this.tone(420, 0.14, 'sawtooth', 0.12, 980);
+        this.tone(880, 0.12, 'triangle', 0.11, 280, 0.04);
+        break;
+      case 'double_jump':
+        this.noise(0.09, 2600, 'bandpass', 0.11);
+        this.tone(320, 0.12, 'sine', 0.10, 680);
+        break;
+      case 'summon':
+        this.tone(294, 0.24, 'triangle', 0.13, 588);
+        this.tone(440, 0.28, 'sine', 0.12, 880, 0.06);
+        break;
+      case 'golem_slam':
+        this.noise(0.48, 340, 'lowpass', 0.34);
+        this.tone(120, 0.44, 'sawtooth', 0.24, 32);
+        this.tone(72, 0.5, 'sine', 0.30, 24, 0.04);
+        break;
+      case 'wolf_bite':
+        this.noise(0.12, 1600, 'bandpass', 0.14);
+        this.tone(360, 0.11, 'sawtooth', 0.11, 140);
+        break;
+      case 'drake_breath':
+        this.noise(0.32, 1100, 'bandpass', 0.18);
+        this.tone(420, 0.28, 'sawtooth', 0.12, 150);
+        break;
+      case 'skel_boom':
+        this.noise(0.24, 900, 'lowpass', 0.2);
+        this.tone(210, 0.22, 'sawtooth', 0.14, 52);
+        break;
     }
   }
 

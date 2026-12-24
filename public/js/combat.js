@@ -20,6 +20,51 @@ import {
   clamp, rectHitPoint, getHeadPos, getBodyBox,
   hitTerrainSegment, findTouchingLadder, findBranchStairToEnter, findSupportYBelow, resolveSolidBlinkPos, stepHeroPhysics,
 } from './physics.js';
+import {
+  getSummonBox, dissolveOwnerPrimarySummons, dissolveOwnerAllSummons,
+  spawnSummon, damageSummon, updateSummons, triggerColossusSlam,
+} from './summons.js';
+
+function getSummonApi() {
+  return { applyDamage, applyHeal, playSfx, spawnParticles, addShockwave, addText, isRollingDodging };
+}
+
+function hitSummonsInRadius(team, owner, cx, cy, rad, dmg, knockX = 0, knockY = 0) {
+  const api = getSummonApi();
+  for (let i = state.summons.length - 1; i >= 0; i--) {
+    const s = state.summons[i];
+    if (s.team === team || s.hp <= 0) continue;
+    if (Math.hypot(s.x - cx, (s.y - 26) - cy) <= rad) {
+      damageSummon(s, owner, dmg, api, knockX, knockY);
+    }
+  }
+}
+
+function pointToSegmentDist(px, py, x1, y1, x2, y2) {
+  const dx = x2 - x1, dy = y2 - y1;
+  const len2 = dx * dx + dy * dy;
+  if (len2 < 1e-4) return Math.hypot(px - x1, py - y1);
+  const t = clamp(((px - x1) * dx + (py - y1) * dy) / len2, 0, 1);
+  return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+}
+
+function isBackstab(attacker, target) {
+  return !!(attacker && attacker.cls === 'assassin' && target && ((attacker.x - target.x) * target.facing < 0));
+}
+
+export function findAssassinShadowTarget(a, aimWx, aimWy) {
+  const maxR = CLASSES.assassin.ultRange;
+  const valid = state.heroes.filter(en =>
+    en.team !== a.team && !en.downed && en.spawnPrepTimer <= 0 &&
+    !(en.cls === 'archer' && en.stealthMode === 'invisible' && en.marked <= 0) &&
+    !(en.inSmokeInvis && en.marked <= 0) &&
+    Math.hypot(en.x - a.x, en.y - a.y) <= maxR
+  );
+  if (valid.length === 0) return null;
+  return valid.reduce((best, cur) =>
+    Math.hypot(cur.x - aimWx, (cur.y - 36) - aimWy) < Math.hypot(best.x - aimWx, (best.y - 36) - aimWy) ? cur : best
+  , valid[0]);
+}
 
 export function isPracticeInfiniteRes(h) {
   return state.playMode === 'practice' && state.practiceOpts.infRes && h === state.myHero;
@@ -146,6 +191,20 @@ function grantKillRewards(attacker, target, note = '') {
     spawnParticles(attacker.x, attacker.y - 36, 12, '#34d399', 135, 3.8, -90);
   }
 
+  // v9 ASSASSIN PASSIVE (Cuồng Huyết Reset): Kill cuts Q CD by 50%, restores +30 TL & +25% move speed for 2s!
+  if (attacker.cls === 'assassin') {
+    attacker.cdQ = attacker.cdQ * 0.5;
+    attacker.res = Math.min(attacker.maxRes, attacker.res + 30);
+    attacker.assassinKillSpeedTimer = 2.0;
+    spawnParticles(attacker.x, attacker.y - 36, 14, attacker.team === 'blue' ? '#38bdf8' : '#fb7185', 155, 3.8, -60);
+  }
+
+  // v9 SUMMONER NECRONOMICON PASSIVE: Killing an enemy restores +25 MP!
+  if (attacker.cls === 'summoner' && attacker.weaponIdx === 1) {
+    attacker.res = Math.min(attacker.maxRes, attacker.res + 25);
+    spawnParticles(attacker.x, attacker.y - 36, 10, '#c084fc', 120, 3.4, -70);
+  }
+
   const assistedIds = new Set();
   for (const [aidStr, ts] of Object.entries(target.damageLog)) {
     const aid = Number(aidStr);
@@ -160,9 +219,9 @@ function grantKillRewards(attacker, target, note = '') {
   });
   target.damageLog = {};
 
-  if (attacker.cls === 'vanguard' || attacker.cls === 'archer') {
+  if (attacker.cls === 'vanguard' || attacker.cls === 'archer' || attacker.cls === 'assassin') {
     attacker.killBoostTimer = 5.0;
-  } else if (attacker.cls === 'mage') {
+  } else if (attacker.cls === 'mage' || attacker.cls === 'summoner') {
     attacker.res = Math.min(attacker.maxRes, attacker.res + 5);
   }
 
@@ -222,6 +281,9 @@ export function triggerHazardDeath(h, kind) {
   h.blocking = false; h.chargingBow = false; h.spearUltAiming = false;
   h.swordSpinTimer = 0; h.swordDashTimer = 0; h.qEmpowerTimer = 0;
   h.stealthMode = 'none'; h.stealthLevel = 0;
+  h.inSmokeInvis = false; h.smokeBlinded = false; h.katanaCounterTimer = 0; h.katanaUltWindup = 0; h.daggerHit2Timer = 0;
+  h.commandMark = 0; h.bleed = 0;
+  if (h.cls === 'summoner') dissolveOwnerAllSummons(h.id);
 
   if (killer) {
     grantKillRewards(killer, h, isLava ? '🌋' : '🌌');
@@ -234,9 +296,53 @@ export function applyDamage(target, attacker, rawDmg, opts = {}) {
   if (!target || target.downed || state.matchOver) return 0;
   if (target.spawnPrepTimer > 0) return 0;
 
-  // Archer Q (Lộn né): Full i-frames dodging ALL basic attacks AND ALL skills of ALL 4 classes!
+  // Archer Q (Lộn né): Full i-frames dodging ALL basic attacks AND ALL skills of ALL classes!
   if (isRollingDodging(target)) {
     spawnParticles(target.x, target.y - 34, 6, '#5eead4', 95, 3, 20);
+    return 0;
+  }
+
+  // v9 Assassin Katana Q (Phản Đòn — Iaido Counter): Blocks 100% dmg, flashes through attacker + Stun 0.8s + cuts Q CD by 50%!
+  if (target.cls === 'assassin' && target.katanaCounterTimer > 0 && attacker && attacker.team !== target.team && rawDmg > 0 && !opts.isCounter) {
+    target.katanaCounterTimer = 0;
+    target.cdQ = target.cdQ * 0.5;
+    target.smokeRevealTimer = 0.75;
+    const cCol = target.team === 'blue' ? '#38bdf8' : '#fb7185';
+    playSfx('katana_parry');
+    addShockwave({ x: target.x, y: target.y - 34, r: 12, maxR: 86, color: cCol, life: 0.24, maxLife: 0.24 });
+    spawnParticles(target.x, target.y - 34, 18, '#fef08a', 210, 4.2, 60);
+    target.afterimages.push({ x: target.x, y: target.y, color: cCol, life: 0.34, maxLife: 0.34 });
+
+    const dist = Math.hypot(attacker.x - target.x, attacker.y - target.y);
+    const map = getMap(state.activeMapId);
+    const minX = map.bounds ? map.bounds.minX + 12 : 60;
+    const maxX = map.bounds ? map.bounds.maxX - 12 : WORLD_W - 60;
+    const heroH = target.crouching ? HERO_CROUCH_H : HERO_STAND_H;
+
+    if (!attacker.downed && dist <= 300) {
+      const dir = attacker.x >= target.x ? 1 : -1;
+      const wantX = clamp(attacker.x + dir * 52, minX, maxX);
+      const safe = resolveSolidBlinkPos(target.x, target.y, wantX, attacker.y, heroH, state.activeMapId);
+      target.x = safe.x; target.y = safe.y;
+      target.facing = -dir;
+      target.attackAnim = 0.32; target.attackAnimMax = 0.32;
+      addLightningArc([{ x: target.afterimages[target.afterimages.length - 1].x, y: target.y - 34 }, { x: target.x, y: target.y - 34 }], cCol, '#ffffff', 9);
+      attacker.stun = Math.max(attacker.stun, 0.8);
+      attacker.vx = 0;
+      applyDamage(attacker, target, 56, { isCounter: true, noBackstab: true, statusTag: 'CHOÁNG', color: '#fde047' });
+    } else if (!attacker.downed) {
+      // Distant projectile parried -> quick forward flash + high-speed counter blade wave back at shooter!
+      const dir = attacker.x >= target.x ? 1 : -1;
+      const safe = resolveSolidBlinkPos(target.x, target.y, clamp(target.x + dir * 115, minX, maxX), target.y, heroH, state.activeMapId);
+      target.x = safe.x; target.y = safe.y; target.facing = dir;
+      const ang = Math.atan2((attacker.y - 36) - (target.y - 36), attacker.x - target.x);
+      state.projectiles.push({
+        kind: 'katana_wave', team: target.team, owner: target,
+        x: target.x + dir * 24, y: target.y - 36, startX: target.x, startY: target.y - 36, maxDist: 650,
+        vx: Math.cos(ang) * 1240, vy: Math.sin(ang) * 1240, r: 13, dmg: 46, stunDur: 0.8,
+        color: '#fde047', life: 1.0, blocksOnTerrain: true, pierceLeft: 1, hitIds: new Set(), isCounter: true,
+      });
+    }
     return 0;
   }
 
@@ -246,12 +352,14 @@ export function applyDamage(target, attacker, rawDmg, opts = {}) {
     pierceShield = false,
     isHeadshot = false,
     isExecute = false,
-    statusTag = '', // STRICT: ONLY allowed status tags (CHÍ MẠNG, ĐÓNG BĂNG, LÀM CHẬM, THIÊU ĐỐT, GIẢM HỒI MÁU, HẤT TUNG, CHOÁNG, ĐẨY LÙI)!
+    noBackstab = false,
+    statusTag = '', // STRICT: ONLY allowed status tags!
     color = '#fef08a',
   } = opts;
 
   let dmg = rawDmg;
   let finalColor = color;
+  let backstabbed = false;
 
   if (!isExecute && target.marked > 0 && attacker && target.markedByTeam === attacker.team && dmg > 0) {
     dmg = Math.round(dmg * 1.45);
@@ -263,6 +371,17 @@ export function applyDamage(target, attacker, rawDmg, opts = {}) {
     dmg = Math.round(dmg * 1.75);
     finalColor = '#fbbf24';
     playSfx('crit');
+  } else if (!isExecute && !noBackstab && dmg > 0 && isBackstab(attacker, target)) {
+    // v9 Assassin Passive: Backstab +25% Chí Mạng!
+    dmg = Math.round(dmg * 1.25);
+    finalColor = '#fbbf24';
+    backstabbed = true;
+    playSfx('crit');
+  }
+
+  // v9 Summoner Passive (Hộ Mệnh Cộng Sinh): -12% damage taken while within 300px of a living summon!
+  if (!isExecute && target.cls === 'summoner' && target.summonTetherActive && dmg > 0) {
+    dmg = Math.max(1, Math.round(dmg * 0.88));
   }
 
   const incomingFromFront = attacker ? ((attacker.x - target.x) * target.facing >= -8) : true;
@@ -277,8 +396,8 @@ export function applyDamage(target, attacker, rawDmg, opts = {}) {
 
   if (isPracticeGod(target)) {
     const shown = isExecute ? target.hp : dmg;
-    if (shown > 0) addText(target.x, target.y - 70, `-${shown}`, finalColor, isHeadshot ? 15 : 13);
-    if (isHeadshot) addText(target.x, target.y - 88, 'CHÍ MẠNG', '#fbbf24', 13.5);
+    if (shown > 0) addText(target.x, target.y - 70, `-${shown}`, finalColor, (isHeadshot || backstabbed) ? 15 : 13);
+    if (isHeadshot || backstabbed) addText(target.x, target.y - 88, 'CHÍ MẠNG', '#fbbf24', 13.5);
     else if (statusTag) addText(target.x, target.y - 88, statusTag, finalColor, 12);
     target.hitFlash = 0.14;
     return dmg;
@@ -300,10 +419,10 @@ export function applyDamage(target, attacker, rawDmg, opts = {}) {
   }
 
   if (realLost > 0) {
-    addText(target.x, target.y - 70, `-${realLost}`, finalColor, (isHeadshot || isExecute) ? 15 : 13);
-    spawnParticles(target.x, target.y - 38, (isHeadshot || isExecute) ? 16 : 6, finalColor, 150, 3.8);
+    addText(target.x, target.y - 70, `-${realLost}`, finalColor, (isHeadshot || backstabbed || isExecute) ? 15 : 13);
+    spawnParticles(target.x, target.y - 38, (isHeadshot || backstabbed || isExecute) ? 16 : 6, finalColor, 150, 3.8);
   }
-  if (isHeadshot) {
+  if (isHeadshot || backstabbed) {
     addText(target.x, target.y - 88, 'CHÍ MẠNG', '#fbbf24', 13.5);
   } else if (statusTag) {
     addText(target.x, target.y - 88, statusTag, finalColor, 12);
@@ -320,6 +439,9 @@ export function applyDamage(target, attacker, rawDmg, opts = {}) {
     target.spearUltAiming = false; target.spearUltCharge = 0;
     target.swordSpinTimer = 0; target.swordDashTimer = 0; target.qEmpowerTimer = 0;
     target.stealthMode = 'none'; target.stealthLevel = 0; target.crouchStillTimer = 0;
+    target.inSmokeInvis = false; target.smokeBlinded = false; target.katanaCounterTimer = 0; target.katanaUltWindup = 0; target.daggerHit2Timer = 0;
+    target.commandMark = 0; target.bleed = 0;
+    if (target.cls === 'summoner') dissolveOwnerAllSummons(target.id);
     playSfx('kill');
 
     if (attacker && attacker.team !== target.team) {
@@ -375,6 +497,7 @@ function explodeFireball(p) {
       });
     }
   });
+  hitSummonsInRadius(p.team, p.owner, p.x, p.y, 98, 36, Math.sign(p.vx || 1) * 70);
 }
 
 // Helper: Cleric Purple Potion Bottle AoE Splash (triggered on enemy/ally impact OR landing on terrain!)
@@ -400,6 +523,7 @@ function explodeClericPotion(p) {
       applyDamage(other, p.owner, 20, { color: '#c084fc' });
     }
   });
+  hitSummonsInRadius(p.team, p.owner, p.x, p.y, SPLASH_R, 24);
 }
 
 export function findVanguardUltTarget(v, aimWx, aimWy, customMaxRange = null) {
@@ -508,6 +632,7 @@ export function triggerAttack(h, forcedBowPower = null) {
           }
         }
       });
+      hitSummonsInRadius(h.team, h, h.x + h.facing * 42, shoulderY, 72, 40, h.facing * 120);
       if (hitAny && Math.random() < 0.25 && (h.cdQ > 0 || h.cdR > 0)) {
         h.cdQ = Math.max(0, h.cdQ - CLASSES.vanguard.cdQ * 0.25);
         h.cdR = Math.max(0, h.cdR - CLASSES.vanguard.cdR * 0.25);
@@ -538,6 +663,7 @@ export function triggerAttack(h, forcedBowPower = null) {
           }
         }
       });
+      hitSummonsInRadius(h.team, h, h.x + h.facing * 85, shoulderY, 92, 34 + bonusDmg, h.facing * 220);
     } else if (wId === 'hammer') {
       // Passive kept: AoE surrounding smash + 25% 1.0s standing-still STUN!
       h.attackCd = 0.78; h.attackAnim = 0.48; h.attackAnimMax = 0.48;
@@ -565,6 +691,7 @@ export function triggerAttack(h, forcedBowPower = null) {
           }
         }
       });
+      hitSummonsInRadius(h.team, h, slamX, h.y - 24, 148, 62, h.facing * 290, -180);
     }
     return;
   }
@@ -637,6 +764,8 @@ export function triggerAttack(h, forcedBowPower = null) {
           y: clamp(ey, Math.min(blk.y1 ?? blk.y, blk.y2 ?? blk.y), Math.max(blk.y1 ?? blk.y, blk.y2 ?? (blk.y + blk.h))),
         } : { x: ex, y: ey });
       }
+      // Chain lightning also fries nearby enemy summons cleanly!
+      hitSummonsInRadius(h.team, h, pts[pts.length - 1].x, pts[pts.length - 1].y, 175, 32);
       addLightningArc(pts, '#38bdf8', '#ffffff', 9);
       spawnParticles(muzzleX, muzzleY, 9, '#7dd3fc', 135, 3.6, 40);
     }
@@ -670,6 +799,12 @@ export function triggerAttack(h, forcedBowPower = null) {
         if (Math.hypot(other.x - h.x, other.y - h.y) < 185 && !hitTerrainSegment(h.x, shoulderY, other.x, other.y - 36, state.activeMapId)) {
           if (other.team === h.team) applyHeal(other, 22, h);
           else applyDamage(other, h, 20, { knockX: (other.x >= h.x ? 1 : -1) * 325, statusTag: 'ĐẨY LÙI', color: '#6ee7b7' });
+        }
+      });
+      // Cleric Sóng Âm pushes back enemy Golems & Kamikaze Skeletons (even knocking them into Abyss/Lava!)
+      state.summons.forEach(s => {
+        if (s.team !== h.team && s.hp > 0 && Math.hypot(s.x - h.x, s.y - h.y) < 190) {
+          damageSummon(s, h, 24, getSummonApi(), (s.x >= h.x ? 1 : -1) * 360, -140);
         }
       });
     } else if (wId === 'tome_orb') {
@@ -753,14 +888,214 @@ export function triggerAttack(h, forcedBowPower = null) {
         life: 2.9 * lifeMult, blocksOnTerrain: true, spawnX: h.x, spawnY: h.y,
       });
     }
+    return;
+  }
+
+  // 5. ASSASSIN (v9 — Daggers 2-Hit Combo, Ranged Shuriken, Katana 3-Hit w/ 300px Kiếm Khí!)
+  if (h.cls === 'assassin') {
+    if (h.attackCd > 0 || h.katanaCounterTimer > 0 || h.katanaUltWindup > 0) return;
+    if (h.inSmokeInvis) h.smokeRevealTimer = 0.75; // Reveals briefly when attacking from Smoke Bomb!
+    const col = h.team === 'blue' ? '#38bdf8' : '#fb7185';
+
+    if (wId === 'daggers') {
+      h.attackCd = 0.42; h.attackAnim = 0.24; h.attackAnimMax = 0.24;
+      h.daggerHit2Timer = 0.13; // Automatic rapid 2nd dagger strike!
+      playSfx('dagger');
+      addShockwave({ x: h.x + h.facing * 32, y: shoulderY, r: 8, maxR: 46, color: col, life: 0.14, maxLife: 0.14 });
+      state.heroes.forEach(en => {
+        if (en.team !== h.team && !en.downed && Math.abs(en.x - (h.x + h.facing * 34)) < 56 && Math.abs(en.y - h.y) < 62) {
+          if (!hitTerrainSegment(h.x, shoulderY, en.x, en.y - 36, state.activeMapId)) {
+            applyDamage(en, h, 20, { knockX: h.facing * 55, color: col });
+          }
+        }
+      });
+      hitSummonsInRadius(h.team, h, h.x + h.facing * 34, shoulderY, 60, 22, h.facing * 55);
+    } else if (wId === 'shuriken') {
+      // Passive: Ranged Shuriken basic attack!
+      h.attackCd = 0.30; h.attackAnim = 0.20; h.attackAnimMax = 0.20;
+      playSfx('shuriken');
+      state.projectiles.push({
+        kind: 'shuriken', team: h.team, owner: h, x: muzzleX, y: muzzleY,
+        startX: muzzleX, startY: muzzleY, maxDist: 520,
+        vx: Math.cos(h.aimAngle) * 980, vy: Math.sin(h.aimAngle) * 980,
+        r: 7.5, dmg: 22, color: col, life: 1.5, blocksOnTerrain: true,
+        spawnX: h.x, spawnY: h.y,
+      });
+    } else if (wId === 'katana') {
+      // Nhẫn Đao Tam Thức: Medium wide slash (~80% Vanguard reach), every 3rd hit fires 300px Kiếm Khí piercing 1 target!
+      h.attackCd = 0.36; h.attackAnim = 0.26; h.attackAnimMax = 0.26;
+      h.katanaCombo = (h.katanaCombo + 1) % 3;
+      const isThird = h.katanaCombo === 0;
+      playSfx('katana');
+      addShockwave({ x: h.x + h.facing * 48, y: shoulderY, r: 10, maxR: isThird ? 72 : 60, color: isThird ? '#fde047' : col, life: 0.18, maxLife: 0.18 });
+      state.heroes.forEach(en => {
+        const dx = en.x - h.x;
+        if (en.team !== h.team && !en.downed && dx * h.facing > -10 && Math.abs(dx) < 98 && Math.abs(en.y - h.y) < 68) {
+          if (!hitTerrainSegment(h.x, shoulderY, en.x, en.y - 36, state.activeMapId)) {
+            applyDamage(en, h, 34, { knockX: h.facing * 95, color: isThird ? '#fde047' : col });
+          }
+        }
+      });
+      hitSummonsInRadius(h.team, h, h.x + h.facing * 52, shoulderY, 72, 36, h.facing * 95);
+
+      if (isThird) {
+        state.projectiles.push({
+          kind: 'katana_wave', team: h.team, owner: h, x: muzzleX, y: muzzleY,
+          startX: muzzleX, startY: muzzleY, maxDist: 300,
+          vx: Math.cos(h.aimAngle) * 940, vy: Math.sin(h.aimAngle) * 940,
+          r: 12, dmg: 30, color: col, life: 0.9, blocksOnTerrain: true,
+          pierceLeft: 1, hitIds: new Set(), spawnX: h.x, spawnY: h.y,
+        });
+      }
+    }
+    return;
+  }
+
+  // 6. SUMMONER (v9 — Strict 1.5s Basic Attack Cadence applying Ấn Chỉ Huy 3.0s!)
+  if (h.cls === 'summoner') {
+    if (h.attackCd > 0) return;
+    if (!infRes && h.res < 5) return;
+    if (!infRes) h.res -= 5;
+    h.attackCd = 1.50; // Strict 1.5s interval after applying Command Mark — cannot spam!
+    h.attackAnim = 0.30; h.attackAnimMax = 0.30;
+    const col = h.team === 'blue' ? '#38bdf8' : '#f43f5e';
+
+    if (wId === 'runestone') {
+      playSfx('ice');
+      state.projectiles.push({
+        kind: 'rune_stone', team: h.team, owner: h, x: muzzleX, y: muzzleY,
+        startX: muzzleX, startY: muzzleY, maxDist: 560,
+        vx: Math.cos(h.aimAngle) * 740, vy: Math.sin(h.aimAngle) * 740,
+        r: 9, dmg: 28, color: col, life: 1.6, blocksOnTerrain: true,
+        spawnX: h.x, spawnY: h.y,
+      });
+    } else if (wId === 'necronomicon') {
+      playSfx('heal');
+      state.projectiles.push({
+        kind: 'necro_bolt', team: h.team, owner: h, x: muzzleX, y: muzzleY,
+        startX: muzzleX, startY: muzzleY, maxDist: 620,
+        vx: Math.cos(h.aimAngle) * 900, vy: Math.sin(h.aimAngle) * 900,
+        r: 8.5, dmg: 30, color: h.team === 'blue' ? '#7dd3fc' : '#c084fc', life: 1.6, blocksOnTerrain: true,
+        spawnX: h.x, spawnY: h.y,
+      });
+    } else if (wId === 'beast_staff') {
+      playSfx('wolf_bite');
+      state.projectiles.push({
+        kind: 'beast_claw', team: h.team, owner: h, x: muzzleX, y: muzzleY,
+        startX: muzzleX, startY: muzzleY, maxDist: 580,
+        vx: Math.cos(h.aimAngle) * 860, vy: Math.sin(h.aimAngle) * 860,
+        r: 9.5, dmg: 28, color: h.team === 'blue' ? '#5eead4' : '#fb923c', life: 1.6, blocksOnTerrain: true,
+        spawnX: h.x, spawnY: h.y,
+      });
+    }
+    return;
   }
 }
 
 // --- SKILL Q ---
-export function triggerSkillQ(h, inputDirs = null) {
-  if (h.downed || h.stun > 0 || h.freeze > 0 || h.spawnPrepTimer > 0 || state.matchOver || h.cdQ > 0) return;
+export function triggerSkillQ(h, inputDirs = null, aimWx = state.mouse.wx, aimWy = state.mouse.wy) {
+  if (h.downed || h.stun > 0 || h.freeze > 0 || h.spawnPrepTimer > 0 || state.matchOver) return;
   const infRes = isPracticeInfiniteRes(h), noCd = isPracticeNoCd(h);
   const map = getMap(state.activeMapId);
+
+  // Summoner Q2 Recasts (Golem +40 Armor / Spirit Wolf 250px Pounce) can fire while Q is on CD (4s internal recast CD)!
+  if (h.cls === 'summoner') {
+    const wId = CLASSES.summoner.weapons[h.weaponIdx].id;
+    const api = getSummonApi();
+    if (wId === 'runestone') {
+      const myGolem = state.summons.find(s => s.ownerId === h.id && s.kind === 'golem' && s.hp > 0);
+      if (myGolem && h.summonRecastCd <= 0) {
+        if (!infRes && h.res < 15) return;
+        if (!infRes) h.res -= 15;
+        h.summonRecastCd = noCd ? 0.4 : 4.0;
+        myGolem.shield = 40;
+        myGolem.shieldTimer = 2.5;
+        playSfx('shield_wall');
+        addShockwave({ x: myGolem.x, y: myGolem.y - 34, r: 12, maxR: 58, color: '#fde047', life: 0.28, maxLife: 0.28 });
+        return;
+      }
+      if (h.cdQ > 0) return;
+      if (!infRes && h.res < 40) return;
+      if (!infRes) h.res -= 40;
+      if (!noCd) h.cdQ = 13;
+      dissolveOwnerPrimarySummons(h, api, 35, ['golem']);
+      const golem = spawnSummon(h, 'golem', h.x + h.facing * 58, h.y);
+      playSfx('summon');
+      addShockwave({ x: golem.x, y: golem.y - 8, r: 10, maxR: 85, color: h.team === 'blue' ? '#38bdf8' : '#f97316', life: 0.3, maxLife: 0.3 });
+      spawnParticles(golem.x, golem.y - 16, 16, h.team === 'blue' ? '#7dd3fc' : '#fb923c', 165, 4.0, 220);
+      state.heroes.forEach(en => {
+        if (en.team !== h.team && !en.downed && en.spawnPrepTimer <= 0 && Math.hypot(en.x - golem.x, en.y - golem.y) <= 88) {
+          applyDamage(en, h, 18, { knockX: Math.sign(en.x - golem.x || 1) * 95, color: '#fde047' });
+        }
+      });
+      return;
+    } else if (wId === 'necronomicon') {
+      if (h.cdQ > 0) return;
+      if (!infRes && h.res < 35) return;
+      if (!infRes) h.res -= 35;
+      if (!noCd) h.cdQ = 11;
+      dissolveOwnerPrimarySummons(h, api, 35, ['skel_melee', 'skel_archer']);
+      const s1 = spawnSummon(h, 'skel_melee', h.x + h.facing * 46, h.y);
+      const s2 = spawnSummon(h, 'skel_archer', h.x - h.facing * 32, h.y);
+      playSfx('summon');
+      const col = h.team === 'blue' ? '#38bdf8' : '#c084fc';
+      spawnParticles(s1.x, s1.y - 24, 12, col, 130, 3.6, -50);
+      spawnParticles(s2.x, s2.y - 24, 12, col, 130, 3.6, -50);
+      return;
+    } else if (wId === 'beast_staff') {
+      const myWolf = state.summons.find(s => s.ownerId === h.id && s.kind === 'wolf' && s.hp > 0);
+      if (myWolf && h.summonRecastCd <= 0) {
+        if (!infRes && h.res < 10) return;
+        if (!infRes) h.res -= 10;
+        h.summonRecastCd = noCd ? 0.4 : 4.0;
+        const ang = Math.atan2((aimWy - 16) - (myWolf.y - 20), aimWx - myWolf.x);
+        myWolf.facing = Math.cos(ang) >= 0 ? 1 : -1;
+        myWolf.pounceTimer = 0.28;
+        myWolf.pounceVx = Math.cos(ang) * (250 / 0.28);
+        myWolf.pounceVy = Math.min(-120, Math.sin(ang) * 520);
+        myWolf.pounceHitIds = new Set();
+        playSfx('wolf_bite');
+        spawnParticles(myWolf.x, myWolf.y - 20, 12, '#5eead4', 150, 3.6, 40);
+        return;
+      }
+      if (h.cdQ > 0) return;
+      if (!infRes && h.res < 35) return;
+      if (!infRes) h.res -= 35;
+      if (!noCd) h.cdQ = 12;
+      dissolveOwnerPrimarySummons(h, api, 35, ['wolf']);
+      const wolf = spawnSummon(h, 'wolf', h.x + h.facing * 48, h.y);
+      playSfx('summon');
+      spawnParticles(wolf.x, wolf.y - 22, 14, h.team === 'blue' ? '#5eead4' : '#fb7185', 145, 3.8, -40);
+      return;
+    }
+  }
+
+  if (h.cdQ > 0) return;
+
+  // v9 ASSASSIN Q (Bom Khói for Daggers & Shuriken; Phản Đòn Iaido for Katana!)
+  if (h.cls === 'assassin') {
+    const wId = CLASSES.assassin.weapons[h.weaponIdx].id;
+    if (wId === 'katana') {
+      if (!noCd) h.cdQ = 9;
+      h.katanaCounterTimer = 0.85;
+      playSfx('empower');
+      addShockwave({ x: h.x, y: h.y - 34, r: 10, maxR: 52, color: '#fde047', life: 0.24, maxLife: 0.24 });
+      spawnParticles(h.x, h.y - 34, 12, '#fde047', 125, 3.4, -40);
+    } else {
+      // Bom Khói (Daggers & Shuriken): 170px radius, 3.0s, +25 TL, speed boost, stealth inside smoke, enemy vision blur + 25% slow!
+      if (!noCd) h.cdQ = 10;
+      h.res = Math.min(h.maxRes, h.res + 25);
+      h.smokeSpeedTimer = 2.5;
+      h.smokeRevealTimer = 0;
+      state.smokeZones.push({
+        team: h.team, ownerId: h.id, x: h.x, y: h.y - 16, r: 170, life: 3.0, maxLife: 3.0,
+      });
+      playSfx('smoke');
+      addShockwave({ x: h.x, y: h.y - 14, r: 18, maxR: 170, color: h.team === 'blue' ? '#38bdf8' : '#f43f5e', life: 0.36, maxLife: 0.36 });
+      spawnParticles(h.x, h.y - 16, 24, '#64748b', 210, 5.4, -30);
+    }
+    return;
+  }
 
   if (h.cls === 'vanguard') {
     const wId = CLASSES.vanguard.weapons[h.weaponIdx].id;
@@ -864,9 +1199,152 @@ export function triggerSkillQ(h, inputDirs = null) {
 
 // --- ULTIMATE R ---
 export function triggerUltR(h, aimWx = state.mouse.wx, aimWy = state.mouse.wy) {
-  if (h.downed || h.stun > 0 || h.freeze > 0 || h.spawnPrepTimer > 0 || state.matchOver || h.cdR > 0) return;
+  if (h.downed || h.stun > 0 || h.freeze > 0 || h.spawnPrepTimer > 0 || state.matchOver) return;
   const infRes = isPracticeInfiniteRes(h), noCd = isPracticeNoCd(h);
   const map = getMap(state.activeMapId);
+  const minX = map.bounds ? map.bounds.minX + 16 : 60;
+  const maxX = map.bounds ? map.bounds.maxX - 16 : WORLD_W - 60;
+
+  // v9 ASSASSIN SHURIKEN R EARLY RECALL (2nd press of R recalls all 10 embedded shurikens immediately!)
+  if (h.cls === 'assassin' && CLASSES.assassin.weapons[h.weaponIdx].id === 'shuriken' && h.shurikenRecallReady) {
+    let recalledAny = false;
+    state.projectiles.forEach(p => {
+      if (p.kind === 'shuriken_ult' && p.owner === h && !p.recalling) {
+        p.recalling = true;
+        p.stuck = false;
+        p.returnHitIds = new Set();
+        p.life = 1.6;
+        recalledAny = true;
+      }
+    });
+    h.shurikenRecallReady = false;
+    if (recalledAny) {
+      playSfx('shuriken');
+      addShockwave({ x: h.x, y: h.y - 34, r: 10, maxR: 68, color: h.team === 'blue' ? '#38bdf8' : '#fb7185', life: 0.22, maxLife: 0.22 });
+      return;
+    }
+  }
+
+  if (h.cdR > 0) return;
+
+  // v9 ASSASSIN ULTIMATES (3 Distinct Weapon Ultimates!)
+  if (h.cls === 'assassin') {
+    const wId = CLASSES.assassin.weapons[h.weaponIdx].id;
+    const col = h.team === 'blue' ? '#38bdf8' : '#fb7185';
+    if (h.inSmokeInvis) h.smokeRevealTimer = 0.75;
+
+    if (wId === 'daggers') {
+      // Bước Nhảy Bóng Đêm (500px): Blink behind locked target + guaranteed Crit; kill reduces R CD by 50%!
+      const target = findAssassinShadowTarget(h, aimWx, aimWy);
+      if (!target) return;
+      if (!noCd) h.cdR = 15;
+      h.onLadder = false;
+      h.afterimages.push({ x: h.x, y: h.y, color: col, life: 0.42, maxLife: 0.42 });
+      spawnParticles(h.x, h.y - 36, 14, col, 160, 4, 20);
+
+      const wantX = clamp(target.x - target.facing * 42, minX, maxX);
+      const wantY = target.y;
+      const safe = resolveSolidBlinkPos(target.x, target.y, wantX, wantY, h.crouching ? HERO_CROUCH_H : HERO_STAND_H, state.activeMapId);
+      h.x = safe.x; h.y = safe.y;
+      h.vx = 0; h.vy = 0;
+      h.facing = target.x >= h.x ? 1 : -1;
+      h.attackAnim = 0.34; h.attackAnimMax = 0.34;
+
+      playSfx('shadow_step');
+      addShockwave({ x: target.x, y: target.y - 34, r: 12, maxR: 88, color: col, life: 0.26, maxLife: 0.26 });
+      addLightningArc([{ x: h.afterimages[h.afterimages.length - 1].x, y: h.afterimages[h.afterimages.length - 1].y - 34 }, { x: target.x, y: target.y - 34 }], col, '#ffffff', 8);
+
+      const wasAlive = !target.downed;
+      applyDamage(target, h, 58, { isHeadshot: true, noBackstab: true, color: '#fbbf24' });
+      if (wasAlive && target.downed && !noCd) {
+        h.cdR = h.cdR * 0.5; // Kill resets 50% of Shadow Step cooldown!
+      }
+      return;
+    } else if (wId === 'shuriken') {
+      // Vũ Bão Phi Tiêu: Leap up + fan 10 shurikens piercing 1st target -> recall after 0.6s (or 2nd R)!
+      if (!noCd) h.cdR = 16;
+      h.onLadder = false;
+      h.vy = -440;
+      h.onGround = false;
+      h.shurikenRecallReady = true;
+      h.attackAnim = 0.30; h.attackAnimMax = 0.30;
+      playSfx('shuriken');
+      playSfx('double_jump');
+      const sy = h.y - (h.crouching ? HERO_SHOULDER_CROUCH : HERO_SHOULDER_STAND);
+      const sharedCast = { outHits: new Map(), retHits: new Map() };
+      const count = 10;
+      for (let k = 0; k < count; k++) {
+        const frac = (k / (count - 1)) - 0.5;
+        const ang = h.aimAngle + frac * 1.88; // Wide ±54° fan!
+        state.projectiles.push({
+          kind: 'shuriken_ult', team: h.team, owner: h,
+          x: h.x + Math.cos(ang) * 20, y: sy + Math.sin(ang) * 20,
+          startX: h.x, startY: sy, maxDist: 380,
+          vx: Math.cos(ang) * 1040, vy: Math.sin(ang) * 1040,
+          r: 9, color: col, life: 2.6,
+          stuck: false, recalling: false, recallTimer: 0.60,
+          pierceLeft: 1, hitIds: new Set(), returnHitIds: new Set(), castTracker: sharedCast,
+        });
+      }
+      addShockwave({ x: h.x, y: sy, r: 12, maxR: 72, color: col, life: 0.24, maxLife: 0.24 });
+      return;
+    } else if (wId === 'katana') {
+      // Nhất Kiếm Đoạn Không: 0.30s eye-glint windup -> 460px dash (stops on walls) -> 0.45s delayed 3 spatial slashes & <5% execute!
+      if (!noCd) h.cdR = 17;
+      h.onLadder = false;
+      h.katanaUltWindup = 0.30;
+      h.katanaUltAngle = Math.atan2((aimWy) - (h.y - 36), aimWx - h.x);
+      h.facing = Math.cos(h.katanaUltAngle) >= 0 ? 1 : -1;
+      h.vx *= 0.15;
+      playSfx('empower');
+      spawnParticles(h.x, h.y - 36, 14, col, 145, 3.8, 0);
+      return;
+    }
+  }
+
+  // v9 SUMMONER ULTIMATES (Colossus Golem / Army of the Dead / Mythic Drake!)
+  if (h.cls === 'summoner') {
+    const wId = CLASSES.summoner.weapons[h.weaponIdx].id;
+    if (!infRes && h.res < 55) return;
+    if (!infRes) h.res -= 55;
+    const api = getSummonApi();
+    const tx = clamp(aimWx, minX, maxX);
+
+    if (wId === 'runestone') {
+      if (!noCd) h.cdR = 19;
+      const myGolem = state.summons.find(s => s.ownerId === h.id && s.kind === 'golem' && s.hp > 0);
+      if (myGolem) {
+        myGolem.maxHp += 150;
+        myGolem.hp += 150;
+        myGolem.scale = 1.35;
+        myGolem.isColossus = true;
+        myGolem.isUlt = true;
+        myGolem.life = 8.0;
+        myGolem.maxLife = 8.0;
+        triggerColossusSlam(myGolem, h, api);
+      } else {
+        const floorY = findSupportYBelow(tx, aimWy - 16, state.activeMapId);
+        state.golemDrops.push({ ownerId: h.id, team: h.team, x: tx, y: floorY, delay: 0.55, maxDelay: 0.55 });
+        playSfx('summon');
+      }
+      return;
+    } else if (wId === 'necronomicon') {
+      if (!noCd) h.cdR = 18;
+      const floorY = findSupportYBelow(tx, aimWy - 16, state.activeMapId);
+      state.necroPortals.push({ ownerId: h.id, team: h.team, x: tx, y: floorY, life: 1.25, spawnTick: 0.04, remaining: 4 });
+      playSfx('summon');
+      addShockwave({ x: tx, y: floorY - 12, r: 12, maxR: 88, color: h.team === 'blue' ? '#38bdf8' : '#f43f5e', life: 0.34, maxLife: 0.34 });
+      return;
+    } else if (wId === 'beast_staff') {
+      if (!noCd) h.cdR = 20;
+      const hoverY = clamp(aimWy - 135, 130, map.groundY - 135);
+      const drake = spawnSummon(h, 'drake', tx, hoverY, { flying: true, hoverX: tx, hoverY });
+      playSfx('drake_breath');
+      addShockwave({ x: drake.x, y: drake.y - 16, r: 14, maxR: 92, color: h.team === 'blue' ? '#38bdf8' : '#f97316', life: 0.32, maxLife: 0.32 });
+      spawnParticles(drake.x, drake.y - 16, 18, h.team === 'blue' ? '#7dd3fc' : '#fbbf24', 175, 4.2, 20);
+      return;
+    }
+  }
 
   if (h.cls === 'vanguard') {
     const wId = CLASSES.vanguard.weapons[h.weaponIdx].id;
@@ -1071,6 +1549,7 @@ export function applyPlayerControl(h, inp, dt) {
     h.chargingBow = false; h.bowCharge = 0; h.bowStaminaSpent = 0;
     h.spearUltAiming = false; h.spearUltCharge = 0; h.swordSpinTimer = 0; h.qEmpowerTimer = 0;
     h.hammerAway = false;
+    h.katanaCounterTimer = 0; h.katanaUltWindup = 0; h.daggerHit2Timer = 0; h.katanaCombo = 0;
   }
 
   h.blocking = h.cls === 'vanguard' && !h.spearUltAiming && h.swordSpinTimer <= 0 && !h.onLadder && !!inp.block;
@@ -1145,10 +1624,14 @@ export function applyPlayerControl(h, inp, dt) {
         }
       }
 
-      h.crouching = !!inp.crouch && h.onGround && !h.activeStair && h.swordSpinTimer <= 0;
+      h.crouching = !!inp.crouch && h.onGround && !h.activeStair && h.swordSpinTimer <= 0 && h.katanaUltWindup <= 0;
       const spearBoost = (h.cls === 'vanguard' && wId === 'spear' && h.qEmpowerTimer > 0) ? 1.38 : 1.0;
-      const baseSpd = (h.swordSpinTimer > 0 ? 295 : (h.crouching ? 112 : ((h.blocking || h.spearUltAiming) ? 132 : 325))) * spearBoost;
-      const spd = baseSpd * (h.slow > 0 ? 0.58 : 1.0);
+      const assBoost = (h.cls === 'assassin' ? ((h.assassinKillSpeedTimer > 0 ? 1.25 : 1.0) * (h.smokeSpeedTimer > 0 ? 1.28 : 1.0)) : 1.0);
+      const classWalk = h.cls === 'assassin' ? 348 : 325;
+      const stanceMult = h.katanaUltWindup > 0 ? 0.12 : (h.katanaCounterTimer > 0 ? 0.55 : 1.0);
+      const baseSpd = (h.swordSpinTimer > 0 ? 295 : (h.crouching ? 112 : ((h.blocking || h.spearUltAiming) ? 132 : classWalk))) * spearBoost * assBoost * stanceMult;
+      const slowMult = h.slow > 0 ? 0.58 : (h.smokeBlinded ? 0.75 : 1.0);
+      const spd = baseSpd * slowMult;
       if (inp.moveL) h.vx = -spd;
       else if (inp.moveR) h.vx = spd;
       else if (h.activeStair && (inp.up || inp.crouch)) {
@@ -1157,13 +1640,28 @@ export function applyPlayerControl(h, inp, dt) {
         h.vx = (inp.up ? upDir : -upDir) * (spd * 0.86);
       } else h.vx *= Math.pow(0.0008, dt);
 
-      if ((inp.spaceJump || (inp.up && !enteredStairViaUp && !h.activeStair)) && h.onGround) {
+      if (h.onGround) h.airJumpsLeft = 1;
+
+      if ((inp.spaceJump || (inp.up && !enteredStairViaUp && !h.activeStair)) && h.onGround && h.katanaUltWindup <= 0) {
         h.activeStair = null;
         h.vy = JUMP_VEL;
         h.onGround = false;
         h.squashX = 0.86; h.squashY = 1.14;
         playSfx('jump');
         spawnParticles(h.x, h.y, 5, '#cbd5e1', 75, 3, 180);
+      } else if (h.cls === 'assassin' && !h.onGround && !h.onLadder && inp.jumpTap && h.airJumpsLeft > 0 && h.katanaUltWindup <= 0) {
+        // v9 ASSASSIN PASSIVE: Mid-Air Double Jump (costs 15 TL!)
+        const infR = isPracticeInfiniteRes(h);
+        if (infR || h.res >= 15) {
+          if (!infR) h.res -= 15;
+          h.airJumpsLeft = 0;
+          h.vy = JUMP_VEL * 0.94;
+          h.squashX = 0.84; h.squashY = 1.16;
+          playSfx('double_jump');
+          const dCol = h.team === 'blue' ? '#38bdf8' : '#fb7185';
+          addShockwave({ x: h.x, y: h.y - 4, r: 8, maxR: 46, flat: true, color: dCol, life: 0.22, maxLife: 0.22 });
+          spawnParticles(h.x, h.y, 10, dCol, 130, 3.4, 90);
+        }
       }
     }
 
@@ -1197,7 +1695,7 @@ export function applyPlayerControl(h, inp, dt) {
     triggerSkillQ(h, {
       dx: (inp.moveR ? 1 : 0) - (inp.moveL ? 1 : 0),
       dy: (inp.crouch ? 1 : 0) - ((inp.up || inp.spaceJump) ? 1 : 0),
-    });
+    }, inp.mouseWx, inp.mouseWy);
   }
   if (inp.r && !(h.cls === 'vanguard' && wId === 'spear')) {
     triggerUltR(h, inp.mouseWx, inp.mouseWy);
@@ -1230,6 +1728,7 @@ export function buildLocalInput(h) {
     rHeld: !!state.keys['KeyR'],
     rRelease: state.pendingActions.rRelease,
     f: state.pendingActions.f,
+    jumpTap: state.pendingActions.jumpTap,
   };
 }
 
@@ -1247,6 +1746,81 @@ export function updateHero(h, dt, updateBotAI) {
   if (h.ultFloatTimer > 0) h.ultFloatTimer = Math.max(0, h.ultFloatTimer - dt);
   if (h.qEmpowerTimer > 0) h.qEmpowerTimer = Math.max(0, h.qEmpowerTimer - dt);
   if (h.spearThrowAnim > 0) h.spearThrowAnim = Math.max(0, h.spearThrowAnim - dt);
+  if (h.assassinKillSpeedTimer > 0) h.assassinKillSpeedTimer = Math.max(0, h.assassinKillSpeedTimer - dt);
+  if (h.smokeSpeedTimer > 0) h.smokeSpeedTimer = Math.max(0, h.smokeSpeedTimer - dt);
+  if (h.smokeRevealTimer > 0) h.smokeRevealTimer = Math.max(0, h.smokeRevealTimer - dt);
+  if (h.katanaCounterTimer > 0) h.katanaCounterTimer = Math.max(0, h.katanaCounterTimer - dt);
+  if (h.summonRecastCd > 0) h.summonRecastCd = Math.max(0, h.summonRecastCd - dt);
+  if (h.commandMark > 0) h.commandMark = Math.max(0, h.commandMark - dt);
+  if (h.onLadder) h.airJumpsLeft = 1;
+
+  // v9 Assassin Dual Daggers: Automatic 2nd rapid strike!
+  if (h.daggerHit2Timer > 0 && !h.downed) {
+    h.daggerHit2Timer = Math.max(0, h.daggerHit2Timer - dt);
+    if (h.daggerHit2Timer <= 0 && h.stun <= 0 && h.freeze <= 0) {
+      const sy = h.y - (h.crouching ? HERO_SHOULDER_CROUCH : HERO_SHOULDER_STAND);
+      const col = h.team === 'blue' ? '#7dd3fc' : '#fca5a5';
+      h.attackAnim = 0.22; h.attackAnimMax = 0.22;
+      playSfx('dagger');
+      addShockwave({ x: h.x + h.facing * 38, y: sy, r: 8, maxR: 50, color: col, life: 0.14, maxLife: 0.14 });
+      state.heroes.forEach(en => {
+        if (en.team !== h.team && !en.downed && Math.abs(en.x - (h.x + h.facing * 36)) < 58 && Math.abs(en.y - h.y) < 62) {
+          if (!hitTerrainSegment(h.x, sy, en.x, en.y - 36, state.activeMapId)) {
+            applyDamage(en, h, 22, { knockX: h.facing * 75, color: col });
+          }
+        }
+      });
+      hitSummonsInRadius(h.team, h, h.x + h.facing * 36, sy, 62, 24, h.facing * 75);
+    }
+  }
+
+  // v9 Assassin Katana R Windup (0.30s) -> 460px Lightning Flash Dash (stops on solid walls!) + 0.45s Delayed 3 Spatial Slashes!
+  if (h.katanaUltWindup > 0 && !h.downed) {
+    h.katanaUltWindup = Math.max(0, h.katanaUltWindup - dt);
+    if (h.katanaUltWindup <= 0 && h.stun <= 0 && h.freeze <= 0) {
+      const startX = h.x, startY = h.y;
+      const minX = map.bounds ? map.bounds.minX + 14 : 60;
+      const maxX = map.bounds ? map.bounds.maxX - 14 : WORLD_W - 60;
+      const wantX = clamp(startX + Math.cos(h.katanaUltAngle) * 460, minX, maxX);
+      const wantY = clamp(startY + Math.sin(h.katanaUltAngle) * 460, 140, map.groundY - 4);
+      const heroH = h.crouching ? HERO_CROUCH_H : HERO_STAND_H;
+      const safeEnd = resolveSolidBlinkPos(startX, startY, wantX, wantY, heroH, state.activeMapId);
+
+      // Leave razor-sharp shadow trail along the 460px dash
+      const col = h.team === 'blue' ? '#38bdf8' : '#f43f5e';
+      for (let k = 0; k < 4; k++) {
+        const f = k / 4;
+        h.afterimages.push({ x: startX + (safeEnd.x - startX) * f, y: startY + (safeEnd.y - startY) * f, color: col, life: 0.42, maxLife: 0.42 });
+      }
+      h.x = safeEnd.x; h.y = safeEnd.y;
+      h.vx = Math.cos(h.katanaUltAngle) * 140;
+      h.vy = Math.min(0, Math.sin(h.katanaUltAngle) * 120);
+      h.attackAnim = 0.34; h.attackAnimMax = 0.34;
+      playSfx('katana_ult');
+      if (h === state.myHero) state.screenShake = Math.max(state.screenShake, 9);
+
+      const y1 = startY - 34, y2 = safeEnd.y - 34;
+      addLightningArc([{ x: startX, y: y1 }, { x: safeEnd.x, y: y2 }], col, '#ffffff', 11);
+
+      // Pass-through dash damage
+      state.heroes.forEach(en => {
+        if (en.team !== h.team && !en.downed && en.spawnPrepTimer <= 0 && pointToSegmentDist(en.x, en.y - 34, startX, y1, safeEnd.x, y2) <= 58) {
+          applyDamage(en, h, 34, { pierceShield: true, noBackstab: true, color: col });
+        }
+      });
+      state.summons.forEach(s => {
+        if (s.team !== h.team && s.hp > 0 && pointToSegmentDist(s.x, s.y - 24, startX, y1, safeEnd.x, y2) <= 62) {
+          damageSummon(s, h, 38, getSummonApi());
+        }
+      });
+
+      // Schedule 0.45s delayed 3-slash dimensional explosion along the exact dash vector!
+      state.katanaRifts.push({
+        team: h.team, ownerId: h.id, x1: startX, y1, x2: safeEnd.x, y2,
+        delay: 0.45, burstLife: 0.42, detonated: false,
+      });
+    }
+  }
 
   // Sword Q short thrust dash hit detection
   if (h.swordDashTimer > 0) {
@@ -1283,6 +1857,7 @@ export function updateHero(h, dt, updateBotAI) {
           applyDamage(en, h, tickDmg, { knockX: dir * 55, color: prog > 0.6 ? '#fde047' : '#38bdf8' });
         }
       });
+      hitSummonsInRadius(h.team, h, h.x, h.y - 32, 118, tickDmg);
     }
   }
 
@@ -1319,8 +1894,17 @@ export function updateHero(h, dt, updateBotAI) {
     h.poisonTick -= dt;
     if (h.poisonTick <= 0 && !h.downed) {
       h.poisonTick = 0.65;
-      applyDamage(h, h.poisonSource, 11, { color: '#c084fc' });
+      applyDamage(h, h.poisonSource, 11, { color: '#c084fc', noBackstab: true });
       spawnParticles(h.x, h.y - 38, 3, '#a855f7', 42, 2.8, -55);
+    }
+  }
+  if (h.bleed > 0) {
+    h.bleed = Math.max(0, h.bleed - dt);
+    h.bleedTick -= dt;
+    if (h.bleedTick <= 0 && !h.downed) {
+      h.bleedTick = 0.62;
+      applyDamage(h, h.bleedSource, 7, { color: '#fb7185', noBackstab: true });
+      spawnParticles(h.x, h.y - 34, 3, '#f43f5e', 45, 2.8, 120);
     }
   }
 
@@ -1341,8 +1925,10 @@ export function updateHero(h, dt, updateBotAI) {
       h.maxRes = def.maxRes; h.res = def.maxRes;
       h.x = sp.xMin + Math.random() * (sp.xMax - sp.xMin);
       h.y = sp.y; h.vx = 0; h.vy = 0;
-      h.stun = 0; h.freeze = 0; h.slow = 0; h.burn = 0; h.poison = 0; h.antiHeal = 0; h.marked = 0;
+      h.stun = 0; h.freeze = 0; h.slow = 0; h.burn = 0; h.poison = 0; h.bleed = 0; h.antiHeal = 0; h.marked = 0; h.commandMark = 0;
       h.qEmpowerTimer = 0; h.swordSpinTimer = 0; h.spearUltAiming = false; h.spearUltCharge = 0; h.hammerAway = false;
+      h.airJumpsLeft = 1; h.inSmokeInvis = false; h.smokeBlinded = false; h.smokeRevealTimer = 0; h.smokeSpeedTimer = 0;
+      h.katanaCounterTimer = 0; h.katanaUltWindup = 0; h.daggerHit2Timer = 0; h.katanaCombo = 0; h.shurikenRecallReady = false; h.summonRecastCd = 0;
       h.longAmmo = 1; h.longReload = 0; h.xbowAmmo = 4; h.xbowReload = 0; h.shortAmmo = 8; h.shortReload = 0;
       h.damageLog = {}; h.lastDamagedBy = null;
       if (state.playMode === '3v3') {
@@ -1370,13 +1956,13 @@ export function updateHero(h, dt, updateBotAI) {
   if (h === state.myHero) {
     const localInp = buildLocalInput(h);
     applyPlayerControl(h, localInp, dt);
-    state.pendingActions = { q: false, r: false, rRelease: false, f: false, tapAttack: false, bowRelease: false };
+    state.pendingActions = { q: false, r: false, rRelease: false, f: false, tapAttack: false, bowRelease: false, jumpTap: false };
   } else if (!h.isBot && h.clientId) {
     const rInp = state.remoteInputs.get(h.clientId);
     if (rInp) {
       applyPlayerControl(h, rInp, dt);
       rInp.q = false; rInp.r = false; rInp.rRelease = false; rInp.f = false;
-      rInp.tapAttack = false; rInp.bowRelease = false;
+      rInp.tapAttack = false; rInp.bowRelease = false; rInp.jumpTap = false;
     }
   } else {
     updateBotAI(h, dt);
@@ -1394,10 +1980,12 @@ export function updateHero(h, dt, updateBotAI) {
     h.res = h.maxRes;
   } else if (def.resType === 'stamina') {
     const isStill = Math.abs(h.vx) < 18 && h.onGround;
-    const rate = (isStill || h.crouching || h.killBoostTimer > 0) ? 5 : 2;
+    const baseRate = (isStill || h.crouching || h.killBoostTimer > 0) ? 5 : 2;
+    const rate = h.cls === 'assassin' ? baseRate * 1.25 : baseRate; // Assassin +25% faster Stamina regen!
     if (!h.chargingBow) h.res = Math.min(h.maxRes, h.res + rate * dt);
   } else {
-    h.res = Math.min(h.maxRes, h.res + (h.cls === 'mage' ? 6.5 : 7.0) * dt);
+    const mpRate = h.cls === 'summoner' ? 7.5 : (h.cls === 'mage' ? 6.5 : 7.0);
+    h.res = Math.min(h.maxRes, h.res + mpRate * dt);
   }
   if (isPracticeNoCd(h)) { h.cdQ = 0; h.cdR = 0; h.cdStealth = 0; }
 
@@ -1494,6 +2082,76 @@ export function updateCombatSystems(dt) {
     }
   }
 
+  // v9 ASSASSIN Q: SMOKE ZONES (170px radius, 3.0s — Friendly Assassin Invisible inside until attack; Enemy blurred vision + 25% slow!)
+  state.heroes.forEach(h => {
+    h.inSmokeInvis = false;
+    h.smokeBlinded = false;
+  });
+  for (let i = state.smokeZones.length - 1; i >= 0; i--) {
+    const sz = state.smokeZones[i];
+    sz.life -= dt;
+    if (sz.life <= 0) { state.smokeZones.splice(i, 1); continue; }
+    state.heroes.forEach(h => {
+      if (h.downed) return;
+      if (Math.hypot(h.x - sz.x, (h.y - 32) - sz.y) <= sz.r) {
+        if (h.team === sz.team && h.cls === 'assassin' && h.smokeRevealTimer <= 0 && h.marked <= 0) {
+          h.inSmokeInvis = true;
+        } else if (h.team !== sz.team && h.spawnPrepTimer <= 0 && !isRollingDodging(h)) {
+          // Enemies stepping into smoke have blurred vision & 25% slow (unless the Assassin was marked by Archer!)
+          const ownerMarked = state.heroes.some(a => a.id === sz.ownerId && a.marked > 0);
+          if (!ownerMarked) h.smokeBlinded = true;
+        }
+      }
+    });
+  }
+
+  // v9 ASSASSIN KATANA R: DELAYED 0.45s 3-SLASH DIMENSIONAL RIFTS + <5% HP INSTANT EXECUTE!
+  for (let i = state.katanaRifts.length - 1; i >= 0; i--) {
+    const kr = state.katanaRifts[i];
+    if (!kr.detonated) {
+      kr.delay -= dt;
+      if (kr.delay <= 0) {
+        kr.detonated = true;
+        const owner = state.heroes.find(h => h.id === kr.ownerId) || null;
+        const col = kr.team === 'blue' ? '#38bdf8' : '#f43f5e';
+        playSfx('katana_ult');
+        if (state.myHero && Math.abs(state.myHero.x - (kr.x1 + kr.x2) * 0.5) < 750) state.screenShake = Math.max(state.screenShake, 10);
+        // 3 blazing spatial slash bursts spaced along the dash path!
+        for (let k = 0; k < 3; k++) {
+          const t = (k + 0.5) / 3;
+          const rx = kr.x1 + (kr.x2 - kr.x1) * t;
+          const ry = kr.y1 + (kr.y2 - kr.y1) * t;
+          addShockwave({ x: rx, y: ry, r: 10, maxR: 78, color: col, life: 0.28, maxLife: 0.28 });
+          spawnParticles(rx, ry, 14, '#fef08a', 210, 4.4, 30);
+        }
+        state.heroes.forEach(en => {
+          if (en.team !== kr.team && !en.downed && en.spawnPrepTimer <= 0 && pointToSegmentDist(en.x, en.y - 34, kr.x1, kr.y1, kr.x2, kr.y2) <= 68) {
+            if (isRollingDodging(en)) { applyDamage(en, owner, 72); return; }
+            const shouldExec = (en.hp / en.maxHp) < 0.05 || ((en.hp - 72) / en.maxHp) < 0.05;
+            if (shouldExec) {
+              playSfx('execute');
+              addReviveBeam(en.x, en.y);
+              applyDamage(en, owner, 9999, { isExecute: true, pierceShield: true, color: '#f43f5e' });
+            } else {
+              applyDamage(en, owner, 72, { pierceShield: true, noBackstab: true, color: col });
+            }
+          }
+        });
+        state.summons.forEach(s => {
+          if (s.team !== kr.team && s.hp > 0 && pointToSegmentDist(s.x, s.y - 24, kr.x1, kr.y1, kr.x2, kr.y2) <= 72) {
+            damageSummon(s, owner, 76, getSummonApi());
+          }
+        });
+      }
+    } else {
+      kr.burstLife -= dt;
+      if (kr.burstLife <= 0) state.katanaRifts.splice(i, 1);
+    }
+  }
+
+  // v9 SUMMONER CREATURES UPDATE (Golem, Skeletons, Kamikaze, Spirit Wolf, Mythic Drake!)
+  updateSummons(dt, getSummonApi());
+
   // Cleric Heal Circles
   state.healCircles.forEach(c => {
     c.life -= dt; c.tick -= dt;
@@ -1553,6 +2211,12 @@ export function updateCombatSystems(dt) {
           });
         }
       });
+      // Blizzard also chills & clears enemy Summons!
+      state.summons.forEach(s => {
+        if (s.team !== bz.team && s.hp > 0 && Math.abs(s.x - bz.x) <= bz.halfW && s.y > cloudY) {
+          damageSummon(s, bz.owner, tickDmg + 6, getSummonApi());
+        }
+      });
     }
   });
   state.blizzardZones = state.blizzardZones.filter(bz => bz.life > 0);
@@ -1582,6 +2246,11 @@ export function updateCombatSystems(dt) {
           if (en.team !== ts.team && !en.downed && en.spawnPrepTimer <= 0 && Math.abs(en.x - ts.x) <= 78) {
             directHits.push(en);
             applyDamage(en, ts.owner, 64, { pierceShield: true, color: '#e879f9' });
+          }
+        });
+        state.summons.forEach(s => {
+          if (s.team !== ts.team && s.hp > 0 && Math.abs(s.x - ts.x) <= 92) {
+            damageSummon(s, ts.owner, 68, getSummonApi());
           }
         });
 
@@ -1623,7 +2292,31 @@ export function updateCombatSystems(dt) {
       }
     }
 
-    // Flame / Ice / Holy / Potion trail particles
+    // v9 Assassin Shuriken R (Vũ Bão Phi Tiêu): Embed -> Wait 0.6s -> Rip Straight Back Toward Assassin!
+    if (p.kind === 'shuriken_ult') {
+      if (!p.recalling) {
+        p.recallTimer -= dt;
+        if (p.recallTimer <= 0) {
+          p.recalling = true;
+          p.stuck = false;
+          p.returnHitIds = new Set();
+          p.life = 1.6;
+          if (p.owner) p.owner.shurikenRecallReady = false;
+        }
+      }
+      if (p.recalling) {
+        if (!p.owner || p.owner.downed) { state.projectiles.splice(i, 1); continue; }
+        const tx = p.owner.x, ty = p.owner.y - 34;
+        const dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy) || 1;
+        if (d < 28) { state.projectiles.splice(i, 1); continue; }
+        p.vx = (dx / d) * 1420;
+        p.vy = (dy / d) * 1420;
+      } else if (p.stuck) {
+        p.vx = 0; p.vy = 0;
+      }
+    }
+
+    // Flame / Ice / Holy / Potion / Drake trail particles
     if (p.kind === 'fireball' || p.kind === 'meteor') {
       if (Math.random() < 0.85) {
         state.particles.push({
@@ -1676,39 +2369,54 @@ export function updateCombatSystems(dt) {
       spawnParticles(p.x, p.y, 12, '#fb7185', 140, 3.8, 120);
     }
 
-    // Mage Fireball & Icebolt fixed max travel distance (Fireball explodes as normal; Icebolt dissipates into frost!)
-    if (!remove && p.maxDist && (p.kind === 'fireball' || p.kind === 'icebolt')) {
+    // Mage Fireball & Icebolt & Assassin/Summoner fixed max travel distance!
+    if (!remove && p.maxDist && !p.recalling && !p.stuck) {
       if (Math.hypot(p.x - p.startX, p.y - p.startY) >= p.maxDist) {
         if (p.kind === 'fireball') {
           explodeFireball(p);
-        } else {
-          spawnParticles(p.x, p.y, 7, '#bae6fd', 78, 2.8, 30);
+          state.projectiles.splice(i, 1);
+          continue;
+        } else if (p.kind === 'shuriken_ult') {
+          p.stuck = true; p.vx = 0; p.vy = 0;
+        } else if (p.kind === 'icebolt' || p.kind === 'shuriken' || p.kind === 'katana_wave' || p.kind === 'rune_stone' || p.kind === 'necro_bolt' || p.kind === 'beast_claw') {
+          spawnParticles(p.x, p.y, 7, p.color || '#bae6fd', 78, 2.8, 30);
+          state.projectiles.splice(i, 1);
+          continue;
         }
-        state.projectiles.splice(i, 1);
-        continue;
       }
     }
 
-    // Terrain & Waist-High Cover collision
+    // Terrain & Waist-High Cover collision (Recalling R Shurikens rip back through everything!)
     const ignoreOrigin = p.spawnX ? { x: p.spawnX, y: p.spawnY } : null;
-    if (!remove && p.blocksOnTerrain && hitTerrainSegment(prevX, prevY, p.x, p.y, state.activeMapId, true, ignoreOrigin)) {
-      if (p.kind === 'cleric_orb') {
+    if (!remove && !p.recalling && !p.stuck && (p.blocksOnTerrain || p.kind === 'shuriken_ult') && hitTerrainSegment(prevX, prevY, p.x, p.y, state.activeMapId, true, ignoreOrigin)) {
+      if (p.kind === 'shuriken_ult') {
+        p.x = prevX; p.y = prevY; p.stuck = true; p.vx = 0; p.vy = 0;
+        spawnParticles(p.x, p.y, 5, p.color || '#38bdf8', 90, 2.6, 80);
+      } else if (p.kind === 'cleric_orb') {
         explodeClericPotion(p);
         state.projectiles.splice(i, 1);
         continue;
-      }
-      if (p.kind === 'hammer_q') {
+      } else if (p.kind === 'hammer_q') {
         dropHammerOnGround(p.owner, prevX, prevY, p.vx);
         state.projectiles.splice(i, 1);
         continue;
-      }
-      if (p.kind === 'fireball') {
+      } else if (p.kind === 'fireball') {
         explodeFireball(p);
         state.projectiles.splice(i, 1);
         continue;
+      } else if (p.kind === 'drake_fire') {
+        addShockwave({ x: p.x, y: p.y, r: 8, maxR: 75, color: p.color, life: 0.24, maxLife: 0.24 });
+        spawnParticles(p.x, p.y, 12, p.color, 150, 3.8, 80);
+        state.heroes.forEach(en => {
+          if (en.team !== p.team && !en.downed && Math.hypot(en.x - p.x, (en.y - 34) - p.y) <= 78) {
+            applyDamage(en, p.owner, p.dmg, { color: p.color });
+          }
+        });
+        remove = true;
+      } else {
+        remove = true;
+        spawnParticles(p.x, p.y, 7, '#cbd5e1', 110, 3.2, 200);
       }
-      remove = true;
-      spawnParticles(p.x, p.y, 7, '#cbd5e1', 110, 3.2, 200);
     }
 
     if (p.kind === 'meteor') {
@@ -1757,7 +2465,47 @@ export function updateCombatSystems(dt) {
       }
     }
 
-    if (!remove && p.kind !== 'meteor' && p.kind !== 'bounce_heal') {
+    // Enemy Projectiles hitting Summons (Golem blocks normal projectiles; Crossbow pierceShield & Archer R pierceAll pass through!)
+    if (!remove && p.kind !== 'meteor' && p.kind !== 'bounce_heal' && !p.stuck && state.summons.length > 0) {
+      const api = getSummonApi();
+      for (let si = state.summons.length - 1; si >= 0; si--) {
+        const sm = state.summons[si];
+        if (sm.team === p.team || sm.hp <= 0) continue;
+        if (!rectHitPoint(getSummonBox(sm), p.x, p.y, p.r * 0.85)) continue;
+        if (p.kind === 'fireball') {
+          explodeFireball(p);
+          remove = true;
+          break;
+        } else if (p.kind === 'cleric_orb') {
+          explodeClericPotion(p);
+          remove = true;
+          break;
+        } else if (p.kind === 'hammer_q') {
+          damageSummon(sm, p.owner, p.dmg, api, Math.sign(p.vx) * 140);
+          dropHammerOnGround(p.owner, p.x, p.y, p.vx);
+          remove = true;
+          break;
+        } else if (p.kind === 'shuriken_ult') {
+          const hitMap = p.recalling ? p.returnHitIds : p.hitIds;
+          const key = `S_${sm.id}`;
+          if (!hitMap.has(key)) {
+            hitMap.add(key);
+            damageSummon(sm, p.owner, p.recalling ? 26 : 18, api);
+          }
+          continue;
+        } else {
+          const sDmg = p.dmg || (p.kind === 'icebolt' ? 24 : (p.kind === 'holy_beam' ? 26 : 24));
+          damageSummon(sm, p.owner, sDmg, api, Math.sign(p.vx || 1) * 55);
+          // Crossbow (pierceShield) & Archer R (pierceAll) & Spear R pierce straight through Golem!
+          if (!p.pierceShield && !p.pierceAll && p.kind !== 'katana_wave') {
+            remove = true;
+            break;
+          }
+        }
+      }
+    }
+
+    if (!remove && p.kind !== 'meteor' && p.kind !== 'bounce_heal' && !p.stuck) {
       for (const en of state.heroes) {
         if (en.team === p.team || en.downed) continue;
         if (p.kind === 'spear_ult' && p.targetId && en.id !== p.targetId) continue;
@@ -1767,7 +2515,79 @@ export function updateCombatSystems(dt) {
         const hitBody = rectHitPoint(getBodyBox(en), p.x, p.y, p.r * 0.75);
         if (!hitHead && !hitBody) continue;
 
-        if (p.kind === 'hammer_q') {
+        if (p.kind === 'shuriken') {
+          applyDamage(en, p.owner, p.dmg, { knockX: Math.sign(p.vx) * 42, color: p.color });
+          remove = true;
+        } else if (p.kind === 'shuriken_ult') {
+          if (p.recalling) {
+            if (!p.returnHitIds.has(en.id)) {
+              p.returnHitIds.add(en.id);
+              const cnt = (p.castTracker?.retHits.get(en.id) || 0) + 1;
+              if (p.castTracker) p.castTracker.retHits.set(en.id, cnt);
+              if (cnt <= 3) {
+                applyDamage(en, p.owner, 26, { pierceShield: true, noBackstab: true, color: '#fde047' });
+              }
+            }
+          } else if (!p.hitIds.has(en.id)) {
+            p.hitIds.add(en.id);
+            const cnt = (p.castTracker?.outHits.get(en.id) || 0) + 1;
+            if (p.castTracker) p.castTracker.outHits.set(en.id, cnt);
+            if (cnt <= 3) {
+              applyDamage(en, p.owner, 18, { noBackstab: true, color: p.color });
+            }
+            if (p.pierceLeft > 0) p.pierceLeft -= 1;
+            else { p.stuck = true; p.vx = 0; p.vy = 0; }
+          }
+          continue;
+        } else if (p.kind === 'katana_wave') {
+          if (!p.hitIds.has(en.id)) {
+            p.hitIds.add(en.id);
+            if (p.stunDur && !isRollingDodging(en)) { en.stun = Math.max(en.stun, p.stunDur); en.vx = 0; }
+            applyDamage(en, p.owner, p.dmg, {
+              knockX: Math.sign(p.vx) * 85,
+              isCounter: !!p.isCounter,
+              statusTag: p.stunDur ? 'CHOÁNG' : '',
+              color: p.color,
+            });
+            if (p.pierceLeft > 0) { p.pierceLeft -= 1; continue; }
+            remove = true;
+          } else continue;
+        } else if (p.kind === 'rune_stone' || p.kind === 'necro_bolt' || p.kind === 'beast_claw') {
+          // v9 SUMMONER BASIC ATTACKS: Apply Ấn Chỉ Huy (3.0s) + weapon bonus effect!
+          if (!isRollingDodging(en) && p.owner) {
+            en.commandMark = 3.0;
+            en.commandMarkOwnerId = p.owner.id;
+          }
+          if (p.kind === 'rune_stone') {
+            if (!isRollingDodging(en)) en.slow = Math.max(en.slow, 1.0);
+            applyDamage(en, p.owner, p.dmg, { statusTag: 'LÀM CHẬM', color: p.color });
+          } else if (p.kind === 'necro_bolt') {
+            const dealt = applyDamage(en, p.owner, p.dmg, { color: p.color });
+            if (dealt > 0 && p.owner && !p.owner.downed) applyHeal(p.owner, 5, p.owner);
+          } else if (p.kind === 'beast_claw') {
+            applyDamage(en, p.owner, p.dmg, { color: p.color });
+            if (p.owner && Math.random() < 0.25) {
+              state.summons.forEach(s => {
+                if (s.ownerId === p.owner.id && (s.kind === 'wolf' || s.kind === 'drake')) {
+                  s.frenzyTimer = Math.max(s.frenzyTimer, 2.0);
+                }
+              });
+            }
+          }
+          remove = true;
+        } else if (p.kind === 'bone_arrow') {
+          applyDamage(en, p.owner, p.dmg, { knockX: Math.sign(p.vx) * 35, color: p.color });
+          remove = true;
+        } else if (p.kind === 'drake_fire') {
+          addShockwave({ x: p.x, y: p.y, r: 8, maxR: 75, color: p.color, life: 0.24, maxLife: 0.24 });
+          spawnParticles(p.x, p.y, 12, p.color, 150, 3.8, 80);
+          state.heroes.forEach(o => {
+            if (o.team !== p.team && !o.downed && Math.hypot(o.x - p.x, (o.y - 34) - p.y) <= 78) {
+              applyDamage(o, p.owner, p.dmg, { color: p.color });
+            }
+          });
+          remove = true;
+        } else if (p.kind === 'hammer_q') {
           if (!isRollingDodging(en)) {
             en.slow = Math.max(en.slow, 2.6);
             applyDamage(en, p.owner, p.dmg, { knockX: Math.sign(p.vx) * 140, statusTag: 'LÀM CHẬM', color: '#fbbf24' });

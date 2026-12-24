@@ -10,6 +10,7 @@ import { getMap } from './maps.js';
 import { state } from './state.js';
 import { clamp } from './physics.js';
 import { drawHero2D } from './characters2d.js';
+import { drawSummon2D } from './summons.js';
 
 function createGlowSprite(inner, mid, size = 64) {
   const c = document.createElement('canvas');
@@ -82,6 +83,8 @@ export class Arena2DEngine {
       stormTop: createCloudPuffSprite('rgba(99,102,241,0.78)', 'rgba(49,46,129,0.88)', 'rgba(23,23,54,0.92)'),
       stormDark: createCloudPuffSprite('rgba(55,48,107,0.90)', 'rgba(30,27,75,0.94)', 'rgba(15,15,38,0.96)'),
       stormFlash: createCloudPuffSprite('rgba(250,245,255,0.95)', 'rgba(192,132,252,0.82)', 'rgba(99,102,241,0.45)'),
+      smokeDark: createCloudPuffSprite('rgba(51,65,85,0.88)', 'rgba(30,41,59,0.92)', 'rgba(15,23,42,0.94)'),
+      smokeMid: createCloudPuffSprite('rgba(100,116,139,0.72)', 'rgba(51,65,85,0.80)', 'rgba(30,41,59,0.82)'),
     };
 
     // Deterministic ambient particle seeds per biome (zero per-frame allocations!)
@@ -227,26 +230,34 @@ export class Arena2DEngine {
     this.drawLivingAtmosphere(ctx, map, time);
 
     // =========================================================================
-    // LAYER 3: GROUND DECALS (Heal Circles, Health Pickups, Dropped Vanguard Hammers!)
+    // LAYER 3: GROUND DECALS (Heal Circles, Portals, Golem Drops, Pickups, Hammers!)
     // =========================================================================
     this.drawHealCircles(ctx, time);
+    this.drawNecroPortals(ctx, time);
+    this.drawGolemDrops(ctx, time);
     this.drawHealthPickups(ctx, time);
     this.drawDroppedHammers(ctx, time);
 
     // =========================================================================
-    // LAYER 4: 2D INK CEL-SHADED HEROES (Y-sorted cleanly!)
+    // LAYER 4: 2D INK CEL-SHADED HEROES & SUMMONS (Y-sorted cleanly!)
     // =========================================================================
-    const sortedHeroes = [...state.heroes].sort((a, b) => a.y - b.y);
-    for (const h of sortedHeroes) {
-      drawHero2D(ctx, h, time, this.glows);
+    const drawables = [
+      ...state.heroes.map(h => ({ y: h.y, kind: 'hero', obj: h })),
+      ...(state.summons || []).map(s => ({ y: s.y, kind: 'summon', obj: s })),
+    ].sort((a, b) => a.y - b.y);
+    for (const d of drawables) {
+      if (d.kind === 'hero') drawHero2D(ctx, d.obj, time, this.glows);
+      else drawSummon2D(ctx, d.obj, time, this.glows);
     }
 
     // =========================================================================
-    // LAYER 5: ADDITIVE COMBAT VFX (Projectiles, Clouds, Snow, Thick Lightning, Sparks!)
+    // LAYER 5: ADDITIVE COMBAT VFX (Smoke Clouds, Katana Rifts, Projectiles, Storms, Sparks!)
     // =========================================================================
+    this.drawSmokeZones(ctx, time);
     this.drawBlizzards(ctx, time);
     this.drawThunderstorms(ctx, time);
     this.drawProjectiles(ctx, time);
+    this.drawKatanaRifts(ctx, time);
     this.drawLightningArcs(ctx, time);
     this.drawReviveBeams(ctx);
     this.drawShockwaves(ctx);
@@ -471,6 +482,112 @@ export class Arena2DEngine {
       ctx.beginPath(); ctx.ellipse(c.x, c.y - 2, c.r * pulse, 24, 0, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = '#fde047'; ctx.lineWidth = 2.6;
       ctx.beginPath(); ctx.ellipse(c.x, c.y - 2, c.r * pulse, 20, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // v9 Summoner Necronomicon R: Swirling Summoning Portal
+  drawNecroPortals(ctx, time) {
+    for (const np of (state.necroPortals || [])) {
+      const col = np.team === 'blue' ? '#38bdf8' : '#f43f5e';
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = col; ctx.lineWidth = 3;
+      const r = 46 + Math.sin(time * 12) * 5;
+      ctx.beginPath(); ctx.ellipse(np.x, np.y - 4, r, 14, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.drawImage(np.team === 'blue' ? this.glows.cyan : this.glows.crimson, np.x - 56, np.y - 46, 112, 72);
+      ctx.restore();
+    }
+  }
+
+  // v9 Summoner Runestone R: 0.55s Colossus Golem Drop Warning Telegraph + Falling Meteor Silhouette!
+  drawGolemDrops(ctx, time) {
+    for (const gd of (state.golemDrops || [])) {
+      const prog = 1 - clamp(gd.delay / (gd.maxDelay || 0.55), 0, 1);
+      const col = gd.team === 'blue' ? '#38bdf8' : '#f97316';
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = col; ctx.lineWidth = 3.2;
+      ctx.setLineDash([10, 6]);
+      ctx.beginPath(); ctx.ellipse(gd.x, gd.y - 4, 245, 34, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = gd.team === 'blue' ? 'rgba(56,189,248,0.18)' : 'rgba(249,115,22,0.18)';
+      ctx.beginPath(); ctx.ellipse(gd.x, gd.y - 4, 245 * prog, 34 * prog, 0, 0, Math.PI * 2); ctx.fill();
+      // Falling glowing meteor-golem descending cleanly into target!
+      const dropY = gd.y - (1 - prog) * 460 - 28;
+      ctx.drawImage(gd.team === 'blue' ? this.glows.cyan : this.glows.orange, gd.x - 58, dropY - 58, 116, 116);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.fillStyle = gd.team === 'blue' ? '#94a3b8' : '#44403c'; ctx.strokeStyle = INK; ctx.lineWidth = 2.8;
+      ctx.beginPath(); ctx.roundRect(gd.x - 24, dropY - 24, 48, 48, 10); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // v9 Assassin Q: Volumetric Ninja Smoke Bomb Clouds (r=170px, 3.0s)
+  drawSmokeZones(ctx, time) {
+    for (const sz of (state.smokeZones || [])) {
+      const fade = Math.min(1, sz.life * 1.6);
+      const isFriendly = state.myHero && state.myHero.team === sz.team;
+      const rimCol = sz.team === 'blue' ? '#38bdf8' : '#f43f5e';
+      ctx.save();
+      // Subtle faction rune perimeter ring on the floor
+      ctx.strokeStyle = rimCol; ctx.lineWidth = 2.2; ctx.globalAlpha = 0.55 * fade;
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath(); ctx.arc(sz.x, sz.y, sz.r, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      // Swirling dense volumetric ninja smoke puffs (translucent for allies, thicker ominous shroud for enemies!)
+      const baseAlpha = (isFriendly ? 0.52 : 0.86) * fade;
+      for (let i = 0; i < 9; i++) {
+        const a = (i / 9) * Math.PI * 2 + time * (i % 2 === 0 ? 0.45 : -0.35);
+        const dist = (i === 0 ? 0 : sz.r * (0.36 + (i % 3) * 0.16));
+        const px = sz.x + Math.cos(a) * dist;
+        const py = sz.y + Math.sin(a) * dist * 0.72;
+        const rad = sz.r * (i === 0 ? 1.15 : 0.78);
+        ctx.globalAlpha = baseAlpha * (i === 0 ? 0.92 : 0.78);
+        ctx.drawImage(i % 2 === 0 ? this.clouds.smokeDark : this.clouds.smokeMid, px - rad, py - rad, rad * 2, rad * 2);
+      }
+      ctx.restore();
+    }
+  }
+
+  // v9 Assassin Katana R: Delayed Spatial Crack Line -> 3 Blazing Dimensional Cross-Slash Rifts!
+  drawKatanaRifts(ctx, time) {
+    for (const kr of (state.katanaRifts || [])) {
+      const col = kr.team === 'blue' ? '#38bdf8' : '#f43f5e';
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.lineCap = 'round';
+      if (!kr.detonated) {
+        // Pulsing taut spatial tension wire along the 460px dash corridor
+        const pulse = 0.65 + Math.sin(time * 36) * 0.35;
+        ctx.strokeStyle = col; ctx.lineWidth = 7 * pulse; ctx.globalAlpha = 0.7;
+        ctx.beginPath(); ctx.moveTo(kr.x1, kr.y1); ctx.lineTo(kr.x2, kr.y2); ctx.stroke();
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.6; ctx.globalAlpha = 0.95;
+        ctx.beginPath(); ctx.moveTo(kr.x1, kr.y1); ctx.lineTo(kr.x2, kr.y2); ctx.stroke();
+      } else {
+        // 3 Dramatic Intersecting Anime Dimensional Slashes bursting simultaneously!
+        const a = clamp(kr.burstLife / 0.42, 0, 1);
+        const baseAng = Math.atan2(kr.y2 - kr.y1, kr.x2 - kr.x1);
+        for (let k = 0; k < 3; k++) {
+          const frac = (k + 0.5) / 3;
+          const cx = kr.x1 + (kr.x2 - kr.x1) * frac;
+          const cy = kr.y1 + (kr.y2 - kr.y1) * frac;
+          const sAng = baseAng + (k - 1) * 0.85 + 0.42;
+          const halfLen = 95 * (1.2 - a * 0.25);
+          ctx.globalAlpha = a * 0.88;
+          ctx.strokeStyle = col; ctx.lineWidth = 18 * a;
+          ctx.beginPath();
+          ctx.moveTo(cx - Math.cos(sAng) * halfLen, cy - Math.sin(sAng) * halfLen);
+          ctx.lineTo(cx + Math.cos(sAng) * halfLen, cy + Math.sin(sAng) * halfLen);
+          ctx.stroke();
+          ctx.globalAlpha = a;
+          ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 6.5 * a;
+          ctx.beginPath();
+          ctx.moveTo(cx - Math.cos(sAng) * halfLen, cy - Math.sin(sAng) * halfLen);
+          ctx.lineTo(cx + Math.cos(sAng) * halfLen, cy + Math.sin(sAng) * halfLen);
+          ctx.stroke();
+        }
+      }
       ctx.restore();
     }
   }
@@ -819,15 +936,83 @@ export class Arena2DEngine {
         ctx.fillStyle = '#f43f5e'; ctx.strokeStyle = INK; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.moveTo(38, 0); ctx.lineTo(20, -9.5); ctx.lineTo(20, 9.5); ctx.closePath(); ctx.fill(); ctx.stroke();
         ctx.beginPath(); ctx.moveTo(-34, 0); ctx.lineTo(-42, -10); ctx.lineTo(-24, -4); ctx.moveTo(-34, 0); ctx.lineTo(-42, 10); ctx.lineTo(-24, 4); ctx.fill();
-      } else if (p.kind === 'arrow' || p.kind === 'xbow_bolt') {
+      } else if (p.kind === 'arrow' || p.kind === 'xbow_bolt' || p.kind === 'bone_arrow') {
         ctx.rotate(ang);
-        const len = p.kind === 'xbow_bolt' ? 22 : 20;
+        const len = p.kind === 'xbow_bolt' ? 22 : (p.kind === 'bone_arrow' ? 18 : 20);
         ctx.strokeStyle = INK; ctx.lineWidth = 4.8; ctx.lineCap = 'round';
         ctx.beginPath(); ctx.moveTo(-len, 0); ctx.lineTo(len * 0.7, 0); ctx.stroke();
         ctx.strokeStyle = p.color || '#fde68a'; ctx.lineWidth = 2.4;
         ctx.beginPath(); ctx.moveTo(-len, 0); ctx.lineTo(len * 0.7, 0); ctx.stroke();
         ctx.fillStyle = p.color || '#fde047';
         ctx.beginPath(); ctx.moveTo(len * 0.7 + 7, 0); ctx.lineTo(len * 0.7 - 2, -4); ctx.lineTo(len * 0.7 - 2, 4); ctx.closePath(); ctx.fill();
+      } else if (p.kind === 'shuriken' || p.kind === 'shuriken_ult') {
+        // Spinning 4-Blade Crescent Shuriken (+ Glowing Recall Tether Beam during R recall!)
+        if (p.kind === 'shuriken_ult' && p.recalling) {
+          const ox = p.owner ? p.owner.x : p.ownerX;
+          const oy = p.owner ? (p.owner.y - 34) : p.ownerY;
+          if (ox) {
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.strokeStyle = p.color || '#38bdf8'; ctx.lineWidth = 2.2; ctx.globalAlpha = 0.52;
+            ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(ox - p.x, oy - p.y); ctx.stroke();
+            ctx.restore();
+          }
+        }
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.drawImage(this.pickGlow(p.color), -20, -20, 40, 40);
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.rotate(p.stuck ? 0.5 : (time * 26 + p.x * 0.08));
+        const rad = p.kind === 'shuriken_ult' ? 12 : 9.5;
+        ctx.fillStyle = '#e2e8f0'; ctx.strokeStyle = INK; ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let k = 0; k < 4; k++) {
+          const a = k * Math.PI * 0.5;
+          ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+          ctx.lineTo(Math.cos(a + 0.45) * (rad * 0.38), Math.sin(a + 0.45) * (rad * 0.38));
+        }
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = p.recalling ? '#fde047' : (p.color || '#38bdf8');
+        ctx.beginPath(); ctx.arc(0, 0, 3.2, 0, Math.PI * 2); ctx.fill();
+      } else if (p.kind === 'katana_wave') {
+        // Sleek Anime Kiếm Khí Crescent Blade Wave!
+        ctx.rotate(ang);
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.drawImage(this.pickGlow(p.color), -28, -28, 56, 56);
+        ctx.strokeStyle = p.color || '#38bdf8'; ctx.lineWidth = 8; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.arc(-10, 0, 22, -Math.PI * 0.38, Math.PI * 0.38); ctx.stroke();
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3.2;
+        ctx.beginPath(); ctx.arc(-8, 0, 22, -Math.PI * 0.32, Math.PI * 0.32); ctx.stroke();
+      } else if (p.kind === 'rune_stone') {
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.drawImage(this.pickGlow(p.color), -22, -22, 44, 44);
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.rotate(time * 8);
+        ctx.fillStyle = p.color || '#38bdf8'; ctx.strokeStyle = INK; ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.moveTo(0, -10); ctx.lineTo(8, 0); ctx.lineTo(0, 10); ctx.lineTo(-8, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+      } else if (p.kind === 'necro_bolt') {
+        ctx.rotate(ang);
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.drawImage(this.pickGlow(p.color), -24, -18, 48, 36);
+        ctx.fillStyle = p.color || '#c084fc';
+        ctx.beginPath(); ctx.ellipse(0, 0, 14, 6, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath(); ctx.arc(4, 0, 3.8, 0, Math.PI * 2); ctx.fill();
+      } else if (p.kind === 'beast_claw') {
+        ctx.rotate(ang);
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.drawImage(this.pickGlow(p.color), -24, -24, 48, 48);
+        ctx.strokeStyle = p.color || '#5eead4'; ctx.lineWidth = 3.2; ctx.lineCap = 'round';
+        for (let k = -1; k <= 1; k++) {
+          ctx.beginPath(); ctx.moveTo(-12, k * 6); ctx.quadraticCurveTo(2, k * 8, 14, k * 4); ctx.stroke();
+        }
+      } else if (p.kind === 'drake_fire') {
+        ctx.rotate(ang);
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.drawImage(this.pickGlow(p.color), -30, -30, 60, 60);
+        ctx.fillStyle = p.color || '#f97316';
+        ctx.beginPath(); ctx.ellipse(0, 0, 16, 9, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#fef9c3';
+        ctx.beginPath(); ctx.arc(4, 0, 5, 0, Math.PI * 2); ctx.fill();
       } else {
         // Bounce heal orb
         ctx.globalCompositeOperation = 'lighter';

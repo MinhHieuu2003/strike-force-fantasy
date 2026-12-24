@@ -129,6 +129,7 @@ export function requestWeaponSelect(idx) {
   h.weaponIdx = idx;
   h.chargingBow = false; h.bowCharge = 0; h.bowStaminaSpent = 0;
   h.spearUltAiming = false; h.spearUltCharge = 0; h.swordSpinTimer = 0; h.swordDashTimer = 0; h.qEmpowerTimer = 0; h.hammerAway = false;
+  h.katanaCounterTimer = 0; h.katanaUltWindup = 0; h.daggerHit2Timer = 0; h.katanaCombo = 0;
   if (state.onlineConnected && !isRoomHost()) {
     state.desiredWeaponIdx = idx;
   }
@@ -173,15 +174,17 @@ export function rebuildGameHUD() {
     prepCards.appendChild(card);
   });
 
-  // Dynamic Q & R Skill Names, Colors & Passives for Vanguard & Mage weapons!
+  // Dynamic Q & R Skill Names, Costs, CDs, Colors & Passives across all 6 Classes!
   const sh = document.getElementById('skillHudBar');
   sh.innerHTML = '';
   def.skills.forEach(sk => {
     const dyn = getDynamicSkillMeta(h.cls, h.weaponIdx, sk.slot);
     const displayName = dyn.name || sk.name;
     const displayColor = dyn.color || sk.color;
+    const displayCd = dyn.cd ?? sk.cd;
+    const displayCost = dyn.cost ?? sk.cost;
     const isPassive = !!(sk.passive || dyn.passive);
-    const subCost = isPassive ? 'Nội tại luôn bật' : `${sk.cost} • CD ${sk.cd}s`;
+    const subCost = isPassive ? `${displayCost}` : `${displayCost} • CD ${displayCd}s`;
     const btn = document.createElement('button');
     btn.className = `relative overflow-hidden text-left px-3 py-1.5 rounded-xl bg-slate-950/90 text-white border border-white/20 shadow-lg min-w-[152px] ${isPassive ? 'cursor-default' : 'cursor-pointer hover:brightness-110 active:scale-95'} transition backdrop-blur-sm`;
     btn.innerHTML = `
@@ -235,8 +238,10 @@ export function updatePlayerHUD() {
   const rate = isPracticeInfiniteRes(h)
     ? '∞ Vô hạn'
     : (def.resType === 'stamina'
-      ? ((isStill || h.crouching || h.killBoostTimer > 0) ? '+5 TL/s' : '+2 TL/s')
-      : (h.cls === 'mage' ? '+6.5 MP/s' : '+7 MP/s'));
+      ? (h.cls === 'assassin'
+        ? ((isStill || h.crouching || h.killBoostTimer > 0) ? '+6.3 TL/s' : '+2.5 TL/s')
+        : ((isStill || h.crouching || h.killBoostTimer > 0) ? '+5 TL/s' : '+2 TL/s'))
+      : (h.cls === 'summoner' ? '+7.5 MP/s' : (h.cls === 'mage' ? '+6.5 MP/s' : '+7 MP/s')));
   document.getElementById('hudRegenText').firstElementChild.textContent = `Hồi: ${rate}`;
 
   const ammoEl = document.getElementById('hudAmmoText');
@@ -247,6 +252,9 @@ export function updatePlayerHUD() {
     else ammoEl.textContent = h.shortReload > 0 ? `Nạp Ngắn: ${h.shortReload.toFixed(1)}s` : `Cung Ngắn: ${h.shortAmmo}/8`;
   } else if (h.cls === 'vanguard' && h.blocking) {
     ammoEl.textContent = '🛡️ ĐỠ (-60%)';
+  } else if (h.cls === 'summoner') {
+    const mySum = (state.summons || []).filter(s => s.ownerId === h.id && s.hp > 0).length;
+    ammoEl.textContent = h.attackCd > 0.05 ? `Ấn: ${h.attackCd.toFixed(1)}s • Đệ: ${mySum}` : `Đệ tử: ${mySum}`;
   } else {
     ammoEl.textContent = `${h.kills}K/${h.deaths}D/${h.assists}A`;
   }
@@ -254,6 +262,10 @@ export function updatePlayerHUD() {
   const badges = [];
   if (h.spawnPrepTimer > 0) badges.push(`🛡️ ${h.spawnPrepTimer.toFixed(1)}s`);
   if (h.cls === 'cleric' && h.bonusMaxHp > 0) badges.push(`💚 +${h.bonusMaxHp} HP`);
+  if (h.cls === 'summoner' && h.summonTetherActive) badges.push('🌀 -12% ST');
+  if (h.inSmokeInvis) badges.push('🌫️ Vô hình');
+  if (h.smokeBlinded) badges.push('☁️ Mờ mắt');
+  if (h.katanaCounterTimer > 0) badges.push('⚔️ Phản đòn');
   if (h.qEmpowerTimer > 0) badges.push('⚡ +Tốc');
   if (h.swordSpinTimer > 0) badges.push(`🌀 ${h.swordSpinTimer.toFixed(1)}s`);
   if (h.freeze > 0) badges.push('🧊 Đóng băng');
@@ -273,13 +285,14 @@ export function updatePlayerHUD() {
   def.skills.forEach(sk => {
     const dyn = getDynamicSkillMeta(h.cls, h.weaponIdx, sk.slot);
     const isPassive = !!(sk.passive || dyn.passive);
+    const skCd = dyn.cd ?? sk.cd;
     const cdVal = sk.slot === 'Q' ? h.cdQ : (sk.slot === 'R' ? h.cdR : h.cdStealth);
     const fillEl = document.getElementById(`skillCdFill_${sk.slot}`);
     const textEl = document.getElementById(`skillCdText_${sk.slot}`);
     if (!fillEl || !textEl) return;
 
     if (sk.slot === 'Q' && h.cls === 'vanguard' && h.hammerAway && dyn.id === 'hammer') {
-      fillEl.style.width = `${(h.cdQ / sk.cd) * 100}%`;
+      fillEl.style.width = `${(h.cdQ / skCd) * 100}%`;
       textEl.textContent = `🔨 NHẶT (-50%)`;
       textEl.className = 'font-mono text-amber-300';
       return;
@@ -289,6 +302,28 @@ export function updatePlayerHUD() {
       textEl.textContent = `⚡ +TỐC ${h.qEmpowerTimer.toFixed(1)}s`;
       textEl.className = 'font-mono text-amber-300';
       return;
+    }
+    if (sk.slot === 'Q' && h.cls === 'assassin' && h.katanaCounterTimer > 0) {
+      fillEl.style.width = `${(h.katanaCounterTimer / 0.85) * 100}%`;
+      textEl.textContent = `⚔️ THỦ ${h.katanaCounterTimer.toFixed(1)}s`;
+      textEl.className = 'font-mono text-amber-300';
+      return;
+    }
+    if (sk.slot === 'R' && h.cls === 'assassin' && h.shurikenRecallReady && dyn.id === 'shuriken') {
+      fillEl.style.width = '100%';
+      textEl.textContent = `↩️ BẤM R THU!`;
+      textEl.className = 'font-mono text-cyan-300';
+      return;
+    }
+    if (sk.slot === 'Q' && h.cls === 'summoner') {
+      const hasG = dyn.id === 'runestone' && (state.summons || []).some(s => s.ownerId === h.id && s.kind === 'golem' && s.hp > 0);
+      const hasW = dyn.id === 'beast_staff' && (state.summons || []).some(s => s.ownerId === h.id && s.kind === 'wolf' && s.hp > 0);
+      if (hasG || hasW) {
+        fillEl.style.width = h.summonRecastCd > 0 ? `${(h.summonRecastCd / 4.0) * 100}%` : '0%';
+        textEl.textContent = h.summonRecastCd > 0 ? `Q2: ${h.summonRecastCd.toFixed(1)}s` : (hasG ? 'Q2: +40 GIÁP' : 'Q2: VỒ!');
+        textEl.className = h.summonRecastCd > 0 ? 'font-mono text-amber-300' : 'font-mono text-cyan-300';
+        return;
+      }
     }
     if (sk.slot === 'R' && h.cls === 'vanguard' && h.swordSpinTimer > 0) {
       fillEl.style.width = `${(h.swordSpinTimer / 3.0) * 100}%`;
@@ -304,7 +339,7 @@ export function updatePlayerHUD() {
     }
 
     if (cdVal > 0 && !isPassive) {
-      fillEl.style.width = `${(cdVal / sk.cd) * 100}%`;
+      fillEl.style.width = `${(cdVal / Math.max(1, skCd)) * 100}%`;
       textEl.textContent = `${cdVal.toFixed(1)}s`;
       textEl.className = 'font-mono text-amber-300';
     } else {
@@ -313,6 +348,12 @@ export function updatePlayerHUD() {
         if (h.cls === 'cleric') {
           textEl.textContent = `+${h.bonusMaxHp || 0} HP`;
           textEl.className = 'font-mono text-emerald-300';
+        } else if (h.cls === 'assassin') {
+          textEl.textContent = h.airJumpsLeft > 0 ? 'NHẢY ĐÔI OK' : 'ĐÃ NHẢY';
+          textEl.className = 'font-mono text-sky-300';
+        } else if (h.cls === 'summoner') {
+          textEl.textContent = h.summonTetherActive ? '-12% ST BẬT' : 'CHỜ ĐỆ TỬ';
+          textEl.className = h.summonTetherActive ? 'font-mono text-emerald-300' : 'font-mono text-purple-300';
         } else {
           const waitSec = CLASSES.archer.stealthWaitSec;
           if (h.stealthMode === 'invisible') textEl.textContent = 'VÔ HÌNH!';
@@ -686,6 +727,10 @@ export function bindClientUI() {
     h.qEmpowerTimer = 0; h.swordSpinTimer = 0; h.swordDashTimer = 0; h.spearUltAiming = false; h.spearUltCharge = 0; h.spearThrowAnim = 0;
     h.longAmmo = 1; h.longReload = 0; h.xbowAmmo = 4; h.xbowReload = 0; h.shortAmmo = 8; h.shortReload = 0;
     h.chargingBow = false; h.bowCharge = 0; h.stealthMode = 'none'; h.stealthLevel = 0; h.crouchStillTimer = 0; h.blocking = false;
+    h.airJumpsLeft = 1; h.inSmokeInvis = false; h.smokeBlinded = false; h.smokeRevealTimer = 0; h.smokeSpeedTimer = 0;
+    h.katanaCounterTimer = 0; h.katanaUltWindup = 0; h.daggerHit2Timer = 0; h.katanaCombo = 0; h.shurikenRecallReady = false;
+    h.summonRecastCd = 0; h.summonTetherActive = false;
+    state.summons = state.summons.filter(s => s.ownerId !== h.id);
     rebuildGameHUD();
   });
 }

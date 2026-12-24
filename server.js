@@ -24,7 +24,7 @@ const server = http.createServer(app);
 // Disable perMessageDeflate for lower real-time latency on 30Hz game ticks
 const wss = new WebSocketServer({ server, perMessageDeflate: false });
 
-const CLASS_LIST = ['vanguard', 'mage', 'archer', 'cleric'];
+const CLASS_LIST = ['vanguard', 'mage', 'archer', 'cleric', 'assassin', 'summoner'];
 const VALID_MAPS = ['village', 'liurnia', 'erdtree', 'altus'];
 
 const rooms = new Map();      // code -> RoomState

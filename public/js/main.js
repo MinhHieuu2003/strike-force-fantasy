@@ -67,7 +67,7 @@ function updateWorld(dt) {
     if (state.netSyncTimer >= 0.033 && state.myHero) {
       state.netSyncTimer = 0;
       sendWS({ type: 'player_input', input: buildLocalInput(state.myHero) });
-      state.pendingActions = { q: false, r: false, rRelease: false, f: false, tapAttack: false, bowRelease: false };
+      state.pendingActions = { q: false, r: false, rRelease: false, f: false, tapAttack: false, bowRelease: false, jumpTap: false };
     }
     stepClientInterpolation(dt);
     stepVisualFX(dt);
@@ -126,6 +126,9 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyQ' && !e.repeat) state.pendingActions.q = true;
   if (e.code === 'KeyR' && !e.repeat) state.pendingActions.r = true;
   if (e.code === 'KeyF' && !e.repeat) state.pendingActions.f = true;
+  if ((e.code === 'Space' || e.code === 'KeyW' || e.code === 'ArrowUp') && !e.repeat) {
+    state.pendingActions.jumpTap = true;
+  }
 });
 
 window.addEventListener('keyup', (e) => {

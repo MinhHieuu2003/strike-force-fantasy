@@ -75,6 +75,7 @@ export function connectWebSocket(onMatchStart, onReturnLobby) {
         inp.f = inp.f || prev.f;
         inp.tapAttack = inp.tapAttack || prev.tapAttack;
         inp.bowRelease = inp.bowRelease || prev.bowRelease;
+        inp.jumpTap = inp.jumpTap || prev.jumpTap;
         state.remoteInputs.set(msg.fromId, inp);
       } else if (msg.type === 'world_snapshot' && !isRoomHost() && state.screen === 'game') {
         applyWorldSnapshot(msg.snap);
@@ -129,6 +130,10 @@ export function buildWorldSnapshot() {
       sa: h.shortAmmo, sr2: +(h.shortReload.toFixed(1)),
       rt: +(h.rollTimer.toFixed(2)), rd: h.rollDir,
       sm: h.stealthMode, sl: +(h.stealthLevel.toFixed(2)), cst: +(h.crouchStillTimer.toFixed(2)),
+      si: h.inSmokeInvis ? 1 : 0, sb2: h.smokeBlinded ? 1 : 0,
+      kc: +(h.katanaCounterTimer.toFixed(2)), kw: +(h.katanaUltWindup.toFixed(2)), ka: +(h.katanaUltAngle.toFixed(2)),
+      srr: h.shurikenRecallReady ? 1 : 0,
+      cm: +(h.commandMark.toFixed(1)), stt: h.summonTetherActive ? 1 : 0, srcd: +(h.summonRecastCd.toFixed(1)),
       st: +(h.stun.toFixed(1)), fr: +(h.freeze.toFixed(1)), slw: +(h.slow.toFixed(1)),
       bn: +(h.burn.toFixed(1)), mk: +(h.marked.toFixed(1)), ah: +(h.antiHeal.toFixed(1)),
       dn: h.downed ? 1 : 0, hd: h.hazardDead ? 1 : 0, dt: +(h.downedTimer.toFixed(1)),
@@ -137,9 +142,23 @@ export function buildWorldSnapshot() {
     pr: state.projectiles.map(p => ({
       k: p.kind, x: Math.round(p.x), y: Math.round(p.y),
       vx: Math.round(p.vx), vy: Math.round(p.vy),
-      g: p.gravity || 0, r: p.r, c: p.color,
+      g: p.gravity || 0, r: p.r, c: p.color, t: p.team,
+      sk: p.stuck ? 1 : 0, rc: p.recalling ? 1 : 0,
+      ox: p.owner ? Math.round(p.owner.x) : 0, oy: p.owner ? Math.round(p.owner.y - 34) : 0,
     })),
     dh: (state.droppedHammers || []).map(d => ({ o: d.ownerId, x: Math.round(d.x), y: Math.round(d.y), a: +(d.angle || 0.35).toFixed(2), l: +(d.life.toFixed(1)) })),
+    sz: (state.smokeZones || []).map(z => ({ t: z.team, x: Math.round(z.x), y: Math.round(z.y), r: z.r, l: +(z.life.toFixed(2)), ml: z.maxLife })),
+    kr: (state.katanaRifts || []).map(r => ({ t: r.team, x1: Math.round(r.x1), y1: Math.round(r.y1), x2: Math.round(r.x2), y2: Math.round(r.y2), d: +(r.delay.toFixed(2)), bl: +(r.burstLife.toFixed(2)), dt: r.detonated ? 1 : 0 })),
+    su: (state.summons || []).map(s => ({
+      id: s.id, k: s.kind, t: s.team, o: s.ownerId,
+      x: Math.round(s.x), y: Math.round(s.y), f: s.facing,
+      hp: Math.round(s.hp), mhp: Math.round(s.maxHp), sh: Math.round(s.shield || 0),
+      sc: +(s.scale || 1).toFixed(2), l: +(s.life.toFixed(1)), ml: s.maxLife,
+      aa: +(s.attackAnim || 0).toFixed(2), hf: +(s.hitFlash || 0).toFixed(2),
+      frz: +(s.frenzyTimer || 0).toFixed(1), rp: +(s.runPhase || 0).toFixed(2),
+    })),
+    gd: (state.golemDrops || []).map(g => ({ t: g.team, x: Math.round(g.x), y: Math.round(g.y), d: +(g.delay.toFixed(2)), md: g.maxDelay })),
+    np: (state.necroPortals || []).map(n => ({ t: n.team, x: Math.round(n.x), y: Math.round(n.y), l: +(n.life.toFixed(2)) })),
     hc: state.healCircles.map(c => ({ team: c.team, x: Math.round(c.x), y: Math.round(c.y), r: c.r, life: +(c.life.toFixed(1)) })),
     bz: state.blizzardZones.map(b => ({ team: b.team, x: Math.round(b.x), halfW: b.halfW, cloudY: b.cloudY || 220, life: +(b.life.toFixed(2)) })),
     ts: state.thunderStrikes.map(t => ({ x: Math.round(t.x), cloudY: t.cloudY || 180, delay: +(t.delay.toFixed(2)), struck: t.struck, flashLife: +(t.flashLife.toFixed(2)) })),
@@ -218,6 +237,10 @@ export function applyWorldSnapshot(snap) {
     local.shortAmmo = sh.sa; local.shortReload = sh.sr2;
     local.rollTimer = sh.rt; local.rollDir = sh.rd;
     local.stealthMode = sh.sm; local.stealthLevel = sh.sl; local.crouchStillTimer = sh.cst;
+    local.inSmokeInvis = !!sh.si; local.smokeBlinded = !!sh.sb2;
+    local.katanaCounterTimer = sh.kc || 0; local.katanaUltWindup = sh.kw || 0; local.katanaUltAngle = sh.ka || 0;
+    local.shurikenRecallReady = !!sh.srr;
+    local.commandMark = sh.cm || 0; local.summonTetherActive = !!sh.stt; local.summonRecastCd = sh.srcd || 0;
     local.stun = sh.st; local.freeze = sh.fr; local.slow = sh.slw;
     local.burn = sh.bn; local.marked = sh.mk; local.antiHeal = sh.ah;
     local.downed = !!sh.dn; local.hazardDead = !!sh.hd; local.downedTimer = sh.dt;
@@ -229,10 +252,29 @@ export function applyWorldSnapshot(snap) {
   });
 
   state.projectiles = (snap.pr || []).map(p => ({
-    kind: p.k, x: p.x, y: p.y, vx: p.vx, vy: p.vy, gravity: p.g, r: p.r, color: p.c,
+    kind: p.k, x: p.x, y: p.y, vx: p.vx, vy: p.vy, gravity: p.g, r: p.r, color: p.c, team: p.t,
+    stuck: !!p.sk, recalling: !!p.rc, ownerX: p.ox, ownerY: p.oy,
   }));
   state.droppedHammers = (snap.dh || []).map(d => ({
     ownerId: d.o, x: d.x, y: d.y, angle: d.a, life: d.l,
+  }));
+  state.smokeZones = (snap.sz || []).map(z => ({
+    team: z.t, x: z.x, y: z.y, r: z.r, life: z.l, maxLife: z.ml || 3.0,
+  }));
+  state.katanaRifts = (snap.kr || []).map(r => ({
+    team: r.t, x1: r.x1, y1: r.y1, x2: r.x2, y2: r.y2, delay: r.d, burstLife: r.bl, detonated: !!r.dt,
+  }));
+  state.summons = (snap.su || []).map(s => ({
+    id: s.id, kind: s.k, team: s.t, ownerId: s.o,
+    x: s.x, y: s.y, facing: s.f, hp: s.hp, maxHp: s.mhp, shield: s.sh,
+    scale: s.sc, life: s.l, maxLife: s.ml, attackAnim: s.aa, hitFlash: s.hf,
+    frenzyTimer: s.frz, runPhase: s.rp,
+  }));
+  state.golemDrops = (snap.gd || []).map(g => ({
+    team: g.t, x: g.x, y: g.y, delay: g.d, maxDelay: g.md || 0.55,
+  }));
+  state.necroPortals = (snap.np || []).map(n => ({
+    team: n.t, x: n.x, y: n.y, life: n.l,
   }));
   state.healCircles = snap.hc || [];
   state.thunderStrikes = snap.ts || [];
@@ -329,6 +371,14 @@ export function stepClientInterpolation(dt) {
     if (h.attackAnim > 0) h.attackAnim = Math.max(0, h.attackAnim - dt);
     if (h.swordSpinTimer > 0) h.swordSpinTimer = Math.max(0, h.swordSpinTimer - dt);
     if (h.spearThrowAnim > 0) h.spearThrowAnim = Math.max(0, h.spearThrowAnim - dt);
+    if (h.katanaCounterTimer > 0) h.katanaCounterTimer = Math.max(0, h.katanaCounterTimer - dt);
+    if (h.katanaUltWindup > 0) h.katanaUltWindup = Math.max(0, h.katanaUltWindup - dt);
+  });
+
+  (state.summons || []).forEach(s => {
+    if (s.hitFlash > 0) s.hitFlash = Math.max(0, s.hitFlash - dt);
+    if (s.attackAnim > 0) s.attackAnim = Math.max(0, s.attackAnim - dt);
+    s.runPhase = (s.runPhase || 0) + dt * 6;
   });
 
   state.projectiles.forEach(p => {
