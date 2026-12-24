@@ -38,7 +38,7 @@ export const CLASSES = {
     ultRange: 540,
     spearMinRange: 240,
     spearMaxRange: 540, // Matched cleanly to Hammer Ult range!
-    summary: '400 HP • 100 TL • Kiếm (Q lướt đâm, R xoay lốc ngang 2 bên 3s) | Thương (tầm xa, Q sáng thương 2s + tăng tốc chạy, Giữ R phóng thương kết liễu <10% HP) | Búa (Nội tại lan + 25% choáng 1s, Q ném búa làm chậm & nhặt lại giảm 50% CD, R nhảy bổ không xuyên địa hình).',
+    summary: '400 HP • 100 TL • Kiếm (Q lướt đâm, R xoay lốc ngang 2 bên 3s) | Thương (tầm xa, Q sáng thương 2s + tăng tốc chạy, Giữ R phóng thương kết liễu <10% HP) | Búa (Nội tại lan + 25% choáng 1s, Q ném búa làm chậm & nhặt lại giảm 50% CD, R lao xuyên địa hình hất tung + choáng).',
     weapons: [
       {
         id: 'sword', name: 'Kiếm & Khiên', label: '1. Kiếm & Khiên',
@@ -54,9 +54,9 @@ export const CLASSES = {
       },
       {
         id: 'hammer', name: 'Búa & Khiên', label: '3. Búa & Khiên',
-        hint: 'Nội tại: Đánh lan + 25% choáng 1s • Q: Ném búa làm chậm, nhặt lại giảm 50% CD • R: Xung Phong (chặn bởi tường/sàn)',
+        hint: 'Nội tại: Đánh lan + 25% choáng 1s • Q: Ném búa làm chậm, nhặt lại giảm 50% CD • R: Lao thẳng xuyên địa hình tới vùng chuột gây Choáng + Hất tung',
         qName: 'Ném Búa (Nhặt -50% CD)', qColor: '#d97706', qPassive: false,
-        ultName: 'Xung Phong', ultColor: '#b45309',
+        ultName: 'Xung Phong Xuyên Phá', ultColor: '#b45309',
       },
     ],
     skills: [
@@ -77,7 +77,7 @@ export const CLASSES = {
     cdQ: 6,
     cdR: 18,
     ultWidth: 460,
-    summary: '200 HP • 200 Mana • Lửa (Mưa Thiên Thạch 100% Thiêu đốt) | Băng (Bão Tuyết ST tăng dần theo thời gian + Làm chậm + 25% Đóng băng) | Sét (Sấm Sét giáng nhanh ST cao + giật lan) • Q Dịch chuyển tức thời.',
+    summary: '200 HP • 200 Mana • Nội tại: Hạ gục hoàn 30 MP & giảm 25% CD mọi chiêu • Q Dịch chuyển để lại Bóng nổ sau 1s • Lửa (Mưa Thiên Thạch) | Băng (Bão Tuyết ST tăng dần) | Sét (Sấm Sét giật lan).',
     weapons: [
       {
         id: 'staff_fire', name: 'Trượng Lửa', label: '1. Trượng Lửa',
@@ -96,8 +96,9 @@ export const CLASSES = {
       },
     ],
     skills: [
-      { slot: 'Q', name: 'Dịch chuyển tức thời', cost: '25 MP', cd: 6, color: '#6366f1' },
+      { slot: 'Q', name: 'Dịch chuyển (Bóng nổ 1s)', cost: '25 MP', cd: 6, color: '#6366f1' },
       { slot: 'R', name: 'Mưa Thiên Thạch', cost: '50 MP', cd: 18, color: '#ea580c' },
+      { slot: 'P', name: 'Hạ địch: +30 MP & -25% CD', cost: 'Nội tại', cd: 0, color: '#8b5cf6', passive: true },
     ],
   },
   archer: {
@@ -138,7 +139,7 @@ export const CLASSES = {
     resColor: '#10b981',
     cdQ: 11,
     cdR: 16,
-    summary: '250 HP • 100 Mana • Nội tại: Hạ gục địch +20 HP vĩnh viễn • Tia Sáng bay siêu nhanh bật hồi / Sóng Âm đẩy lùi + hồi / Ném Thuốc bình tím nổ lan hồi-độc • Q Vùng đất thần thánh • R Ước Nguyện.',
+    summary: '250 HP • 100 Mana • Nội tại: Hạ gục địch +20 HP vĩnh viễn • Tia Sáng / Sóng Âm / Ném Thuốc tím nổ lan • Q Vùng đất thần thánh (220px sáng địa hình) • R Ước Nguyện (cứu cả xác rơi vực/dung nham lên sàn gần nhất).',
     weapons: [
       { id: 'tome_light', name: 'Tia Sáng',   label: '1. Tia Sáng',  hint: '5 MP • Tia sáng bay cực nhanh, trúng địch bật hồi máu đồng đội gần đó' },
       { id: 'tome_wave',  name: 'Sóng Âm',    label: '2. Sóng Âm',   hint: '5 MP • Đẩy lùi địch áp sát + hồi máu quanh bản thân' },
@@ -163,23 +164,23 @@ export const CLASSES = {
     cdQ: 10,
     cdR: 15,
     ultRange: 500,
-    summary: '180 HP • 100 TL (+25% hồi TL) • Nội tại: Nhảy Đôi (15 TL), Đâm Sau Lưng +25% Chí Mạng, Hạ gục -50% CD Q +30 TL +25% tốc • Dao Găm (2 nhịp, Q Bom Khói, R Bước Nhảy Bóng Đêm) | Phi Tiêu (Tầm xa, Q Bom Khói, R 10 Phi Tiêu thu về) | Katana (Nhát 3 Kiếm Khí, Q Phản Đòn, R Lướt 460px nổ 3 vệt chém & kết liễu <5%).',
+    summary: '180 HP • 100 TL (+25% hồi TL) • Nội tại: Nhảy Đôi (15 TL) & Đâm Sau Lưng +25% Chí Mạng • Dao Găm (2 nhịp, Q Bom Khói, R Bước Nhảy Bóng Đêm kết liễu <5% -30% CD R) | Phi Tiêu (Q Bom Khói, R 10 Phi Tiêu dồn kẻ ít HP nhất & kết liễu <5%) | Katana (Q Phản Đòn ≤400px, R Lướt xuyên tường 460px nổ 3 vệt chém & kết liễu <5%).',
     weapons: [
       {
         id: 'daggers', name: 'Song Dao Găm', label: '1. Song Dao Găm',
-        hint: 'Nội tại: Đánh 2 nhịp liên tiếp • Q: Bom Khói (Vô hình, +25 TL, mờ mắt & làm chậm địch) • R: Bước Nhảy Bóng Đêm (500px, Chí Mạng, hạ gục -50% CD)',
+        hint: 'Nội tại: Đánh 2 nhịp liên tiếp • Q: Bom Khói (Vô hình, +25 TL, mờ mắt & chậm địch) • R: Bước Nhảy Bóng Đêm (500px, Chí Mạng, kết liễu <5% HP -30% CD R)',
         qName: 'Bom Khói', qColor: '#0284c7', qCd: 10, qCost: '0 TL',
         ultName: 'Bước Nhảy Bóng Đêm', ultColor: '#7c3aed', ultCd: 15, ultCost: '0 TL',
       },
       {
         id: 'shuriken', name: 'Phi Tiêu', label: '2. Phi Tiêu',
-        hint: 'Nội tại: Đánh thường tầm xa ném Shuriken • Q: Bom Khói • R: Bật nhảy tung 10 Phi Tiêu tỏa quạt rồi thu ngược cắt xuyên cực mạnh',
+        hint: 'Nội tại: Đánh thường tầm xa • Q: Bom Khói • R: Tung 10 Phi Tiêu; trúng địch sẽ tự động bay cả 10 phi tiêu dồn kẻ ít HP nhất (kết liễu <5% HP -30% CD R)',
         qName: 'Bom Khói', qColor: '#0284c7', qCd: 10, qCost: '0 TL',
         ultName: 'Vũ Bão Phi Tiêu', ultColor: '#0ea5e9', ultCd: 16, ultCost: '0 TL',
       },
       {
         id: 'katana', name: 'Katana', label: '3. Katana',
-        hint: 'Tam Thức (nhát 3 phóng Kiếm Khí 300px) • Q: Phản Đòn (chặn 100% & lướt chém Choáng 0.8s, -50% CD) • R: Lướt 460px nổ 3 vệt chém & kết liễu <5%',
+        hint: 'Tam Thức (nhát 3 Kiếm Khí 300px) • Q: Phản Đòn (≤400px lướt 56 ST + Choáng 0.8s; >400px sóng kiếm 46 ST) • R: Tụ 0.5s lướt xuyên tường 460px nổ 3 vệt chém (106 ST) & kết liễu <5% (-30% CD R)',
         qName: 'Phản Đòn (Iaido)', qColor: '#f59e0b', qCd: 9, qCost: '0 TL',
         ultName: 'Nhất Kiếm Đoạn Không', ultColor: '#e11d48', ultCd: 17, ultCost: '0 TL',
       },
@@ -187,7 +188,7 @@ export const CLASSES = {
     skills: [
       { slot: 'Q', name: 'Bom Khói', cost: '0 TL', cd: 10, color: '#0284c7' },
       { slot: 'R', name: 'Bước Nhảy Bóng Đêm', cost: '0 TL', cd: 15, color: '#7c3aed' },
-      { slot: 'P', name: 'Nhảy Đôi • Đâm Lén • Reset', cost: '15 TL', cd: 0, color: '#0891b2', passive: true },
+      { slot: 'P', name: 'Nhảy Đôi • Đâm Lén +25%', cost: '15 TL', cd: 0, color: '#0891b2', passive: true },
     ],
   },
   summoner: {
@@ -202,31 +203,32 @@ export const CLASSES = {
     resColor: '#c084fc',
     cdQ: 13,
     cdR: 19,
-    summary: '210 HP • 180 MP • Đánh thường (1.5s/lần) gắn Ấn Chỉ Huy 3s (+15% ST đệ) • Gần đệ (300px) giảm 12% ST • Đá Golem (chặn đạn, R Đại Golem hất tung) | Sách Tử Linh (2 Skeleton, R 4 Cốt Binh nổ giảm hồi máu) | Trượng Linh Thú (Linh Sói vồ làm chậm, R Ấu Long bay khạc lửa).',
+    ultRange: 500,
+    summary: '210 HP • 180 MP • Đánh thường nhanh (0.5s) gắn Ấn Chỉ Huy 4s (mọi đệ tử bay xuyên địa hình tới tấn công!) • Gần đệ (300px) -12% ST • Đá Golem | Sách Xương (R Đạn Linh Hồn 500px ST tăng dần, địch chết hồi sinh làm BOT đồng minh 5s!) | Trượng (Q Đàn Bồ Câu/Quạ xuyên tường, R Cự Long bay).',
     weapons: [
       {
         id: 'runestone', name: 'Đá Cổ Ngữ (Golem)', label: '1. Đá Golem',
-        hint: '5 MP (1.5s): Mảnh Đá làm chậm + Ấn Chỉ Huy • Q: Thạch Golem chắn đạn (Q2 +40 Giáp) • R: Đại Golem dậm sóng Hất Tung 1s',
+        hint: '5 MP (0.5s): Mảnh Đá nhanh + Ấn Chỉ Huy 4s • Q: Thạch Golem chắn đạn (Q2 +40 Giáp) • R: Đại Golem dậm sóng Hất Tung 1s',
         qName: 'Triệu Hồi Golem', qColor: '#0284c7', qCd: 13, qCost: '40 MP',
         ultName: 'Cự Nhân Nộ Địa', ultColor: '#ea580c', ultCd: 19, ultCost: '55 MP',
       },
       {
-        id: 'necronomicon', name: 'Sách Tử Linh (Skeleton)', label: '2. Sách Xương',
-        hint: '5 MP (1.5s): Tia Tử Khí hút 5 HP + Ấn Chỉ Huy • Q: Kiếm Xương & Cung Xương • R: 4 Cốt Binh Cảm Tử nổ Giảm Hồi Máu 30%',
+        id: 'necronomicon', name: 'Sách Undeath (Xương)', label: '2. Sách Xương',
+        hint: '5 MP (0.5s): Tia Tử Khí + Ấn 4s • Q: Song Cốt Binh • R: Đạn Linh Hồn khóa 500px ST tăng dần, địch chết trỗi dậy làm BOT đồng minh 5s!',
         qName: 'Song Cốt Binh', qColor: '#7c3aed', qCd: 11, qCost: '35 MP',
-        ultName: 'Quân Đoàn Tử Linh', ultColor: '#be123c', ultCd: 18, ultCost: '55 MP',
+        ultName: 'Hồn Ấn Tử Linh', ultColor: '#be123c', ultCd: 18, ultCost: '55 MP',
       },
       {
         id: 'beast_staff', name: 'Trượng Linh Thú', label: '3. Trượng Thú',
-        hint: '5 MP (1.5s): Trảo Quang (+20% tốc thú) + Ấn Chỉ Huy • Q: Linh Sói (Q2 vồ 250px làm chậm) • R: Ấu Long bay khạc 3 đợt hơi thở',
-        qName: 'Linh Sói Tinh Không', qColor: '#0d9488', qCd: 12, qCost: '35 MP',
-        ultName: 'Ấu Long Huyền Ảo', ultColor: '#d97706', ultCd: 20, ultCost: '55 MP',
+        hint: '5 MP (0.5s): Trảo Quang + Ấn 4s • Q: Đàn Bồ Câu (Xanh) / Đàn Quạ (Đỏ) xuyên tường gây ST diện rộng + Làm chậm • R: Cự Long Huyền Ảo khạc lửa',
+        qName: 'Đàn Bồ Câu / Quạ', qColor: '#0d9488', qCd: 10, qCost: '30 MP',
+        ultName: 'Cự Long Huyền Ảo', ultColor: '#d97706', ultCd: 20, ultCost: '55 MP',
       },
     ],
     skills: [
       { slot: 'Q', name: 'Triệu Hồi Golem', cost: '40 MP', cd: 13, color: '#0284c7' },
       { slot: 'R', name: 'Cự Nhân Nộ Địa', cost: '55 MP', cd: 19, color: '#ea580c' },
-      { slot: 'P', name: 'Ấn Chỉ Huy • Hộ Mệnh -12% ST', cost: 'Nội tại', cd: 0, color: '#a855f7', passive: true },
+      { slot: 'P', name: 'Ấn 4s (Đệ Bay) • -12% ST', cost: 'Nội tại', cd: 0, color: '#a855f7', passive: true },
     ],
   },
 };

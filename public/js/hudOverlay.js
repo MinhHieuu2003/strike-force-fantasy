@@ -9,8 +9,8 @@ import {
 } from './constants.js';
 import { getMap } from './maps.js';
 import { state } from './state.js';
-import { clamp } from './physics.js';
-import { findVanguardUltTarget, findClericCursorTarget, findAssassinShadowTarget } from './combat.js';
+import { clamp, findNearestSafePlatformSpot } from './physics.js';
+import { findVanguardUltTarget, findClericCursorTarget, findAssassinShadowTarget, findSummonerSoulTarget } from './combat.js';
 
 export function renderHudOverlay(ctx, engine) {
   if (state.screen !== 'game') return;
@@ -89,19 +89,26 @@ export function renderHudOverlay(ctx, engine) {
       ctx.restore();
     }
 
-    // C. Vanguard Hammer R Cursor-Lock Reticle (540px range)
+    // C. v10 Vanguard Hammer R Target-Area Piercing Crash Reticle (540px range + 195px AoE landing zone!)
     if (myHero.cls === 'vanguard' && wId === 'hammer' && myHero.cdR <= 0) {
       const c = engine.world2DToScreen(myHero.x, myHero.y - 34);
       const rPx = CLASSES.vanguard.ultRange * engine.zoom;
+      const dx0 = mouse.wx - myHero.x, dy0 = mouse.wy - (myHero.y - 34);
+      const d0 = Math.hypot(dx0, dy0) || 1;
+      const clampD = Math.min(d0, CLASSES.vanguard.ultRange);
+      const tx = myHero.x + (dx0 / d0) * clampD;
+      const ty = (myHero.y - 34) + (dy0 / d0) * clampD;
+      const lp = engine.world2DToScreen(tx, ty);
       ctx.save();
-      ctx.strokeStyle = 'rgba(251,191,36,0.26)'; ctx.lineWidth = 1.8; ctx.setLineDash([8, 6]);
+      ctx.strokeStyle = 'rgba(251,191,36,0.28)'; ctx.lineWidth = 1.8; ctx.setLineDash([8, 6]);
       ctx.beginPath(); ctx.arc(c.x, c.y, rPx, 0, Math.PI * 2); ctx.stroke();
-      const lockEn = findVanguardUltTarget(myHero, mouse.wx, mouse.wy);
-      if (lockEn) {
-        const lp = engine.world2DToScreen(lockEn.x, lockEn.y - 36);
-        ctx.strokeStyle = '#facc15'; ctx.lineWidth = 3; ctx.setLineDash([]);
-        ctx.beginPath(); ctx.arc(lp.x, lp.y, 26 + Math.sin(state.time * 10) * 3, 0, Math.PI * 2); ctx.stroke();
-      }
+      // Dashed straight-line piercing trajectory & AoE crash zone
+      ctx.strokeStyle = 'rgba(250,204,21,0.55)'; ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.lineTo(lp.x, lp.y); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = '#facc15'; ctx.lineWidth = 2.6;
+      ctx.fillStyle = 'rgba(251,191,36,0.12)';
+      ctx.beginPath(); ctx.arc(lp.x, lp.y, 195 * engine.zoom, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.restore();
     }
 
@@ -148,7 +155,7 @@ export function renderHudOverlay(ctx, engine) {
       ctx.restore();
     }
 
-    // G. v9 Assassin Katana R (0.30s Windup 460px Flash Telegraph!)
+    // G. v10 Assassin Katana R (0.50s Windup 460px Wall-Piercing Flash Telegraph!)
     if (myHero.cls === 'assassin' && myHero.katanaUltWindup > 0) {
       const p0 = engine.world2DToScreen(myHero.x, myHero.y - 34);
       const p1 = engine.world2DToScreen(myHero.x + Math.cos(myHero.katanaUltAngle) * 460, (myHero.y - 34) + Math.sin(myHero.katanaUltAngle) * 460);
@@ -158,12 +165,43 @@ export function renderHudOverlay(ctx, engine) {
       ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
       ctx.restore();
     }
+
+    // H. v10 Summoner Necronomicon R (500px Soul Curse Target Lock Reticle!)
+    if (myHero.cls === 'summoner' && wId === 'necronomicon' && myHero.cdR <= 0) {
+      const c = engine.world2DToScreen(myHero.x, myHero.y - 34);
+      const rPx = (CLASSES.summoner.ultRange || 500) * engine.zoom;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(192,132,252,0.32)'; ctx.lineWidth = 1.8; ctx.setLineDash([8, 6]);
+      ctx.beginPath(); ctx.arc(c.x, c.y, rPx, 0, Math.PI * 2); ctx.stroke();
+      const lockEn = findSummonerSoulTarget(myHero, mouse.wx, mouse.wy);
+      if (lockEn) {
+        const lp = engine.world2DToScreen(lockEn.x, lockEn.y - 36);
+        ctx.strokeStyle = '#c084fc'; ctx.lineWidth = 3.2; ctx.setLineDash([]);
+        ctx.beginPath(); ctx.arc(lp.x, lp.y, 26 + Math.sin(state.time * 12) * 3, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.restore();
+    }
   }
 
   // 2. Clean Overhead Hero HP Bars, Names, Reload/Charge/Stealth Bars & Minimal Statuses
   state.heroes.forEach(h => {
     const isEnemy = myHero && h.team !== myHero.team;
-    if (h.hazardDead && h.downed) return;
+    if (h.hazardDead && h.downed) {
+      // v10 Cleric Rescue Beacon: Show downed timer over nearest safe ledge so Cleric can target & rescue fallen ally!
+      if (!isEnemy && !h.isUndeadClone) {
+        const safe = findNearestSafePlatformSpot(h.x, h.y, state.activeMapId);
+        const dp = engine.world2DToScreen(safe.x, safe.y - 36);
+        ctx.save();
+        ctx.strokeStyle = '#facc15'; ctx.lineWidth = 2.4; ctx.setLineDash([5, 4]);
+        ctx.beginPath(); ctx.arc(dp.x, dp.y, 18 + Math.sin(state.time * 9) * 2.5, 0, Math.PI * 2); ctx.stroke();
+        ctx.font = 'bold 10.5px sans-serif'; ctx.textAlign = 'center'; ctx.strokeStyle = INK; ctx.lineWidth = 3;
+        const msg = `👼 ${h.downedTimer.toFixed(1)}s`;
+        ctx.strokeText(msg, dp.x, dp.y - 22);
+        ctx.fillStyle = '#fde047'; ctx.fillText(msg, dp.x, dp.y - 22);
+        ctx.restore();
+      }
+      return;
+    }
     if (h.cls === 'archer' && h.stealthMode !== 'none' && isEnemy && h.marked <= 0) return;
     if (h.cls === 'assassin' && h.inSmokeInvis && isEnemy && h.marked <= 0) return;
 
@@ -181,20 +219,21 @@ export function renderHudOverlay(ctx, engine) {
 
     const showExec = myHero && isEnemy && (
       (myHero.cls === 'vanguard' && CLASSES.vanguard.weapons[myHero.weaponIdx].id === 'spear' && (h.hp / h.maxHp) < 0.10) ||
-      (myHero.cls === 'assassin' && CLASSES.assassin.weapons[myHero.weaponIdx].id === 'katana' && (h.hp / h.maxHp) < 0.05)
+      (myHero.cls === 'assassin' && (h.hp / h.maxHp) < 0.05)
     );
 
-    // HP Bar (Crisp dark frame + segmented fill)
+    // HP Bar (Crisp dark frame + segmented fill; Undead Clones get purple-tinted bar + remaining timer!)
     const bw = 50;
     ctx.fillStyle = 'rgba(0,0,0,0.78)'; ctx.fillRect(sx - bw / 2, sy, bw, 6.5);
-    ctx.fillStyle = showExec ? '#f43f5e' : (h.team === 'blue' ? '#38bdf8' : '#ef4444');
+    ctx.fillStyle = showExec ? '#f43f5e' : (h.isUndeadClone ? '#c084fc' : (h.team === 'blue' ? '#38bdf8' : '#ef4444'));
     ctx.fillRect(sx - bw / 2 + 1, sy + 1, (bw - 2) * clamp(h.hp / h.maxHp, 0, 1), 4.5);
 
-    // Name
+    // Name (show remaining timer on 5s Undead Clone!)
+    const labelText = h.isUndeadClone ? `${h.name} (${Math.max(0, h.undeadLife).toFixed(1)}s)` : h.name;
     ctx.font = 'bold 10.5px sans-serif'; ctx.textAlign = 'center'; ctx.strokeStyle = INK; ctx.lineWidth = 3;
-    ctx.strokeText(h.name, sx, sy - 5);
-    ctx.fillStyle = h === myHero ? '#fde047' : (h.team === 'blue' ? '#bae6fd' : '#fecdd3');
-    ctx.fillText(h.name, sx, sy - 5);
+    ctx.strokeText(labelText, sx, sy - 5);
+    ctx.fillStyle = h === myHero ? '#fde047' : (h.isUndeadClone ? '#e9d5ff' : (h.team === 'blue' ? '#bae6fd' : '#fecdd3'));
+    ctx.fillText(labelText, sx, sy - 5);
 
     // Subtle Execute skull icon when <10% HP vs Spear Vanguard
     if (showExec) {

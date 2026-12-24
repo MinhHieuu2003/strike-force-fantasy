@@ -6,7 +6,7 @@ import { state } from './state.js';
 import { clamp, findTouchingLadder, findBranchStairToEnter } from './physics.js';
 import {
   triggerAttack, triggerSkillQ, triggerUltR,
-  launchVanguardSpearUlt, findVanguardUltTarget, findAssassinShadowTarget,
+  launchVanguardSpearUlt, findVanguardUltTarget, findAssassinShadowTarget, findSummonerSoulTarget,
 } from './combat.js';
 
 function hasSolidAhead(x, y, mapId) {
@@ -54,7 +54,7 @@ export function updateBotAI(h, dt) {
     !(e.cls === 'archer' && e.stealthMode === 'invisible' && e.marked <= 0) &&
     !(e.cls === 'assassin' && e.inSmokeInvis && e.marked <= 0)
   );
-  const allies = state.heroes.filter(a => a.team === h.team && a !== h && !a.hazardDead);
+  const allies = state.heroes.filter(a => a.team === h.team && a !== h && !a.isUndeadClone);
   const nearestEnemy = enemies.sort((a, b) => Math.hypot(a.x - h.x, a.y - h.y) - Math.hypot(b.x - h.x, b.y - h.y))[0];
 
   if (!nearestEnemy) { h.vx *= 0.85; h.onLadder = false; return; }
@@ -199,8 +199,8 @@ export function updateBotAI(h, dt) {
         triggerUltR(h, nearestEnemy.x, nearestEnemy.y - 36);
       } else if (wId === 'spear' && dist < CLASSES.vanguard.spearMaxRange && dist > 120) {
         triggerUltR(h, nearestEnemy.x, nearestEnemy.y - 36);
-      } else if (wId === 'hammer' && dist < CLASSES.vanguard.ultRange && dist > 110 && findVanguardUltTarget(h, nearestEnemy.x, nearestEnemy.y - 36)) {
-        triggerUltR(h, nearestEnemy.x, nearestEnemy.y - 36);
+      } else if (wId === 'hammer' && dist < CLASSES.vanguard.ultRange && dist > 110) {
+        triggerUltR(h, nearestEnemy.x, nearestEnemy.y - 30);
       }
     }
     if (dist < (wId === 'spear' ? 168 : 115) && Math.abs(dy) < 75 && !h.blocking && h.swordSpinTimer <= 0) triggerAttack(h);
@@ -234,9 +234,7 @@ export function updateBotAI(h, dt) {
       if (wId === 'katana' && dist < 175 && Math.random() < 0.08) triggerSkillQ(h);
       else if (wId !== 'katana' && (dist < 220 || h.hp < h.maxHp * 0.65) && Math.random() < 0.06) triggerSkillQ(h);
     }
-    if (wId === 'shuriken' && h.shurikenRecallReady && dist < 240 && Math.random() < 0.08) {
-      triggerUltR(h, nearestEnemy.x, nearestEnemy.y - 34);
-    } else if (h.cdR <= 0) {
+    if (h.cdR <= 0) {
       if (wId === 'daggers' && dist < CLASSES.assassin.ultRange && findAssassinShadowTarget(h, nearestEnemy.x, nearestEnemy.y - 34)) {
         triggerUltR(h, nearestEnemy.x, nearestEnemy.y - 34);
       } else if (wId === 'shuriken' && dist < 350 && Math.random() < 0.05) {
@@ -250,12 +248,14 @@ export function updateBotAI(h, dt) {
     else if (wId === 'daggers' && dist < 76 && Math.abs(dy) < 64) triggerAttack(h);
   } else if (h.cls === 'summoner') {
     const wId = CLASSES.summoner.weapons[h.weaponIdx].id;
-    if (dist < 520 && h.res >= 35 && (h.cdQ <= 0 || h.summonRecastCd <= 0) && Math.random() < 0.08) {
+    if (dist < 520 && h.res >= 30 && (h.cdQ <= 0 || h.summonRecastCd <= 0) && Math.random() < 0.08) {
       triggerSkillQ(h, null, nearestEnemy.x, nearestEnemy.y - 24);
     }
     if (dist < 500 && h.cdR <= 0 && h.res >= 55 && Math.random() < 0.05) {
-      triggerUltR(h, nearestEnemy.x, nearestEnemy.y - 24);
+      if (wId !== 'necronomicon' || findSummonerSoulTarget(h, nearestEnemy.x, nearestEnemy.y - 34)) {
+        triggerUltR(h, nearestEnemy.x, nearestEnemy.y - 24);
+      }
     }
-    if (dist < 530 && h.res >= 5) triggerAttack(h);
+    if (dist < 560 && h.res >= 5) triggerAttack(h);
   }
 }

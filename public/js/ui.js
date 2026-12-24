@@ -71,7 +71,7 @@ export function renderKdaOverlay() {
 
   const renderRows = (team) => {
     const list = state.heroes
-      .filter(h => h.team === team)
+      .filter(h => h.team === team && !h.isUndeadClone)
       .sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
     return list.map(h => {
       const def = CLASSES[h.cls];
@@ -104,7 +104,8 @@ export function showMatchOverBanner(winnerTeam) {
   document.getElementById('bannerTitle').textContent = title;
   document.getElementById('bannerSub').textContent = `Tỉ số chung cuộc: Xanh ${state.scoreBlue} — ${state.scoreRed} Đỏ`;
 
-  const rows = [...state.heroes]
+  const rows = state.heroes
+    .filter(h => !h.isUndeadClone)
     .sort((a, b) => b.kills - a.kills || b.assists - a.assists)
     .map(h => {
       const def = CLASSES[h.cls];
@@ -179,7 +180,10 @@ export function rebuildGameHUD() {
   sh.innerHTML = '';
   def.skills.forEach(sk => {
     const dyn = getDynamicSkillMeta(h.cls, h.weaponIdx, sk.slot);
-    const displayName = dyn.name || sk.name;
+    let displayName = dyn.name || sk.name;
+    if (h.cls === 'summoner' && sk.slot === 'Q' && dyn.id === 'beast_staff') {
+      displayName = h.team === 'blue' ? 'Đàn Bồ Câu' : 'Đàn Quạ';
+    }
     const displayColor = dyn.color || sk.color;
     const displayCd = dyn.cd ?? sk.cd;
     const displayCost = dyn.cost ?? sk.cost;
@@ -309,18 +313,11 @@ export function updatePlayerHUD() {
       textEl.className = 'font-mono text-amber-300';
       return;
     }
-    if (sk.slot === 'R' && h.cls === 'assassin' && h.shurikenRecallReady && dyn.id === 'shuriken') {
-      fillEl.style.width = '100%';
-      textEl.textContent = `↩️ BẤM R THU!`;
-      textEl.className = 'font-mono text-cyan-300';
-      return;
-    }
     if (sk.slot === 'Q' && h.cls === 'summoner') {
       const hasG = dyn.id === 'runestone' && (state.summons || []).some(s => s.ownerId === h.id && s.kind === 'golem' && s.hp > 0);
-      const hasW = dyn.id === 'beast_staff' && (state.summons || []).some(s => s.ownerId === h.id && s.kind === 'wolf' && s.hp > 0);
-      if (hasG || hasW) {
+      if (hasG) {
         fillEl.style.width = h.summonRecastCd > 0 ? `${(h.summonRecastCd / 4.0) * 100}%` : '0%';
-        textEl.textContent = h.summonRecastCd > 0 ? `Q2: ${h.summonRecastCd.toFixed(1)}s` : (hasG ? 'Q2: +40 GIÁP' : 'Q2: VỒ!');
+        textEl.textContent = h.summonRecastCd > 0 ? `Q2: ${h.summonRecastCd.toFixed(1)}s` : 'Q2: +40 GIÁP';
         textEl.className = h.summonRecastCd > 0 ? 'font-mono text-amber-300' : 'font-mono text-cyan-300';
         return;
       }
@@ -348,6 +345,9 @@ export function updatePlayerHUD() {
         if (h.cls === 'cleric') {
           textEl.textContent = `+${h.bonusMaxHp || 0} HP`;
           textEl.className = 'font-mono text-emerald-300';
+        } else if (h.cls === 'mage') {
+          textEl.textContent = '+30MP/-25%CD';
+          textEl.className = 'font-mono text-purple-300';
         } else if (h.cls === 'assassin') {
           textEl.textContent = h.airJumpsLeft > 0 ? 'NHẢY ĐÔI OK' : 'ĐÃ NHẢY';
           textEl.className = 'font-mono text-sky-300';

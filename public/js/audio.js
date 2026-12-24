@@ -276,6 +276,20 @@ class SoundEngine {
         this.noise(0.24, 900, 'lowpass', 0.2);
         this.tone(210, 0.22, 'sawtooth', 0.14, 52);
         break;
+      case 'bird_flock':
+        this.noise(0.26, 2200, 'bandpass', 0.16);
+        this.tone(720, 0.12, 'sine', 0.10, 1180);
+        this.tone(940, 0.14, 'triangle', 0.09, 620, 0.08);
+        break;
+      case 'soul_curse':
+        this.tone(260, 0.34, 'sawtooth', 0.13, 120);
+        this.tone(520, 0.28, 'sine', 0.11, 310, 0.05);
+        this.noise(0.22, 950, 'bandpass', 0.12);
+        break;
+      case 'undead_rise':
+        [196, 233, 294, 392].forEach((f, i) => this.tone(f, 0.38, 'sawtooth', 0.12, f * 0.96, i * 0.065));
+        this.noise(0.32, 650, 'lowpass', 0.18, 0.05);
+        break;
     }
   }
 

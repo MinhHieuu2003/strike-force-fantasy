@@ -2,7 +2,7 @@
 
 import { HERO_SHOULDER_STAND, HERO_SHOULDER_CROUCH } from './constants.js';
 import { getMap } from './maps.js';
-import { state, isRoomHost } from './state.js';
+import { state, isRoomHost, createHero } from './state.js';
 import { audio } from './audio.js';
 import { finishMatch } from './combat.js';
 
@@ -134,6 +134,9 @@ export function buildWorldSnapshot() {
       kc: +(h.katanaCounterTimer.toFixed(2)), kw: +(h.katanaUltWindup.toFixed(2)), ka: +(h.katanaUltAngle.toFixed(2)),
       srr: h.shurikenRecallReady ? 1 : 0,
       cm: +(h.commandMark.toFixed(1)), stt: h.summonTetherActive ? 1 : 0, srcd: +(h.summonRecastCd.toFixed(1)),
+      sct: +(h.soulCurseTimer || 0).toFixed(1), stm: h.soulCurseTeam || '',
+      uc: h.isUndeadClone ? 1 : 0, ul: +(h.undeadLife || 0).toFixed(1),
+      cls: h.isUndeadClone ? h.cls : undefined, tm: h.isUndeadClone ? h.team : undefined, nm: h.isUndeadClone ? h.name : undefined,
       st: +(h.stun.toFixed(1)), fr: +(h.freeze.toFixed(1)), slw: +(h.slow.toFixed(1)),
       bn: +(h.burn.toFixed(1)), mk: +(h.marked.toFixed(1)), ah: +(h.antiHeal.toFixed(1)),
       dn: h.downed ? 1 : 0, hd: h.hazardDead ? 1 : 0, dt: +(h.downedTimer.toFixed(1)),
@@ -147,6 +150,7 @@ export function buildWorldSnapshot() {
       ox: p.owner ? Math.round(p.owner.x) : 0, oy: p.owner ? Math.round(p.owner.y - 34) : 0,
     })),
     dh: (state.droppedHammers || []).map(d => ({ o: d.ownerId, x: Math.round(d.x), y: Math.round(d.y), a: +(d.angle || 0.35).toFixed(2), l: +(d.life.toFixed(1)) })),
+    mc: (state.mageClones || []).map(c => ({ t: c.team, x: Math.round(c.x), y: Math.round(c.y), f: c.facing, l: +(c.life.toFixed(2)), ml: c.maxLife })),
     sz: (state.smokeZones || []).map(z => ({ t: z.team, x: Math.round(z.x), y: Math.round(z.y), r: z.r, l: +(z.life.toFixed(2)), ml: z.maxLife })),
     kr: (state.katanaRifts || []).map(r => ({ t: r.team, x1: Math.round(r.x1), y1: Math.round(r.y1), x2: Math.round(r.x2), y2: Math.round(r.y2), d: +(r.delay.toFixed(2)), bl: +(r.burstLife.toFixed(2)), dt: r.detonated ? 1 : 0 })),
     su: (state.summons || []).map(s => ({
@@ -156,6 +160,7 @@ export function buildWorldSnapshot() {
       sc: +(s.scale || 1).toFixed(2), l: +(s.life.toFixed(1)), ml: s.maxLife,
       aa: +(s.attackAnim || 0).toFixed(2), hf: +(s.hitFlash || 0).toFixed(2),
       frz: +(s.frenzyTimer || 0).toFixed(1), rp: +(s.runPhase || 0).toFixed(2),
+      cf: s.isCommandFlying ? 1 : 0,
     })),
     gd: (state.golemDrops || []).map(g => ({ t: g.team, x: Math.round(g.x), y: Math.round(g.y), d: +(g.delay.toFixed(2)), md: g.maxDelay })),
     np: (state.necroPortals || []).map(n => ({ t: n.team, x: Math.round(n.x), y: Math.round(n.y), l: +(n.life.toFixed(2)) })),
@@ -178,8 +183,18 @@ export function applyWorldSnapshot(snap) {
   const map = getMap(state.activeMapId);
   let hudNeedsRebuild = false;
 
+  // Dynamically remove expired Undead Clones no longer present on Host
+  const incomingSlots = new Set(snap.h.map(sh => sh.s));
+  state.heroes = state.heroes.filter(h => !h.isUndeadClone || incomingSlots.has(h.slotId));
+
   snap.h.forEach(sh => {
-    const local = state.heroes.find(h => h.slotId === sh.s);
+    let local = state.heroes.find(h => h.slotId === sh.s);
+    if (!local && sh.uc && sh.cls && sh.tm) {
+      local = createHero({ slotId: sh.s, team: sh.tm, isBot: true, clientId: null, name: sh.nm || '💀 Undead', cls: sh.cls }, state.activeMapId, false);
+      local.isUndeadClone = true;
+      local.x = sh.x; local.y = sh.y;
+      state.heroes.push(local);
+    }
     if (!local) return;
 
     const isMe = local === state.myHero;
@@ -241,6 +256,8 @@ export function applyWorldSnapshot(snap) {
     local.katanaCounterTimer = sh.kc || 0; local.katanaUltWindup = sh.kw || 0; local.katanaUltAngle = sh.ka || 0;
     local.shurikenRecallReady = !!sh.srr;
     local.commandMark = sh.cm || 0; local.summonTetherActive = !!sh.stt; local.summonRecastCd = sh.srcd || 0;
+    local.soulCurseTimer = sh.sct || 0; local.soulCurseTeam = sh.stm || null;
+    local.isUndeadClone = !!sh.uc; local.undeadLife = sh.ul || 0;
     local.stun = sh.st; local.freeze = sh.fr; local.slow = sh.slw;
     local.burn = sh.bn; local.marked = sh.mk; local.antiHeal = sh.ah;
     local.downed = !!sh.dn; local.hazardDead = !!sh.hd; local.downedTimer = sh.dt;
@@ -258,6 +275,9 @@ export function applyWorldSnapshot(snap) {
   state.droppedHammers = (snap.dh || []).map(d => ({
     ownerId: d.o, x: d.x, y: d.y, angle: d.a, life: d.l,
   }));
+  state.mageClones = (snap.mc || []).map(c => ({
+    team: c.t, x: c.x, y: c.y, facing: c.f, life: c.l, maxLife: c.ml || 1.0,
+  }));
   state.smokeZones = (snap.sz || []).map(z => ({
     team: z.t, x: z.x, y: z.y, r: z.r, life: z.l, maxLife: z.ml || 3.0,
   }));
@@ -268,7 +288,7 @@ export function applyWorldSnapshot(snap) {
     id: s.id, kind: s.k, team: s.t, ownerId: s.o,
     x: s.x, y: s.y, facing: s.f, hp: s.hp, maxHp: s.mhp, shield: s.sh,
     scale: s.sc, life: s.l, maxLife: s.ml, attackAnim: s.aa, hitFlash: s.hf,
-    frenzyTimer: s.frz, runPhase: s.rp,
+    frenzyTimer: s.frz, runPhase: s.rp, isCommandFlying: !!s.cf,
   }));
   state.golemDrops = (snap.gd || []).map(g => ({
     team: g.t, x: g.x, y: g.y, delay: g.d, maxDelay: g.md || 0.55,
@@ -379,6 +399,9 @@ export function stepClientInterpolation(dt) {
     if (s.hitFlash > 0) s.hitFlash = Math.max(0, s.hitFlash - dt);
     if (s.attackAnim > 0) s.attackAnim = Math.max(0, s.attackAnim - dt);
     s.runPhase = (s.runPhase || 0) + dt * 6;
+  });
+  (state.mageClones || []).forEach(c => {
+    c.life = Math.max(0, c.life - dt);
   });
 
   state.projectiles.forEach(p => {

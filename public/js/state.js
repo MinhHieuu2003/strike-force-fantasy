@@ -41,11 +41,12 @@ export const state = {
 
   projectiles: [],
   droppedHammers: [], // v8: Thrown Vanguard Q Hammers lying on ground waiting to be picked up for -50% CD!
+  mageClones: [],     // v10 Mage Q: Arcane blink clone left at origin that explodes after 1.0s!
   smokeZones: [],     // v9 Assassin Q: Smoke Bomb clouds (r=170, 3.0s, stealth + enemy blur + 25% slow!)
   katanaRifts: [],    // v9 Assassin Katana R: Delayed 0.45s 3-slash dimensional rifts along dash line!
-  summons: [],        // v9 Summoner: Active Golem, Skeletons, Kamikaze Skeletons, Spirit Wolf, Mythic Drake!
+  summons: [],        // v10 Summoner: Active Golem, Skeletons, Giant Mythic Dragon!
   golemDrops: [],     // v9 Summoner Runestone R: 0.55s warning telegraph before Colossus Golem crashes down!
-  necroPortals: [],   // v9 Summoner Necronomicon R: Summoning portals spawning 4 Kamikaze Skeletons!
+  necroPortals: [],   // (kept empty for net backwards-compat)
   healCircles: [],
   blizzardZones: [],
   thunderStrikes: [],
@@ -194,18 +195,30 @@ export function createHero(slot, mapId = state.activeMapId, withSpawnPrep = fals
     katanaUltWindup: 0,         // R 0.30s charge windup before 460px flash dash!
     katanaUltAngle: 0,
 
-    // v9 Summoner Mechanics
-    summonRecastCd: 0,          // Internal 4s CD for Golem Q2 armor / Wolf Q2 pounce
-    commandMark: 0,             // Applied ON enemies hit by Summoner basic attack (3.0s)
+    // v9/v10 Summoner Mechanics
+    summonRecastCd: 0,          // Internal 4s CD for Golem Q2 armor
+    commandMark: 0,             // Applied ON enemies hit by Summoner basic attack (4.0s)
     commandMarkOwnerId: null,
     summonTetherActive: false,  // True when Summoner has an active summon within 300px (-12% dmg taken!)
-    bleed: 0, bleedTick: 0, bleedSource: null, // Spirit Wolf 3rd bite light bleed
+    bleed: 0, bleedTick: 0, bleedSource: null,
+    soulCurseTimer: 0,          // v10 Necronomicon R escalating DoT curse -> revives victim as Undead AI Bot for 5s!
+    soulCurseElapsed: 0,
+    soulCurseTick: 0,
+    soulCurseOwnerId: null,
+    soulCurseTeam: null,
+    isUndeadClone: false,       // True for resurrected 5s Undead AI Bot Ally!
+    undeadLife: 0,
+    undeadMaxLife: 5.0,
+    undeadOwnerId: null,
 
     // Movement / Skill states
     rollTimer: 0,
     rollDir: 1,
     leapActive: false,
     leapTargetId: null,
+    leapTargetX: 0,
+    leapTargetY: 0,
+    leapTimer: 0,
     ultFloatTimer: 0,
 
     // Status Effects
@@ -246,6 +259,7 @@ export function resetMatchWorld(slots, mode, mapId, durationMin) {
   state.desiredWeaponIdx = null;
   state.projectiles = [];
   state.droppedHammers = [];
+  state.mageClones = [];
   state.smokeZones = [];
   state.katanaRifts = [];
   state.summons = [];

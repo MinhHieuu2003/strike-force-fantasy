@@ -1,8 +1,8 @@
-// v9 Summoner Creatures Module (Golem, Colossus, Kiếm Xương, Cung Xương, Cốt Binh Cảm Tử, Linh Sói, Ấu Long)
-// - Enforces all 4 Summoner Balance Rules: Max 1 primary Q summon family (+25% Mana refund on swap),
-//   finite lifespan + visible HP bar + killer +15 TL/+20 MP reward (0 Kill score), owner death dissolves minions,
-//   2D SFH map-smart edge avoidance (yet knockback-vulnerable into abyss/lava!) & flying Drake immunity.
-// - Hand-inked 2D cel-shaded art matching summoner_weapons_summons_sheet!
+// v10 Summoner Creatures Module — Full Visual Redesign (Sculpted Runic Golem, Crisp Undead Skeletons, Massive Epic Mythic Dragon!)
+// - Spirit Wolf removed (replaced by Trượng Q Dove/Raven Flock!)
+// - Command Mark (4.0s): ALL summons enter Spectral Flight & fly straight THROUGH walls/floors/roofs directly to the marked enemy!
+// - Enforces Summoner balance rules: Max 1 primary Q summon family (+25% Mana refund on swap), finite lifespan + visible HP bar,
+//   killer +15 TL/+20 MP reward (0 Kill score), owner death dissolves minions in 0.5s, smart abyss/lava avoidance when patrolling.
 
 import { WORLD_W, GRAVITY, INK, CLASSES } from './constants.js';
 import { getMap, getPlatformYAt } from './maps.js';
@@ -67,16 +67,14 @@ export function spawnSummon(owner, kind, x, y, opts = {}) {
   const sy = opts.flying ? clamp(y, 130, map.groundY - 120) : findSupportYBelow(sx, y - 16, state.activeMapId);
 
   const presets = {
-    golem:         { hp: 180, life: 16, speed: 118, halfW: 21, height: 64, scale: 1.0,  isUlt: false, flying: false, attackCd: 1.15 },
-    skel_melee:    { hp: 75,  life: 14, speed: 255, halfW: 13, height: 50, scale: 1.0,  isUlt: false, flying: false, attackCd: 0.85 },
-    skel_archer:   { hp: 75,  life: 14, speed: 215, halfW: 13, height: 50, scale: 1.0,  isUlt: false, flying: false, attackCd: 1.35 },
-    skel_kamikaze: { hp: 55,  life: 6,  speed: 315, halfW: 13, height: 48, scale: 1.0,  isUlt: true,  flying: false, attackCd: 0.40 },
-    wolf:          { hp: 125, life: 15, speed: 310, halfW: 20, height: 38, scale: 1.0,  isUlt: false, flying: false, attackCd: 0.72 },
-    drake:         { hp: 150, life: 8,  speed: 245, halfW: 24, height: 42, scale: 1.0,  isUlt: true,  flying: true,  attackCd: 2.10 },
+    golem:       { hp: 185, life: 16, speed: 122, halfW: 23, height: 68, scale: 1.05, isUlt: false, flying: false, attackCd: 1.15 },
+    skel_melee:  { hp: 80,  life: 14, speed: 265, halfW: 14, height: 54, scale: 1.0,  isUlt: false, flying: false, attackCd: 0.82 },
+    skel_archer: { hp: 80,  life: 14, speed: 220, halfW: 14, height: 54, scale: 1.0,  isUlt: false, flying: false, attackCd: 1.25 },
+    drake:       { hp: 190, life: 8.5, speed: 275, halfW: 34, height: 56, scale: 1.55, isUlt: true, flying: true,  attackCd: 2.00 },
   };
   const cfg = presets[kind] || presets.golem;
   const isColossus = !!opts.isColossus;
-  const maxHp = isColossus ? 260 : cfg.hp;
+  const maxHp = isColossus ? 275 : cfg.hp;
   const life = isColossus ? 8.0 : (opts.life || cfg.life);
 
   const s = {
@@ -93,38 +91,32 @@ export function spawnSummon(owner, kind, x, y, opts = {}) {
     maxHp,
     shield: 0,
     shieldTimer: 0,
-    scale: isColossus ? 1.35 : cfg.scale,
+    scale: isColossus ? 1.42 : cfg.scale,
     isColossus,
     isUlt: isColossus ? true : cfg.isUlt,
     flying: cfg.flying,
+    isCommandFlying: false, // v10: Flies straight THROUGH walls/floors/roofs when chasing a Command-Marked enemy!
     halfW: cfg.halfW,
     height: cfg.height,
     speed: cfg.speed,
     life,
     maxLife: life,
     onGround: !cfg.flying,
-    attackCd: 0.45,
+    attackCd: 0.42,
     baseAttackCd: cfg.attackCd,
     attackAnim: 0,
     hitFlash: 0,
     runPhase: Math.random() * 6,
-    biteCount: 0,
     frenzyTimer: 0,
-    pounceTimer: 0,
-    pounceVx: 0,
-    pounceVy: 0,
-    pounceHitIds: null,
     breathCount: 0,
     hoverX: opts.hoverX || sx,
     hoverY: opts.hoverY || sy,
-    jumpCd: 0,
-    exploded: false,
   };
   state.summons.push(s);
   return s;
 }
 
-// Damage a summon (with Golem shield soak + Kamikaze death blast + Killer +15 TL / +20 MP counterplay reward!)
+// Damage a summon (with Golem shield soak + Killer +15 TL / +20 MP counterplay reward, 0 match Kill score!)
 export function damageSummon(s, attacker, rawDmg, api, knockX = 0, knockY = 0) {
   if (!s || s.hp <= 0) return 0;
   let dmg = Math.max(1, Math.round(rawDmg));
@@ -137,54 +129,27 @@ export function damageSummon(s, attacker, rawDmg, api, knockX = 0, knockY = 0) {
   s.hp = Math.max(0, s.hp - dmg);
   s.hitFlash = 0.16;
 
-  // Knockback still works (lets Cleric Wave / Vanguard Hammer push summons into Abyss or Lava!)
   if (knockX) s.vx += knockX * (s.kind === 'golem' ? 0.55 : 1.0);
-  if (knockY && !s.flying) { s.vy = Math.min(s.vy, knockY * 0.85); s.onGround = false; }
+  if (knockY && !s.flying && !s.isCommandFlying) { s.vy = Math.min(s.vy, knockY * 0.85); s.onGround = false; }
 
   if (api?.addText) api.addText(s.x, s.y - (s.height * (s.scale || 1)) - 12, `-${Math.round(rawDmg)}`, '#e2e8f0', 11.5);
   if (api?.spawnParticles) api.spawnParticles(s.x, s.y - 26, 6, s.team === 'blue' ? '#7dd3fc' : '#fb7185', 110, 3.2, 160);
 
   if (s.hp <= 0) {
-    // Rule 2: Killing a summon grants 0 match kill score, but rewards killer +15 TL or +20 MP!
     if (attacker && attacker.team !== s.team && !attacker.downed) {
       const def = CLASSES[attacker.cls];
       const bonus = def && def.resType === 'mana' ? 20 : 15;
       attacker.res = Math.min(attacker.maxRes, attacker.res + bonus);
       if (api?.spawnParticles) api.spawnParticles(attacker.x, attacker.y - 36, 7, '#fde047', 95, 3, -60);
     }
-    if (s.kind === 'skel_kamikaze' && !s.exploded) {
-      detonateKamikaze(s, api);
-    } else if (api?.spawnParticles) {
-      api.spawnParticles(s.x, s.y - 28, 12, s.team === 'blue' ? '#38bdf8' : '#f43f5e', 150, 3.8, 120);
+    if (api?.spawnParticles) {
+      api.spawnParticles(s.x, s.y - 28, 14, s.team === 'blue' ? '#38bdf8' : '#f43f5e', 160, 4.0, 120);
     }
   }
   return rawDmg;
 }
 
-function detonateKamikaze(s, api) {
-  s.exploded = true;
-  s.hp = 0;
-  const owner = state.heroes.find(h => h.id === s.ownerId) || null;
-  const col = s.team === 'blue' ? '#38bdf8' : '#f43f5e';
-  api.playSfx('skel_boom');
-  api.addShockwave({ x: s.x, y: s.y - 24, r: 10, maxR: 95, color: col, life: 0.28, maxLife: 0.28 });
-  api.spawnParticles(s.x, s.y - 24, 16, col, 185, 4.2, 120);
-
-  state.heroes.forEach(en => {
-    if (en.team !== s.team && !en.downed && en.spawnPrepTimer <= 0 && Math.hypot(en.x - s.x, (en.y - 34) - (s.y - 24)) <= 98) {
-      if (api.isRollingDodging(en)) { api.applyDamage(en, owner, 26); return; }
-      const markMult = (en.commandMark > 0 && en.commandMarkOwnerId === s.ownerId) ? 1.15 : 1.0;
-      en.antiHeal = Math.max(en.antiHeal, 3.0);
-      api.applyDamage(en, owner, Math.round(26 * markMult), {
-        knockX: Math.sign(en.x - s.x || 1) * 110,
-        statusTag: 'GIẢM HỒI MÁU',
-        color: '#fb7185',
-      });
-    }
-  });
-}
-
-// Solid ground/platform physics for walking summons (respects 100% solid ceilings/floors + abyss/lava!)
+// Solid ground/platform physics (or terrain-piercing Spectral Flight when `s.flying || s.isCommandFlying`!)
 function stepSummonPhysics(s, dt, mapId, api) {
   const map = getMap(mapId);
   const minX = map.bounds ? map.bounds.minX + 12 : 55;
@@ -192,9 +157,10 @@ function stepSummonPhysics(s, dt, mapId, api) {
   const hH = (s.height || 50) * (s.scale || 1);
   const hW = (s.halfW || 14) * (s.scale || 1);
 
-  if (s.flying) {
+  if (s.flying || s.isCommandFlying) {
     s.x = clamp(s.x + s.vx * dt, minX, maxX);
-    s.y = clamp(s.y + s.vy * dt, 110, map.groundY - 90);
+    s.y = clamp(s.y + s.vy * dt, 105, map.groundY - (s.flying ? 75 : 4));
+    s.onGround = false;
     return;
   }
 
@@ -209,10 +175,7 @@ function stepSummonPhysics(s, dt, mapId, api) {
     if (s.y > surfY + 26 && (s.y - hH) < botY - 4) { blockedX = true; break; }
   }
   if (!blockedX) s.x = nextX;
-  else {
-    s.vx = 0;
-    if (s.pounceTimer > 0) s.pounceTimer = 0;
-  }
+  else s.vx = 0;
 
   s.vy += GRAVITY * dt;
   s.y += s.vy * dt;
@@ -259,7 +222,7 @@ function stepSummonPhysics(s, dt, mapId, api) {
 export function updateSummons(dt, api) {
   const mapId = state.activeMapId;
 
-  // 1. Update Summoner Passive: Hộ Mệnh Cộng Sinh (+12% dmg reduction if any summon within 300px!)
+  // 1. Summoner Passive: Hộ Mệnh Cộng Sinh (-12% dmg taken if any living summon within 300px!)
   for (const h of state.heroes) {
     if (h.cls === 'summoner' && !h.downed) {
       h.summonTetherActive = state.summons.some(s => s.ownerId === h.id && s.hp > 0 && Math.hypot(s.x - h.x, s.y - h.y) <= 300);
@@ -268,7 +231,7 @@ export function updateSummons(dt, api) {
     }
   }
 
-  // 2. Pending Golem R Drops (0.55s Ground Telegraph -> Colossus Crash!)
+  // 2. Pending Golem R Drops (0.55s Ground Warning Telegraph -> Colossus Crash!)
   for (let i = state.golemDrops.length - 1; i >= 0; i--) {
     const gd = state.golemDrops[i];
     gd.delay -= dt;
@@ -283,25 +246,7 @@ export function updateSummons(dt, api) {
     }
   }
 
-  // 3. Active Necromancer R Portals (Spawn 4 Kamikaze Skeletons staggered cleanly!)
-  for (let i = state.necroPortals.length - 1; i >= 0; i--) {
-    const np = state.necroPortals[i];
-    np.life -= dt;
-    np.spawnTick -= dt;
-    if (np.remaining > 0 && np.spawnTick <= 0) {
-      np.spawnTick = 0.24;
-      np.remaining -= 1;
-      const owner = state.heroes.find(h => h.id === np.ownerId);
-      if (owner && !owner.downed) {
-        const off = (np.remaining - 1.5) * 28;
-        spawnSummon(owner, 'skel_kamikaze', np.x + off, np.y);
-        api.spawnParticles(np.x + off, np.y - 24, 8, np.team === 'blue' ? '#38bdf8' : '#f43f5e', 110, 3.2, -50);
-      }
-    }
-    if (np.life <= 0) state.necroPortals.splice(i, 1);
-  }
-
-  // 4. Tick Every Living Summon!
+  // 3. Tick Every Living Summon!
   for (let i = state.summons.length - 1; i >= 0; i--) {
     const s = state.summons[i];
     s.life -= dt;
@@ -309,7 +254,6 @@ export function updateSummons(dt, api) {
     if (s.attackAnim > 0) s.attackAnim = Math.max(0, s.attackAnim - dt);
     if (s.attackCd > 0) s.attackCd = Math.max(0, s.attackCd - dt);
     if (s.frenzyTimer > 0) s.frenzyTimer = Math.max(0, s.frenzyTimer - dt);
-    if (s.jumpCd > 0) s.jumpCd = Math.max(0, s.jumpCd - dt);
     if (s.shieldTimer > 0) {
       s.shieldTimer = Math.max(0, s.shieldTimer - dt);
       if (s.shieldTimer <= 0) s.shield = 0;
@@ -319,16 +263,16 @@ export function updateSummons(dt, api) {
     if (!owner || owner.downed) s.life = Math.min(s.life, 0.5);
 
     if (s.life <= 0 || s.hp <= 0) {
-      // Mythic Drake finale arcane burst upon expiring naturally!
+      // Giant Mythic Dragon finale arcane blast upon expiring naturally!
       if (s.kind === 'drake' && s.hp > 0 && owner && !owner.downed) {
         const col = s.team === 'blue' ? '#38bdf8' : '#f97316';
         api.playSfx('drake_breath');
-        api.addShockwave({ x: s.x, y: s.y - 16, r: 12, maxR: 120, color: col, life: 0.34, maxLife: 0.34 });
-        api.spawnParticles(s.x, s.y - 16, 18, col, 180, 4.2, 60);
+        api.addShockwave({ x: s.x, y: s.y - 24, r: 16, maxR: 155, color: col, life: 0.38, maxLife: 0.38 });
+        api.spawnParticles(s.x, s.y - 24, 24, col, 210, 4.8, 60);
         state.heroes.forEach(en => {
-          if (en.team !== s.team && !en.downed && en.spawnPrepTimer <= 0 && Math.hypot(en.x - s.x, (en.y - 34) - (s.y - 16)) <= 125) {
+          if (en.team !== s.team && !en.downed && en.spawnPrepTimer <= 0 && Math.hypot(en.x - s.x, (en.y - 34) - (s.y - 24)) <= 160) {
             const mult = (en.commandMark > 0 && en.commandMarkOwnerId === s.ownerId) ? 1.15 : 1.0;
-            api.applyDamage(en, owner, Math.round(34 * mult), { color: col });
+            api.applyDamage(en, owner, Math.round(38 * mult), { color: col });
           }
         });
       }
@@ -336,16 +280,17 @@ export function updateSummons(dt, api) {
       continue;
     }
 
-    // Pick target: ALWAYS prioritize Command-Marked enemy of owner, else nearest visible enemy (or lowest HP for Drake)!
+    // Target priority: ALWAYS focus enemy carrying owner's Ấn Chỉ Huy (4.0s), else nearest visible enemy!
     const enemies = state.heroes.filter(e =>
       e.team !== s.team && !e.downed && e.spawnPrepTimer <= 0 &&
       !(e.cls === 'archer' && e.stealthMode === 'invisible' && e.marked <= 0) &&
       !(e.inSmokeInvis && e.marked <= 0)
     );
     let target = enemies.find(e => e.commandMark > 0 && e.commandMarkOwnerId === s.ownerId) || null;
+    const isMarkedTarget = !!target;
     if (!target && enemies.length > 0) {
       if (s.kind === 'drake') {
-        const inR = enemies.filter(e => Math.hypot(e.x - s.x, e.y - s.y) <= 460);
+        const inR = enemies.filter(e => Math.hypot(e.x - s.x, e.y - s.y) <= 500);
         target = (inR.length > 0 ? inR : enemies).sort((a, b) => a.hp - b.hp)[0];
       } else {
         target = enemies.sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y))[0];
@@ -353,128 +298,101 @@ export function updateSummons(dt, api) {
     }
 
     const spdMult = s.frenzyTimer > 0 ? 1.2 : 1.0;
-    const isMarkedTarget = !!(target && target.commandMark > 0 && target.commandMarkOwnerId === s.ownerId);
     const dmgMult = isMarkedTarget ? 1.15 : 1.0;
 
-    // --- DRAKE FLYING AI ---
+    // --- GIANT MYTHIC DRAGON FLYING AI ---
     if (s.kind === 'drake') {
-      const desiredX = target ? target.x + Math.sin(state.time * 2.2 + s.id) * 90 : s.hoverX + Math.sin(state.time * 1.8) * 70;
-      const desiredY = target ? Math.max(150, target.y - 165) : s.hoverY;
-      s.vx = clamp((desiredX - s.x) * 2.4, -s.speed * spdMult, s.speed * spdMult);
-      s.vy = clamp((desiredY - s.y) * 2.4, -190, 190);
+      s.isCommandFlying = isMarkedTarget;
+      const desiredX = target ? target.x + Math.sin(state.time * 2.1 + s.id) * 95 : s.hoverX + Math.sin(state.time * 1.6) * 75;
+      const desiredY = target ? Math.max(155, target.y - 160) : s.hoverY;
+      const maxSpd = (isMarkedTarget ? 390 : s.speed) * spdMult;
+      s.vx = clamp((desiredX - s.x) * 2.8, -maxSpd, maxSpd);
+      s.vy = clamp((desiredY - s.y) * 2.8, -260, 260);
       if (target) s.facing = target.x >= s.x ? 1 : -1;
-      s.runPhase += dt * 9;
+      s.runPhase += dt * 8.5;
 
-      if (target && s.attackCd <= 0 && s.breathCount < 3 && Math.hypot(target.x - s.x, (target.y - 34) - s.y) <= 440) {
+      if (target && s.attackCd <= 0 && s.breathCount < 3 && Math.hypot(target.x - s.x, (target.y - 34) - s.y) <= 490) {
         s.breathCount += 1;
         s.attackCd = s.baseAttackCd / spdMult;
-        s.attackAnim = 0.35;
-        const ang = Math.atan2((target.y - 36) - (s.y - 14), target.x - s.x);
+        s.attackAnim = 0.40;
+        const ang = Math.atan2((target.y - 36) - (s.y - 26), target.x - s.x);
         const col = s.team === 'blue' ? '#38bdf8' : '#f97316';
         api.playSfx('drake_breath');
         state.projectiles.push({
           kind: 'drake_fire', team: s.team, owner, ownerId: s.ownerId,
-          x: s.x + s.facing * 20, y: s.y - 16,
-          vx: Math.cos(ang) * 760, vy: Math.sin(ang) * 760,
-          r: 10, dmg: Math.round(30 * dmgMult), color: col, life: 1.5, blocksOnTerrain: true,
+          x: s.x + s.facing * 36, y: s.y - 26,
+          vx: Math.cos(ang) * 820, vy: Math.sin(ang) * 820,
+          r: 13, dmg: Math.round(34 * dmgMult), color: col, life: 1.5, blocksOnTerrain: !isMarkedTarget,
         });
       }
       stepSummonPhysics(s, dt, mapId, api);
       continue;
     }
 
-    // --- SPIRIT WOLF POUNCE (Q2 RECAST) ---
-    if (s.kind === 'wolf' && s.pounceTimer > 0) {
-      s.pounceTimer = Math.max(0, s.pounceTimer - dt);
-      s.vx = s.pounceVx;
-      if (s.pounceTimer > 0.14) s.vy = s.pounceVy;
-      state.heroes.forEach(en => {
-        if (en.team !== s.team && !en.downed && en.spawnPrepTimer <= 0 && s.pounceHitIds && !s.pounceHitIds.has(en.id)) {
-          if (Math.hypot(en.x - s.x, (en.y - 32) - (s.y - 20)) <= 50) {
-            s.pounceHitIds.add(en.id);
-            const m = (en.commandMark > 0 && en.commandMarkOwnerId === s.ownerId) ? 1.15 : 1.0;
-            if (!api.isRollingDodging(en)) en.slow = Math.max(en.slow, 1.2);
-            api.applyDamage(en, owner, Math.round(32 * m), {
-              knockX: Math.sign(s.pounceVx || 1) * 145,
-              statusTag: 'LÀM CHẬM',
-              color: '#5eead4',
-            });
-          }
-        }
-      });
-      stepSummonPhysics(s, dt, mapId, api);
-      continue;
-    }
-
-    // --- WALKING SUMMON MOVEMENT & COMBAT ---
-    let desiredDir = 0;
-    const dist = target ? Math.hypot(target.x - s.x, target.y - s.y) : 9999;
+    // --- v10 COMMAND-MARK SPECTRAL FLIGHT (ANY Summon flies straight THROUGH terrain to marked enemy!) ---
     const dx = target ? target.x - s.x : (owner ? owner.x - s.x : 0);
     const dy = target ? target.y - s.y : 0;
+    const dist = target ? Math.hypot(dx, dy) : 9999;
 
-    if (s.kind === 'skel_archer') {
-      if (target) {
-        s.facing = dx >= 0 ? 1 : -1;
-        if (dist > 310) desiredDir = Math.sign(dx);
-        else if (dist < 175) desiredDir = -Math.sign(dx);
-      }
-    } else if (target) {
+    const desiredStandDist = s.kind === 'skel_archer' ? 195 : (s.kind === 'golem' ? 52 * s.scale : 42);
+    if (isMarkedTarget && target && (dist > desiredStandDist + 16 || Math.abs(dy) > 38)) {
+      s.isCommandFlying = true;
       s.facing = dx >= 0 ? 1 : -1;
-      if (Math.abs(dx) > (s.kind === 'golem' ? 42 : 32)) desiredDir = Math.sign(dx);
-    } else if (owner && Math.abs(owner.x - s.x) > 85) {
-      desiredDir = Math.sign(owner.x - s.x);
-      s.facing = desiredDir;
-    }
-
-    // Rule 4: Smart Edge Avoidance for walking summons (never walk off abyss/lava blindly!)
-    if (s.onGround && desiredDir !== 0) {
-      const probeX = s.x + desiredDir * 38;
-      if (!hasSolidFloorAhead(probeX, s.y, mapId)) {
-        if ((s.kind === 'wolf' || s.kind === 'skel_kamikaze') && target && Math.sign(dx) === desiredDir && s.jumpCd <= 0 && dist < 340) {
-          s.vy = -640;
-          s.onGround = false;
-          s.jumpCd = 1.2;
-        } else {
-          desiredDir = 0;
-        }
+      const goalX = s.kind === 'skel_archer'
+        ? (target.x - Math.sign(dx || 1) * 185)
+        : (target.x - Math.sign(dx || 1) * (s.kind === 'golem' ? 46 : 36));
+      const goalY = target.y;
+      const gdx = goalX - s.x, gdy = goalY - s.y;
+      const gd = Math.hypot(gdx, gdy) || 1;
+      const flySpd = Math.max(s.speed * 1.75, 365) * spdMult;
+      s.vx = (gdx / gd) * Math.min(flySpd, gd * 8);
+      s.vy = (gdy / gd) * Math.min(flySpd, gd * 8);
+      s.runPhase += dt * 11;
+      if (Math.random() < 0.45) {
+        api.spawnParticles(s.x, s.y - 28, 1, s.team === 'blue' ? '#38bdf8' : '#f43f5e', 55, 3.0, 0);
       }
+      stepSummonPhysics(s, dt, mapId, api);
+    } else {
+      s.isCommandFlying = false;
+      let desiredDir = 0;
+      if (s.kind === 'skel_archer') {
+        if (target) {
+          s.facing = dx >= 0 ? 1 : -1;
+          if (dist > 310) desiredDir = Math.sign(dx);
+          else if (dist < 175) desiredDir = -Math.sign(dx);
+        }
+      } else if (target) {
+        s.facing = dx >= 0 ? 1 : -1;
+        if (Math.abs(dx) > (s.kind === 'golem' ? 46 : 32)) desiredDir = Math.sign(dx);
+      } else if (owner && Math.abs(owner.x - s.x) > 85) {
+        desiredDir = Math.sign(owner.x - s.x);
+        s.facing = desiredDir;
+      }
+
+      if (s.onGround && desiredDir !== 0) {
+        const probeX = s.x + desiredDir * 38;
+        if (!hasSolidFloorAhead(probeX, s.y, mapId)) desiredDir = 0;
+      }
+
+      const moveV = desiredDir * s.speed * spdMult;
+      s.vx += (moveV - s.vx) * Math.min(1, dt * 11);
+      if (Math.abs(s.vx) > 20 && s.onGround) s.runPhase += dt * (Math.abs(s.vx) * 0.05);
+
+      stepSummonPhysics(s, dt, mapId, api);
     }
 
-    // Agile Wolf hops onto higher platforms to chase!
-    if (s.kind === 'wolf' && s.onGround && s.jumpCd <= 0 && target && dy < -70 && Math.abs(dx) < 230) {
-      s.vy = -685;
-      s.onGround = false;
-      s.jumpCd = 1.3;
-    }
-
-    const moveV = desiredDir * s.speed * spdMult;
-    s.vx += (moveV - s.vx) * Math.min(1, dt * 11);
-    if (Math.abs(s.vx) > 20 && s.onGround) s.runPhase += dt * (Math.abs(s.vx) * 0.05);
-
-    stepSummonPhysics(s, dt, mapId, api);
     if (s.hp <= 0) { state.summons.splice(i, 1); continue; }
+    if (!target || s.attackCd > 0) continue;
 
     // --- SUMMON ATTACKS ---
-    if (!target) continue;
-
-    if (s.kind === 'skel_kamikaze') {
-      if (Math.hypot(target.x - s.x, (target.y - 30) - (s.y - 24)) <= 46) {
-        detonateKamikaze(s, api);
-        state.summons.splice(i, 1);
-      }
-      continue;
-    }
-
-    if (s.attackCd > 0) continue;
-
-    if (s.kind === 'golem' && dist <= 72 * s.scale) {
+    if (s.kind === 'golem' && dist <= 82 * s.scale) {
       s.attackCd = s.baseAttackCd;
-      s.attackAnim = 0.36;
-      const slamX = s.x + s.facing * 26 * s.scale;
+      s.attackAnim = 0.38;
+      const slamX = s.x + s.facing * 28 * s.scale;
       api.playSfx('hammer');
-      api.addShockwave({ x: slamX, y: s.y - 8, r: 10, maxR: 72 * s.scale, color: s.team === 'blue' ? '#38bdf8' : '#f97316', life: 0.24, maxLife: 0.24 });
+      api.addShockwave({ x: slamX, y: s.y - 8, r: 10, maxR: 76 * s.scale, color: s.team === 'blue' ? '#38bdf8' : '#f97316', life: 0.24, maxLife: 0.24 });
       state.heroes.forEach(en => {
-        if (en.team !== s.team && !en.downed && en.spawnPrepTimer <= 0 && Math.hypot(en.x - slamX, en.y - s.y) <= 78 * s.scale) {
+        if (en.team !== s.team && !en.downed && en.spawnPrepTimer <= 0 && Math.hypot(en.x - slamX, en.y - s.y) <= 84 * s.scale) {
           const m = (en.commandMark > 0 && en.commandMarkOwnerId === s.ownerId) ? 1.15 : 1.0;
           api.applyDamage(en, owner, Math.round((s.isColossus ? 34 : 24) * m), {
             knockX: (en.x >= s.x ? 1 : -1) * 145,
@@ -482,12 +400,12 @@ export function updateSummons(dt, api) {
           });
         }
       });
-    } else if (s.kind === 'skel_melee' && dist <= 58) {
+    } else if (s.kind === 'skel_melee' && dist <= 64) {
       s.attackCd = s.baseAttackCd;
       s.attackAnim = 0.26;
       api.playSfx('sword');
       api.applyDamage(target, owner, Math.round(18 * dmgMult), { knockX: s.facing * 65, color: '#cbd5e1' });
-    } else if (s.kind === 'skel_archer' && dist <= 430 && !hitTerrainSegment(s.x, s.y - 34, target.x, target.y - 36, mapId, true)) {
+    } else if (s.kind === 'skel_archer' && dist <= 450 && (isMarkedTarget || !hitTerrainSegment(s.x, s.y - 34, target.x, target.y - 36, mapId, true))) {
       s.attackCd = s.baseAttackCd;
       s.attackAnim = 0.26;
       const ang = Math.atan2((target.y - 36) - (s.y - 34), target.x - s.x);
@@ -495,23 +413,9 @@ export function updateSummons(dt, api) {
       state.projectiles.push({
         kind: 'bone_arrow', team: s.team, owner, ownerId: s.ownerId,
         x: s.x + s.facing * 16, y: s.y - 34,
-        vx: Math.cos(ang) * 640, vy: Math.sin(ang) * 640,
-        gravity: 55, r: 5, dmg: Math.round(15 * dmgMult),
-        color: s.team === 'blue' ? '#7dd3fc' : '#c084fc', life: 1.5, blocksOnTerrain: true,
-      });
-    } else if (s.kind === 'wolf' && dist <= 58) {
-      s.attackCd = s.baseAttackCd / spdMult;
-      s.attackAnim = 0.24;
-      s.biteCount = (s.biteCount + 1) % 3;
-      api.playSfx('wolf_bite');
-      if (s.biteCount === 0 && !api.isRollingDodging(target)) {
-        target.bleed = 2.0;
-        target.bleedTick = 0.6;
-        target.bleedSource = owner;
-      }
-      api.applyDamage(target, owner, Math.round(20 * dmgMult), {
-        knockX: s.facing * 75,
-        color: s.team === 'blue' ? '#5eead4' : '#fb7185',
+        vx: Math.cos(ang) * 700, vy: Math.sin(ang) * 700,
+        gravity: 45, r: 5, dmg: Math.round(15 * dmgMult),
+        color: s.team === 'blue' ? '#7dd3fc' : '#c084fc', life: 1.5, blocksOnTerrain: !isMarkedTarget,
       });
     }
   }
@@ -540,173 +444,341 @@ export function triggerColossusSlam(golem, owner, api) {
 }
 
 // =========================================================================
-// HAND-INKED 2D CEL-SHADED SUMMON RENDERER (Matches summoner_weapons_summons_sheet!)
+// v10 FULL ART REDESIGN — HAND-INKED 2D CEL-SHADED GOLEM, SKELETONS & GIANT DRAGON!
 // =========================================================================
 export function drawSummon2D(ctx, s, time, glows) {
   const isBlue = s.team === 'blue';
   const runeCol = isBlue ? '#38bdf8' : '#f97316';
+  const runeHot = isBlue ? '#e0f2fe' : '#fef08a';
   const glowSpr = isBlue ? glows.cyan : glows.orange;
   const sc = s.scale || 1;
-  const swing = s.attackAnim > 0 ? Math.sin((s.attackAnim / 0.35) * Math.PI) : 0;
+  const swing = s.attackAnim > 0 ? Math.sin((s.attackAnim / 0.36) * Math.PI) : 0;
   const fade = Math.min(1, s.life * 2.2);
 
   ctx.save();
   ctx.globalAlpha = fade;
 
-  // Contact shadow (except flying Drake gets small faint ground shadow directly below)
-  if (!s.flying) {
-    ctx.fillStyle = 'rgba(9,13,22,0.44)';
+  // Spectral Command-Mark Flight Aura when flying through walls to a marked target!
+  if (s.isCommandFlying && glowSpr) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.65 * fade;
+    ctx.drawImage(glowSpr, s.x - 42 * sc, s.y - 44 * sc, 84 * sc, 74 * sc);
+    ctx.strokeStyle = runeCol; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.arc(s.x, s.y - 26 * sc, 28 * sc, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  }
+
+  // Ground contact shadow
+  if (!s.flying && !s.isCommandFlying) {
+    ctx.fillStyle = 'rgba(9,13,22,0.46)';
     ctx.beginPath();
-    ctx.ellipse(s.x, s.y + 1, (s.halfW || 16) * sc * 1.15, 5, 0, 0, Math.PI * 2);
+    ctx.ellipse(s.x, s.y + 1, (s.halfW || 16) * sc * 1.2, 5.5, 0, 0, Math.PI * 2);
     ctx.fill();
   }
 
   ctx.translate(s.x, s.y);
   ctx.scale(s.facing * sc, sc);
 
+  // -------------------------------------------------------------------------
+  // 1. SCULPTED RUNIC STONE GOLEM (Matches summoner_weapons_summons_sheet!)
+  // -------------------------------------------------------------------------
   if (s.kind === 'golem') {
-    const bob = Math.abs(Math.sin(s.runPhase || 0)) * 3;
-    const rockMain = isBlue ? '#94a3b8' : '#44403c';
-    const rockDark = isBlue ? '#64748b' : '#292524';
-    // Orbiting floating stones around shoulders!
-    for (let k = 0; k < 2; k++) {
-      const a = time * 3.5 + k * Math.PI;
-      const ox = Math.cos(a) * 28, oy = -48 + Math.sin(a) * 7 - bob;
-      ctx.fillStyle = rockMain; ctx.strokeStyle = INK; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.roundRect(ox - 5, oy - 4, 10, 8, 2); ctx.fill(); ctx.stroke();
+    const bob = Math.abs(Math.sin(s.runPhase || 0)) * 3.5;
+    const rockHi   = isBlue ? '#cbd5e1' : '#57534e';
+    const rockMain = isBlue ? '#8b9cb2' : '#3f3b38';
+    const rockDark = isBlue ? '#526277' : '#262321';
+
+    // Ambient runic core halo
+    if (glowSpr) {
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.42;
+      ctx.drawImage(glowSpr, -38, -68 - bob, 76, 72); ctx.restore();
     }
-    // Chunky stone legs
+
+    // 3 Orbiting Carved Floating Boulder Shards around shoulders!
+    for (let k = 0; k < 3; k++) {
+      const a = time * 2.8 + k * (Math.PI * 2 / 3);
+      const ox = Math.cos(a) * 32;
+      const oy = -52 + Math.sin(a) * 9 - bob;
+      ctx.fillStyle = k === 0 ? rockHi : rockMain; ctx.strokeStyle = INK; ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.moveTo(ox - 5, oy - 3); ctx.lineTo(ox + 1, oy - 6); ctx.lineTo(ox + 6, oy - 1);
+      ctx.lineTo(ox + 3, oy + 5); ctx.lineTo(ox - 4, oy + 4); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    }
+
+    // Back massive stone arm
     ctx.fillStyle = rockDark; ctx.strokeStyle = INK; ctx.lineWidth = 2.4;
-    ctx.beginPath(); ctx.roundRect(-14, -18, 11, 18, 3); ctx.fill(); ctx.stroke();
-    ctx.beginPath(); ctx.roundRect(4, -18, 11, 18, 3); ctx.fill(); ctx.stroke();
-    // Broad stone torso + glowing chest rune!
+    ctx.beginPath(); ctx.roundRect(-24, -44 - bob, 14, 28, 5); ctx.fill(); ctx.stroke();
+
+    // Heavy faceted stone legs + knee stones
+    const stride = Math.sin(s.runPhase || 0) * 5;
+    ctx.fillStyle = rockDark;
+    ctx.beginPath(); ctx.roundRect(-16 - stride * 0.4, -20, 13, 20, 4); ctx.fill(); ctx.stroke();
     ctx.fillStyle = rockMain;
-    ctx.beginPath(); ctx.roundRect(-19, -50 - bob, 38, 34, 8); ctx.fill(); ctx.stroke();
-    ctx.strokeStyle = runeCol; ctx.lineWidth = 2.5;
-    ctx.beginPath(); ctx.moveTo(-4, -42 - bob); ctx.lineTo(5, -35 - bob); ctx.lineTo(-2, -26 - bob); ctx.stroke();
-    // Blocky stone head + glowing eyes
+    ctx.beginPath(); ctx.roundRect(4 + stride * 0.4, -20, 14, 20, 4); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = rockHi;
+    ctx.fillRect(7 + stride * 0.4, -15, 7, 5);
+
+    // Broad sculpted hexagonal stone chest & mossy/magma waist plates
+    ctx.fillStyle = rockMain; ctx.strokeStyle = INK; ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(-22, -48 - bob); ctx.lineTo(-14, -56 - bob); ctx.lineTo(14, -56 - bob);
+    ctx.lineTo(22, -46 - bob); ctx.lineTo(16, -20 - bob); ctx.lineTo(-16, -20 - bob);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    // Cel-shaded stone bevel highlight
+    ctx.fillStyle = rockHi;
+    ctx.beginPath(); ctx.moveTo(-12, -54 - bob); ctx.lineTo(12, -54 - bob); ctx.lineTo(17, -45 - bob); ctx.lineTo(-6, -45 - bob); ctx.closePath(); ctx.fill();
+
+    // Glowing carved Arcane Chest Rune Cracks!
+    ctx.strokeStyle = runeCol; ctx.lineWidth = 2.8; ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-6, -46 - bob); ctx.lineTo(4, -39 - bob); ctx.lineTo(-4, -30 - bob); ctx.lineTo(6, -25 - bob);
+    ctx.moveTo(4, -39 - bob); ctx.lineTo(12, -43 - bob);
+    ctx.stroke();
+    ctx.strokeStyle = runeHot; ctx.lineWidth = 1.2; ctx.stroke();
+
+    // Sculpted Shoulder Boulders w/ diamond rune!
+    ctx.fillStyle = rockHi; ctx.strokeStyle = INK; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.roundRect(-24, -56 - bob, 14, 15, 4); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(11, -56 - bob, 15, 15, 4); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = runeCol; ctx.lineWidth = 1.8;
+    ctx.strokeRect(15, -52 - bob, 6, 6);
+
+    // Heavy Angular Stone Head w/ furrowed brow & fierce recessed glowing eyes!
     ctx.fillStyle = rockMain; ctx.strokeStyle = INK; ctx.lineWidth = 2.4;
-    ctx.beginPath(); ctx.roundRect(-10, -64 - bob, 20, 16, 4); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = runeCol;
-    ctx.fillRect(1, -58 - bob, 4, 2.8); ctx.fillRect(6.5, -58 - bob, 3, 2.8);
-    // Heavy rune fist punching forward!
+    ctx.beginPath();
+    ctx.moveTo(-10, -54 - bob); ctx.lineTo(-12, -65 - bob); ctx.lineTo(-5, -70 - bob);
+    ctx.lineTo(7, -70 - bob); ctx.lineTo(12, -64 - bob); ctx.lineTo(10, -54 - bob);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#0f172a'; ctx.fillRect(0, -64 - bob, 10, 4.5);
+    ctx.fillStyle = runeHot; ctx.fillRect(1.5, -63 - bob, 3.5, 2.5); ctx.fillRect(6.5, -63 - bob, 2.5, 2.5);
+
+    // Massive Articulated Punching Forearm & Knuckle Fist!
     ctx.save();
-    ctx.translate(14, -38 - bob);
-    ctx.rotate(swing * 1.1);
-    ctx.fillStyle = rockMain; ctx.strokeStyle = INK; ctx.lineWidth = 2.4;
-    ctx.beginPath(); ctx.roundRect(-4, -4, 17, 22, 4); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = runeCol; ctx.fillRect(2, 6, 7, 4);
+    ctx.translate(15, -42 - bob);
+    ctx.rotate(-0.2 + swing * 1.35);
+    ctx.fillStyle = rockMain; ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.roundRect(-5, -4, 16, 16, 4); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = rockHi;
+    ctx.beginPath(); ctx.roundRect(-4, 10, 19, 17, 5); ctx.fill(); ctx.stroke();
+    // Glowing rune veins on giant fist!
+    ctx.strokeStyle = runeCol; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.moveTo(2, 14); ctx.lineTo(9, 18); ctx.lineTo(4, 24); ctx.stroke();
     ctx.restore();
-    // Q2 Recast Stone Armor Shield Dome!
+
+    // Q2 Recast Golden Runic Stone Shield Dome!
     if (s.shield > 0) {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      ctx.strokeStyle = '#fde047'; ctx.lineWidth = 3.2;
-      ctx.beginPath(); ctx.arc(0, -34, 34, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = '#fde047'; ctx.lineWidth = 3.5;
+      ctx.beginPath(); ctx.arc(0, -36, 37, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = 'rgba(253,224,71,0.12)';
+      ctx.beginPath(); ctx.arc(0, -36, 37, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
     }
-  } else if (s.kind === 'skel_melee' || s.kind === 'skel_archer' || s.kind === 'skel_kamikaze') {
-    const stride = Math.sin(s.runPhase || 0) * 8;
-    const eyeCol = s.kind === 'skel_kamikaze' ? '#fde047' : (isBlue ? '#38bdf8' : '#f43f5e');
-    // Unstable fiery aura for Kamikaze!
-    if (s.kind === 'skel_kamikaze' && glowSpr) {
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = 0.65;
-      ctx.drawImage(glowSpr, -32, -56, 64, 64);
-      ctx.restore();
-    }
-    // Bone legs
-    ctx.strokeStyle = INK; ctx.lineWidth = 5; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(-3, -18); ctx.lineTo(-4 - stride, -2); ctx.moveTo(3, -18); ctx.lineTo(4 + stride, -2); ctx.stroke();
-    ctx.strokeStyle = '#e7e5e4'; ctx.lineWidth = 2.6;
-    ctx.beginPath(); ctx.moveTo(-3, -18); ctx.lineTo(-4 - stride, -2); ctx.moveTo(3, -18); ctx.lineTo(4 + stride, -2); ctx.stroke();
-    // Ribcage / rusted armor / ragged cloak
-    ctx.fillStyle = s.kind === 'skel_archer' ? (isBlue ? '#334155' : '#3b1526') : '#57534e';
-    ctx.strokeStyle = INK; ctx.lineWidth = 2.2;
-    ctx.beginPath(); ctx.roundRect(-9, -36, 18, 20, 4); ctx.fill(); ctx.stroke();
-    // Crisp Inked Skull
-    ctx.fillStyle = '#f5f5f4'; ctx.strokeStyle = INK; ctx.lineWidth = 2.2;
-    ctx.beginPath(); ctx.arc(0, -43, 9.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    if (s.kind === 'skel_archer') {
-      // Dark hood over skull
-      ctx.fillStyle = isBlue ? '#1e293b' : '#4c1d95';
-      ctx.beginPath(); ctx.arc(-2, -44, 10.5, Math.PI * 0.65, Math.PI * 1.9); ctx.fill(); ctx.stroke();
-    }
-    // Glowing eye sockets
-    ctx.fillStyle = '#0f172a';
-    ctx.beginPath(); ctx.arc(3.5, -43, 2.5, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = eyeCol;
-    ctx.beginPath(); ctx.arc(4, -43, 1.6, 0, Math.PI * 2); ctx.fill();
+  }
+  // -------------------------------------------------------------------------
+  // 2. ANATOMICAL INKED SKELETON WARRIORS (Kiếm Xương & Cung Xương!)
+  // -------------------------------------------------------------------------
+  else if (s.kind === 'skel_melee' || s.kind === 'skel_archer') {
+    const stride = Math.sin(s.runPhase || 0) * 9;
+    const eyeCol = isBlue ? '#38bdf8' : '#c084fc';
+    const boneCol = '#f5f5f0';
+    const armorCol = isBlue ? '#64748b' : '#57534e';
 
+    // Tattered flowing cape behind Cung Xương
+    if (s.kind === 'skel_archer') {
+      ctx.fillStyle = isBlue ? '#1e293b' : '#311338'; ctx.strokeStyle = INK; ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.moveTo(-4, -38); ctx.quadraticCurveTo(-18, -26, -21, -7);
+      ctx.lineTo(-12, -10); ctx.lineTo(-8, -5); ctx.lineTo(-2, -18); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    }
+
+    // Articulated Bone Legs + knee joints + iron boots!
+    ctx.strokeStyle = INK; ctx.lineWidth = 5.4; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-4, -19); ctx.lineTo(-5 - stride, -5); ctx.moveTo(4, -19); ctx.lineTo(5 + stride, -5); ctx.stroke();
+    ctx.strokeStyle = boneCol; ctx.lineWidth = 2.8;
+    ctx.beginPath(); ctx.moveTo(-4, -19); ctx.lineTo(-5 - stride, -5); ctx.moveTo(4, -19); ctx.lineTo(5 + stride, -5); ctx.stroke();
+    // Greaves/feet
+    ctx.fillStyle = armorCol; ctx.strokeStyle = INK; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.roundRect(-8 - stride, -7, 9, 7, 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(1 + stride, -7, 9, 7, 2); ctx.fill(); ctx.stroke();
+
+    // Ribcage + Spine + Rusted Iron Chestplate / Belt + Tattered Loincloth!
+    ctx.fillStyle = s.kind === 'skel_melee' ? armorCol : '#27272a';
+    ctx.strokeStyle = INK; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.roundRect(-9, -37, 18, 18, 4); ctx.fill(); ctx.stroke();
+    // Crisp white ribs peeking out!
+    ctx.strokeStyle = boneCol; ctx.lineWidth = 1.8;
+    for (let r = 0; r < 3; r++) {
+      ctx.beginPath(); ctx.moveTo(-5, -33 + r * 4); ctx.lineTo(6, -33 + r * 4); ctx.stroke();
+    }
+    // Belt + ragged waist cloth
+    ctx.fillStyle = isBlue ? '#1d4ed8' : '#7f1d1d'; ctx.strokeStyle = INK; ctx.lineWidth = 1.8;
+    ctx.fillRect(-9, -22, 18, 4);
+    ctx.beginPath(); ctx.moveTo(-6, -18); ctx.lineTo(6, -18); ctx.lineTo(4, -10); ctx.lineTo(-4, -12); ctx.closePath(); ctx.fill(); ctx.stroke();
+
+    // Rusted Shoulder Pauldron
+    ctx.fillStyle = armorCol; ctx.strokeStyle = INK; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(-6, -35, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+    // Detailed Jawed Skull + Teeth + Glowing Recessed Eyes!
+    ctx.fillStyle = boneCol; ctx.strokeStyle = INK; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.arc(0, -46, 9.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // Lower jaw & teeth notch
+    ctx.beginPath(); ctx.roundRect(-3, -40, 10, 5.5, 2); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = INK; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(0, -37); ctx.lineTo(6, -37); ctx.stroke();
+    if (s.kind === 'skel_archer') {
+      // Tattered pointed ranger hood over skull!
+      ctx.fillStyle = isBlue ? '#1e293b' : '#3b0764'; ctx.strokeStyle = INK; ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(-2, -56); ctx.quadraticCurveTo(-16, -54, -14, -40); ctx.lineTo(-4, -42);
+      ctx.quadraticCurveTo(2, -52, 10, -48); ctx.quadraticCurveTo(6, -58, -2, -56);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+    // Glowing necrotic eye sockets
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath(); ctx.arc(3.5, -46, 2.8, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(8.2, -46, 2.0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = eyeCol;
+    ctx.beginPath(); ctx.arc(3.8, -46, 1.7, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(8.4, -46, 1.2, 0, Math.PI * 2); ctx.fill();
+
+    // Weapons: Notched Scimitar (Kiếm Xương) vs Carved Bone Bow + Glowing Arrow (Cung Xương)!
     if (s.kind === 'skel_melee') {
-      ctx.save(); ctx.translate(6, -30); ctx.rotate(-0.5 + swing * 1.8);
+      ctx.save(); ctx.translate(6, -32); ctx.rotate(-0.65 + swing * 2.1);
+      ctx.strokeStyle = INK; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(10, 0); ctx.stroke();
+      ctx.strokeStyle = boneCol; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(10, 0); ctx.stroke();
+      // Broad curved iron scimitar
       ctx.fillStyle = '#cbd5e1'; ctx.strokeStyle = INK; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(0, -2); ctx.lineTo(24, -4); ctx.lineTo(28, 0); ctx.lineTo(20, 3); ctx.lineTo(0, 2); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(9, -3); ctx.quadraticCurveTo(22, -8, 32, -2); ctx.lineTo(28, 3); ctx.quadraticCurveTo(18, 2, 9, 2);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
       ctx.restore();
-    } else if (s.kind === 'skel_archer') {
+    } else {
+      // Carved Bone Recurve Bow + Glowing Spectral Arrow!
+      ctx.strokeStyle = INK; ctx.lineWidth = 5; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(10, -45); ctx.quadraticCurveTo(22, -31, 10, -17); ctx.stroke();
       ctx.strokeStyle = '#e7dec8'; ctx.lineWidth = 2.6;
-      ctx.beginPath(); ctx.moveTo(10, -42); ctx.quadraticCurveTo(20, -30, 10, -18); ctx.stroke();
-      ctx.strokeStyle = eyeCol; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(6, -30); ctx.lineTo(24, -30); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(10, -45); ctx.quadraticCurveTo(22, -31, 10, -17); ctx.stroke();
+      ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(10, -45); ctx.lineTo(4, -31); ctx.lineTo(10, -17); ctx.stroke();
+      ctx.strokeStyle = eyeCol; ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.moveTo(4, -31); ctx.lineTo(27, -31); ctx.stroke();
     }
-  } else if (s.kind === 'wolf') {
-    // Sleek Glowing Spectral Spirit Wolf!
-    const gallop = Math.sin(s.runPhase || 0) * 10;
-    const wMain = isBlue ? '#38bdf8' : '#fb7185';
-    const wCore = isBlue ? '#e0f2fe' : '#fecdd3';
+  }
+  // -------------------------------------------------------------------------
+  // 3. MASSIVE EPIC MYTHIC DRAGON (Bigger, Fiercer, Multi-Jointed Rune Wings!)
+  // -------------------------------------------------------------------------
+  else if (s.kind === 'drake') {
+    const flap = Math.sin(time * 11 + s.id) * 20;
+    const bodyBob = Math.cos(time * 11 + s.id) * 4;
+    const dScale  = isBlue ? '#0369a1' : '#b91c1c';
+    const dHi     = isBlue ? '#38bdf8' : '#ea580c';
+    const dBelly  = isBlue ? '#bae6fd' : '#fde68a';
+    const dWing   = isBlue ? '#0284c7' : '#d97706';
+    const dGlow   = isBlue ? '#7dd3fc' : '#fef08a';
+
+    // Grand draconic radiant aura
     if (glowSpr) {
-      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.55;
-      ctx.drawImage(glowSpr, -36, -48, 72, 58); ctx.restore();
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.65;
+      ctx.drawImage(glowSpr, -56, -64 + bodyBob, 112, 92); ctx.restore();
     }
-    // Flowing translucent spectral tail
-    ctx.fillStyle = wMain; ctx.strokeStyle = INK; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(-16, -20); ctx.quadraticCurveTo(-30, -28 + Math.sin(time * 12) * 4, -34, -14); ctx.quadraticCurveTo(-24, -10, -14, -14); ctx.closePath(); ctx.fill(); ctx.stroke();
-    // Galloping paws
-    ctx.strokeStyle = INK; ctx.lineWidth = 5.5; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(-10, -14); ctx.lineTo(-14 - gallop, -2); ctx.moveTo(10, -14); ctx.lineTo(14 + gallop, -2); ctx.stroke();
-    ctx.strokeStyle = wMain; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.moveTo(-10, -14); ctx.lineTo(-14 - gallop, -2); ctx.moveTo(10, -14); ctx.lineTo(14 + gallop, -2); ctx.stroke();
-    // Lean wolf torso + fierce wolf head + pointed ears!
-    ctx.fillStyle = wMain; ctx.strokeStyle = INK; ctx.lineWidth = 2.2;
-    ctx.beginPath(); ctx.ellipse(0, -19, 18, 10, -0.06, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = wCore; ctx.beginPath(); ctx.ellipse(3, -20, 10, 5, 0, 0, Math.PI * 2); ctx.fill();
-    // Head + snout + ears
-    ctx.fillStyle = wMain;
+
+    // Back Sweeping Wing (darker depth pass)
+    ctx.fillStyle = isBlue ? '#0c4a6e' : '#7c2d12'; ctx.strokeStyle = INK; ctx.lineWidth = 2.2;
     ctx.beginPath();
-    ctx.moveTo(10, -26); ctx.lineTo(13, -36); ctx.lineTo(19, -28);
-    ctx.lineTo(29, -22 + swing * 4); ctx.lineTo(25, -16); ctx.lineTo(11, -15);
+    ctx.moveTo(2, -26 + bodyBob);
+    ctx.lineTo(-14, -56 + flap * 0.85 + bodyBob);
+    ctx.lineTo(-34, -44 + flap * 0.65 + bodyBob);
+    ctx.quadraticCurveTo(-18, -32 + bodyBob, -10, -18 + bodyBob);
     ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(19, -24, 2.2, 0, Math.PI * 2); ctx.fill();
-  } else if (s.kind === 'drake') {
-    // Winged Mythic Drake hovering in mid-air with flapping rune-etched wings!
-    const flap = Math.sin(time * 14 + s.id) * 18;
-    const dMain = isBlue ? '#0284c7' : '#ea580c';
-    const dWing = isBlue ? '#7dd3fc' : '#fbbf24';
-    if (glowSpr) {
-      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.6;
-      ctx.drawImage(glowSpr, -46, -54, 92, 82); ctx.restore();
+
+    // Long Whipping Spiked Dragon Tail w/ Blazing Flame Plume!
+    const tailWave = Math.sin(time * 9 + s.id) * 7;
+    ctx.strokeStyle = INK; ctx.lineWidth = 8.5; ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-12, -16 + bodyBob);
+    ctx.bezierCurveTo(-28, -8 + bodyBob, -36, -28 + tailWave, -50, -22 + tailWave);
+    ctx.stroke();
+    ctx.strokeStyle = dScale; ctx.lineWidth = 5.0;
+    ctx.beginPath();
+    ctx.moveTo(-12, -16 + bodyBob);
+    ctx.bezierCurveTo(-28, -8 + bodyBob, -36, -28 + tailWave, -50, -22 + tailWave);
+    ctx.stroke();
+    // Blazing tail flame tip
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = dHi; ctx.beginPath(); ctx.arc(-52, -22 + tailWave, 7.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = dGlow; ctx.beginPath(); ctx.arc(-51, -22 + tailWave, 4.2, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    // Muscular Dragon Body + Armored Scales + Segmented Underbelly!
+    ctx.fillStyle = dScale; ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(-18, -14 + bodyBob);
+    ctx.quadraticCurveTo(0, -32 + bodyBob, 16, -24 + bodyBob);
+    ctx.quadraticCurveTo(18, -10 + bodyBob, 2, -9 + bodyBob);
+    ctx.quadraticCurveTo(-12, -8 + bodyBob, -18, -14 + bodyBob);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    // Armored golden/ice belly plates
+    ctx.fillStyle = dBelly;
+    ctx.beginPath(); ctx.ellipse(2, -13 + bodyBob, 11, 4.2, -0.15, 0, Math.PI * 2); ctx.fill();
+
+    // Razor Talons tucked underneath
+    ctx.strokeStyle = INK; ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.moveTo(-4, -10 + bodyBob); ctx.lineTo(-8, -2 + bodyBob);
+    ctx.moveTo(8, -10 + bodyBob); ctx.lineTo(12, -2 + bodyBob);
+    ctx.stroke();
+
+    // Snaking Neck + Fierce Horned Dragon Skull + Roaring Jaw!
+    ctx.fillStyle = dScale; ctx.strokeStyle = INK; ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(10, -24 + bodyBob); ctx.quadraticCurveTo(22, -32 + bodyBob, 24, -36 + bodyBob);
+    ctx.lineTo(38, -28 + bodyBob); ctx.lineTo(35, -22 + bodyBob);
+    ctx.lineTo(25, -23 + bodyBob); ctx.lineTo(14, -15 + bodyBob);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    // Roaring lower jaw opening on breath attack!
+    ctx.fillStyle = dHi;
+    ctx.beginPath();
+    ctx.moveTo(22, -23 + bodyBob); ctx.lineTo(35, -20 + swing * 7 + bodyBob); ctx.lineTo(29, -17 + swing * 5 + bodyBob); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    // Swept-back twin golden/frost Dragon Horns!
+    ctx.fillStyle = dBelly;
+    ctx.beginPath(); ctx.moveTo(21, -35 + bodyBob); ctx.lineTo(10, -48 + bodyBob); ctx.lineTo(18, -32 + bodyBob); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(25, -35 + bodyBob); ctx.lineTo(17, -46 + bodyBob); ctx.lineTo(24, -31 + bodyBob); ctx.closePath(); ctx.fill(); ctx.stroke();
+    // Fierce glowing draconic eye + breath charge glow
+    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(28, -30 + bodyBob, 2.5, 0, Math.PI * 2); ctx.fill();
+    if (swing > 0.1) {
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = dGlow; ctx.beginPath(); ctx.arc(37, -23 + bodyBob, 7 * swing, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
     }
-    // Back wing
-    ctx.fillStyle = dWing; ctx.strokeStyle = INK; ctx.lineWidth = 2.2;
-    ctx.beginPath(); ctx.moveTo(-2, -22); ctx.lineTo(-24, -42 + flap); ctx.lineTo(-6, -12); ctx.closePath(); ctx.fill(); ctx.stroke();
-    // Tail w/ glowing flame tip
-    ctx.strokeStyle = INK; ctx.lineWidth = 6; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(-12, -14); ctx.quadraticCurveTo(-28, -6, -34, -18); ctx.stroke();
-    ctx.strokeStyle = dMain; ctx.lineWidth = 3.2;
-    ctx.beginPath(); ctx.moveTo(-12, -14); ctx.quadraticCurveTo(-28, -6, -34, -18); ctx.stroke();
-    ctx.fillStyle = dWing; ctx.beginPath(); ctx.arc(-35, -19, 4.5, 0, Math.PI * 2); ctx.fill();
-    // Dragon body + horned head
-    ctx.fillStyle = dMain; ctx.strokeStyle = INK; ctx.lineWidth = 2.4;
-    ctx.beginPath(); ctx.ellipse(0, -18, 16, 10, -0.1, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+    // MASSIVE Front Multi-Segment Wing w/ Glowing Etched Arcane Runes!
+    const wTipY = -58 - flap + bodyBob;
+    ctx.fillStyle = dWing; ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.moveTo(10, -24); ctx.lineTo(14, -34); ctx.lineTo(19, -26);
-    ctx.lineTo(29, -20); ctx.lineTo(24, -14); ctx.lineTo(12, -14);
+    ctx.moveTo(4, -22 + bodyBob);
+    ctx.lineTo(-10, wTipY);
+    ctx.lineTo(-36, -42 - flap * 0.65 + bodyBob);
+    ctx.quadraticCurveTo(-24, -30 - flap * 0.35 + bodyBob, -28, -22 - flap * 0.2 + bodyBob);
+    ctx.quadraticCurveTo(-14, -20 + bodyBob, -6, -15 + bodyBob);
     ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#fef08a'; ctx.beginPath(); ctx.arc(20, -22, 2.4, 0, Math.PI * 2); ctx.fill();
-    // Front rune-etched wing!
-    ctx.fillStyle = dWing; ctx.strokeStyle = INK; ctx.lineWidth = 2.2;
-    ctx.beginPath(); ctx.moveTo(2, -20); ctx.lineTo(-18, -46 - flap); ctx.lineTo(-28, -28 - flap * 0.5); ctx.lineTo(-4, -14); ctx.closePath(); ctx.fill(); ctx.stroke();
+    // Wing bone spines
+    ctx.strokeStyle = dBelly; ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(4, -22 + bodyBob); ctx.lineTo(-10, wTipY);
+    ctx.moveTo(-10, wTipY); ctx.lineTo(-34, -41 - flap * 0.65 + bodyBob);
+    ctx.stroke();
+    // Glowing arcane wing membrane swirls!
+    ctx.strokeStyle = dGlow; ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(-14, -34 - flap * 0.42 + bodyBob, 5.5, 0, Math.PI * 1.6);
+    ctx.stroke();
   }
 
   // Hit flash overlay
@@ -714,7 +786,7 @@ export function drawSummon2D(ctx, s, time, glows) {
     ctx.globalCompositeOperation = 'lighter';
     ctx.globalAlpha = 0.55;
     ctx.fillStyle = '#ffffff';
-    ctx.beginPath(); ctx.arc(0, -26, 20, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(0, -28, 24, 0, Math.PI * 2); ctx.fill();
   }
 
   ctx.restore();

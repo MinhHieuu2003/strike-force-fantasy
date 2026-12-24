@@ -161,6 +161,72 @@ export function resolveSolidBlinkPos(startX, startY, endX, endY, heroH, mapId) {
   return { x: lastX, y: lastY };
 }
 
+// Find the nearest safe solid standing platform/ground point to rescue heroes downed inside Abyss/Lava or nudge out of solid slabs!
+export function findNearestSafePlatformSpot(x, y, mapId) {
+  const map = getMap(mapId);
+  const minX = map.bounds ? map.bounds.minX + 24 : 70;
+  const maxX = map.bounds ? map.bounds.maxX - 24 : WORLD_W - 70;
+  let bestX = clamp(x, minX, maxX);
+  let bestY = map.groundY;
+  let bestDist = Infinity;
+
+  // 1. Check safe non-void, non-lava ground floor segments
+  if (!map.hasBottomVoid) {
+    if (!map.lavaPit) {
+      bestDist = Math.hypot(bestX - x, map.groundY - y);
+    } else {
+      const leftX = clamp(x, minX, map.lavaPit.x1 - 28);
+      const rightX = clamp(x, map.lavaPit.x2 + 28, maxX);
+      for (const gx of [leftX, rightX]) {
+        const d = Math.hypot(gx - x, map.groundY - y);
+        if (d < bestDist) { bestDist = d; bestX = gx; bestY = map.groundY; }
+      }
+    }
+  }
+
+  // 2. Check every walkable platform (prefer non-roof platforms!)
+  for (const p of map.platforms) {
+    if (p.roof) continue;
+    const cx = clamp(x, p.x1 + 22, p.x2 - 22);
+    if (cx < p.x1 || cx > p.x2) continue;
+    const sy = getPlatformYAt(p, cx);
+    const d = Math.hypot(cx - x, sy - y);
+    if (d < bestDist) {
+      bestDist = d;
+      bestX = cx;
+      bestY = sy;
+    }
+  }
+  return { x: clamp(bestX, minX, maxX), y: bestY };
+}
+
+// Push a piercing-dash endpoint (Vanguard Hammer R / Assassin Katana R) cleanly outside any solid slab interior so hero never gets stuck inside a roof attic!
+export function ejectFromSolidSlabs(x, y, heroH, mapId) {
+  const map = getMap(mapId);
+  const minX = map.bounds ? map.bounds.minX + 14 : 60;
+  const maxX = map.bounds ? map.bounds.maxX - 14 : WORLD_W - 60;
+  let rx = clamp(x, minX, maxX);
+  let ry = clamp(y, 120, map.groundY);
+  for (let pass = 0; pass < 3; pass++) {
+    let pushed = false;
+    for (const p of map.platforms) {
+      if (p.oneWay) continue;
+      if (rx + HERO_HALF_W * 0.65 < p.x1 || rx - HERO_HALF_W * 0.65 > p.x2) continue;
+      const surfY = getPlatformYAt(p, clamp(rx, p.x1, p.x2));
+      const botY = getPlatformBottomY(p, surfY);
+      if (ry > surfY + 12 && (ry - heroH) < botY - 2) {
+        // Snap onto top surface if closer to top, else below ceiling underside!
+        const distTop = Math.abs(ry - surfY);
+        const distBot = Math.abs((ry - heroH) - botY);
+        ry = distTop <= distBot ? surfY : (botY + heroH + 2);
+        pushed = true;
+      }
+    }
+    if (!pushed) break;
+  }
+  return { x: rx, y: clamp(ry, 120, map.groundY) };
+}
+
 // Find exact floor Y directly underneath a point (used for dropped Hammer & pickups!)
 export function findSupportYBelow(x, y, mapId) {
   const map = getMap(mapId);
@@ -216,6 +282,34 @@ export function stepHeroPhysics(h, dt, mapId, heroes, onVanguardSlam, onJumpPad,
       }
       return;
     }
+  }
+
+  // --- VANGUARD HAMMER R (v10: STRAIGHT-LINE TERRAIN-PIERCING CHARGE TO TARGET AREA!) ---
+  if (h.leapActive) {
+    h.onLadder = false;
+    h.leapTimer = Math.max(0, (h.leapTimer || 0.5) - dt);
+    const tx = h.leapTargetX ?? h.x;
+    const ty = h.leapTargetY ?? h.y;
+    const dx = tx - h.x;
+    const dy = ty - h.y;
+    const dist = Math.hypot(dx, dy);
+    const stepDist = 1420 * dt;
+    if (dist <= stepDist + 14 || h.leapTimer <= 0) {
+      const safe = ejectFromSolidSlabs(tx, ty, heroH, mapId);
+      h.x = safe.x;
+      h.y = safe.y;
+      h.vx = 0;
+      h.vy = 0;
+      h.onGround = true;
+      onVanguardSlam(h);
+      return;
+    }
+    h.vx = (dx / dist) * 1420;
+    h.vy = (dy / dist) * 1420;
+    h.x = clamp(h.x + h.vx * dt, minX, maxX);
+    h.y = clamp(h.y + h.vy * dt, 100, map.groundY);
+    h.onGround = false;
+    return;
   }
 
   // 1. Horizontal step + 100% Solid Platform & Roof Body Side-Face Collision

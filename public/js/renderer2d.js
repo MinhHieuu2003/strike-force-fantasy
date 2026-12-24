@@ -6,7 +6,7 @@
 //   dark thunder clouds & thick jagged lightning, purple potion bottles w/ AoE splash, spinning thrown hammer & ground hammer pickup!
 
 import { WORLD_W, WORLD_H, INK } from './constants.js';
-import { getMap } from './maps.js';
+import { getMap, getPlatformYAt } from './maps.js';
 import { state } from './state.js';
 import { clamp } from './physics.js';
 import { drawHero2D } from './characters2d.js';
@@ -230,10 +230,10 @@ export class Arena2DEngine {
     this.drawLivingAtmosphere(ctx, map, time);
 
     // =========================================================================
-    // LAYER 3: GROUND DECALS (Heal Circles, Portals, Golem Drops, Pickups, Hammers!)
+    // LAYER 3: GROUND DECALS (Heal Sanctuaries, Mage Clones, Golem Drops, Pickups, Hammers!)
     // =========================================================================
     this.drawHealCircles(ctx, time);
-    this.drawNecroPortals(ctx, time);
+    this.drawMageClones(ctx, time);
     this.drawGolemDrops(ctx, time);
     this.drawHealthPickups(ctx, time);
     this.drawDroppedHammers(ctx, time);
@@ -469,33 +469,125 @@ export class Arena2DEngine {
     }
   }
 
+  // v10 Cleric Q (220px): Radiant Holy Sanctuary projecting glowing golden-emerald light onto ALL nearby floors, ramps & roofs!
   drawHealCircles(ctx, time) {
+    const map = getMap(this.activeMapId);
     for (const c of state.healCircles) {
+      const fade = Math.min(1, c.life * 1.4);
+      const pulse = 0.94 + Math.sin(time * 6) * 0.06;
+      const rad = c.r * pulse;
       ctx.save();
-      const pulse = 0.92 + Math.sin(time * 6) * 0.08;
       ctx.globalCompositeOperation = 'lighter';
-      const grad = ctx.createRadialGradient(c.x, c.y - 6, 8, c.x, c.y - 6, c.r);
-      grad.addColorStop(0, 'rgba(52, 211, 153, 0.34)');
-      grad.addColorStop(0.7, 'rgba(16, 185, 129, 0.18)');
-      grad.addColorStop(1, 'rgba(16, 185, 129, 0)');
-      ctx.fillStyle = grad;
-      ctx.beginPath(); ctx.ellipse(c.x, c.y - 2, c.r * pulse, 24, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = '#fde047'; ctx.lineWidth = 2.6;
-      ctx.beginPath(); ctx.ellipse(c.x, c.y - 2, c.r * pulse, 20, 0, 0, Math.PI * 2); ctx.stroke();
+
+      // 1. Soft radiant holy sanctuary dome atmosphere
+      const dome = ctx.createRadialGradient(c.x, c.y - 10, 14, c.x, c.y - 10, rad);
+      dome.addColorStop(0, `rgba(254, 240, 138, ${0.24 * fade})`);
+      dome.addColorStop(0.55, `rgba(52, 211, 153, ${0.18 * fade})`);
+      dome.addColorStop(1, 'rgba(16, 185, 129, 0)');
+      ctx.fillStyle = dome;
+      ctx.beginPath(); ctx.arc(c.x, c.y - 10, rad, 0, Math.PI * 2); ctx.fill();
+
+      // Subtle outer golden perimeter ring
+      ctx.strokeStyle = `rgba(253, 224, 71, ${0.42 * fade})`;
+      ctx.lineWidth = 2.0;
+      ctx.setLineDash([12, 8]);
+      ctx.beginPath(); ctx.arc(c.x, c.y - 10, rad, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+
+      // 2. PROJECT LUMINOUS HOLY SHEEN DIRECTLY ONTO EVERY PLATFORM, RAMP & ROOF SURFACE INSIDE 220px!
+      const drawSurfaceGlow = (x1, y1, x2, y2) => {
+        const dx = x2 - x1, dy = y2 - y1;
+        const segLen = Math.hypot(dx, dy);
+        if (segLen < 2) return;
+        const steps = Math.max(4, Math.ceil(segLen / 18));
+        let inSeg = false;
+        let sx = 0, sy = 0, ex = 0, ey = 0;
+        for (let s = 0; s <= steps; s++) {
+          const t = s / steps;
+          const px = x1 + dx * t, py = y1 + dy * t;
+          const inside = Math.hypot(px - c.x, py - (c.y - 10)) <= rad;
+          if (inside) {
+            if (!inSeg) { inSeg = true; sx = px; sy = py; }
+            ex = px; ey = py;
+          } else if (inSeg) {
+            break;
+          }
+        }
+        if (!inSeg || Math.hypot(ex - sx, ey - sy) < 4) return;
+        ctx.lineCap = 'round';
+        // Wide emerald-gold surface bloom
+        ctx.strokeStyle = `rgba(52, 211, 153, ${0.58 * fade})`;
+        ctx.lineWidth = 14;
+        ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke();
+        // Crisp golden surface light band glued onto terrain/roof!
+        ctx.strokeStyle = `rgba(253, 224, 71, ${0.90 * fade})`;
+        ctx.lineWidth = 6.5;
+        ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke();
+        // Specular white glossy highlight line!
+        ctx.strokeStyle = `rgba(255, 255, 255, ${0.88 * fade})`;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.moveTo(sx, sy - 1); ctx.lineTo(ex, ey - 1); ctx.stroke();
+      };
+
+      for (const p of map.platforms) {
+        if (p.x2 < c.x - rad || p.x1 > c.x + rad) continue;
+        drawSurfaceGlow(p.x1, p.y1, p.x2, p.y2);
+      }
+      if (!map.hasBottomVoid && Math.abs(map.groundY - (c.y - 10)) <= rad) {
+        const halfChord = Math.sqrt(Math.max(0, rad * rad - Math.pow(map.groundY - (c.y - 10), 2)));
+        const gx1 = Math.max(map.bounds ? map.bounds.minX : 40, c.x - halfChord);
+        const gx2 = Math.min(map.bounds ? map.bounds.maxX : WORLD_W - 40, c.x + halfChord);
+        if (map.lavaPit) {
+          if (gx1 < map.lavaPit.x1) drawSurfaceGlow(gx1, map.groundY, Math.min(gx2, map.lavaPit.x1), map.groundY);
+          if (gx2 > map.lavaPit.x2) drawSurfaceGlow(Math.max(gx1, map.lavaPit.x2), map.groundY, gx2, map.groundY);
+        } else {
+          drawSurfaceGlow(gx1, map.groundY, gx2, map.groundY);
+        }
+      }
+
+      // 3. Rising golden holy sparkles inside sanctuary!
+      for (let k = 0; k < 8; k++) {
+        const ang = (k / 8) * Math.PI * 2 + time * 0.7;
+        const dist = (0.28 + ((k * 37) % 60) / 100) * rad;
+        const sx = c.x + Math.cos(ang) * dist;
+        const sy = (c.y - 10) + Math.sin(ang) * dist * 0.55 - ((time * 38 + k * 17) % 44);
+        ctx.fillStyle = k % 2 === 0 ? '#fef08a' : '#6ee7b7';
+        ctx.globalAlpha = 0.75 * fade;
+        ctx.beginPath(); ctx.arc(sx, sy, 2.8, 0, Math.PI * 2); ctx.fill();
+      }
       ctx.restore();
     }
   }
 
-  // v9 Summoner Necronomicon R: Swirling Summoning Portal
-  drawNecroPortals(ctx, time) {
-    for (const np of (state.necroPortals || [])) {
-      const col = np.team === 'blue' ? '#38bdf8' : '#f43f5e';
+  // v10 Mage Q: Glowing Arcane Blink Clone pulsing for 1.0s before exploding!
+  drawMageClones(ctx, time) {
+    for (const mc of (state.mageClones || [])) {
+      const prog = 1 - clamp(mc.life / (mc.maxLife || 1.0), 0, 1);
+      const col = mc.team === 'blue' ? '#38bdf8' : '#c084fc';
+      const glow = mc.team === 'blue' ? this.glows.cyan : this.glows.violet;
       ctx.save();
+      // Pulsing danger blast radius ring (125px)
       ctx.globalCompositeOperation = 'lighter';
-      ctx.strokeStyle = col; ctx.lineWidth = 3;
-      const r = 46 + Math.sin(time * 12) * 5;
-      ctx.beginPath(); ctx.ellipse(np.x, np.y - 4, r, 14, 0, 0, Math.PI * 2); ctx.stroke();
-      ctx.drawImage(np.team === 'blue' ? this.glows.cyan : this.glows.crimson, np.x - 56, np.y - 46, 112, 72);
+      ctx.strokeStyle = col; ctx.lineWidth = 2.4;
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath(); ctx.arc(mc.x, mc.y - 30, 125, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      // Expanding inner charge wave!
+      ctx.fillStyle = mc.team === 'blue' ? 'rgba(56,189,248,0.16)' : 'rgba(168,85,247,0.16)';
+      ctx.beginPath(); ctx.arc(mc.x, mc.y - 30, 125 * prog, 0, Math.PI * 2); ctx.fill();
+      ctx.drawImage(glow, mc.x - 46, mc.y - 76, 92, 92);
+
+      // Glowing Arcane Mage Phantom Silhouette (crooked wizard hat + cape!)
+      ctx.translate(mc.x, mc.y);
+      ctx.scale(mc.facing * (1 + prog * 0.14), 1 + prog * 0.14);
+      ctx.globalAlpha = 0.65 + Math.sin(time * 28) * 0.25;
+      ctx.fillStyle = prog > 0.72 ? '#fef08a' : col;
+      // Robe body
+      ctx.beginPath(); ctx.moveTo(-14, -4); ctx.lineTo(-10, -42); ctx.lineTo(10, -42); ctx.lineTo(14, -4); ctx.closePath(); ctx.fill();
+      // Head + iconic crooked wizard hat!
+      ctx.beginPath(); ctx.arc(0, -52, 11, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(0, -60, 22, 5.5, -0.06, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(-12, -61); ctx.quadraticCurveTo(-8, -80, -19, -83); ctx.quadraticCurveTo(2, -83, 11, -61); ctx.closePath(); ctx.fill();
       ctx.restore();
     }
   }
@@ -1005,6 +1097,54 @@ export class Arena2DEngine {
         for (let k = -1; k <= 1; k++) {
           ctx.beginPath(); ctx.moveTo(-12, k * 6); ctx.quadraticCurveTo(2, k * 8, 14, k * 4); ctx.stroke();
         }
+      } else if (p.kind === 'bird_flock') {
+        // v10 Summoner Trượng Q: Sweeping V-Formation Flock of 7 Flapping Doves (Blue) or Ravens (Red) piercing walls!
+        const isBlue = p.team === 'blue';
+        ctx.rotate(ang);
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.drawImage(isBlue ? this.glows.cyan : this.glows.crimson, -62, -52, 124, 104);
+        ctx.globalCompositeOperation = 'source-over';
+        const offsets = [
+          [22, 0], [4, -22], [4, 22], [-14, -38], [-14, 38], [-22, -14], [-22, 14],
+        ];
+        offsets.forEach(([bx, by], idx) => {
+          const flap = Math.sin(time * 24 + idx * 1.3) * 8;
+          ctx.save();
+          ctx.translate(bx, by);
+          // Bird body
+          ctx.fillStyle = isBlue ? '#f8fafc' : '#18181b';
+          ctx.strokeStyle = isBlue ? '#0284c7' : '#dc2626';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath(); ctx.ellipse(0, 0, 9.5, 4.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          // Sweeping upper & lower flapping wings!
+          ctx.fillStyle = isBlue ? '#e0f2fe' : '#27272a';
+          ctx.beginPath();
+          ctx.moveTo(2, -1); ctx.quadraticCurveTo(-5, -14 + flap, -13, -8 + flap); ctx.lineTo(-3, 1); ctx.closePath();
+          ctx.fill(); ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(2, 1); ctx.quadraticCurveTo(-5, 14 - flap, -13, 8 - flap); ctx.lineTo(-3, -1); ctx.closePath();
+          ctx.fill(); ctx.stroke();
+          // Glowing eye & beak!
+          ctx.fillStyle = isBlue ? '#38bdf8' : '#f43f5e';
+          ctx.beginPath(); ctx.arc(6.5, -1, 1.8, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        });
+      } else if (p.kind === 'soul_curse') {
+        // v10 Summoner Necronomicon R: Haunting Slow Homing Soul Skull Orb!
+        const isBlue = p.team === 'blue';
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.drawImage(isBlue ? this.glows.cyan : this.glows.violet, -36, -36, 72, 72);
+        // Trailing ghostly aura ring
+        ctx.strokeStyle = isBlue ? '#38bdf8' : '#c084fc'; ctx.lineWidth = 2.6;
+        ctx.beginPath(); ctx.arc(0, 0, 16 + Math.sin(time * 14) * 2.5, 0, Math.PI * 2); ctx.stroke();
+        // Crisp inked floating phantom skull core!
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.fillStyle = isBlue ? '#e0f2fe' : '#f3e8ff'; ctx.strokeStyle = INK; ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.arc(0, -1, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath(); ctx.arc(-3.5, -2, 2.5, 0, Math.PI * 2); ctx.arc(3.5, -2, 2.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = isBlue ? '#0284c7' : '#a855f7';
+        ctx.beginPath(); ctx.arc(-3.5, -2, 1.4, 0, Math.PI * 2); ctx.arc(3.5, -2, 1.4, 0, Math.PI * 2); ctx.fill();
       } else if (p.kind === 'drake_fire') {
         ctx.rotate(ang);
         ctx.globalCompositeOperation = 'lighter';

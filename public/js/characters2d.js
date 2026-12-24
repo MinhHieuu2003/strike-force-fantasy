@@ -42,8 +42,8 @@ export function drawHero2D(ctx, h, time, glowSprites) {
   const teamRing = isBlue ? '#38bdf8' : '#fb7185';
   const inStealth = (h.cls === 'archer' && h.marked <= 0 && h.stealthMode !== 'none') || (h.cls === 'assassin' && h.inSmokeInvis && h.marked <= 0);
 
-  // Opacity for Archer stealth & Assassin smoke invisibility
-  let alpha = 1.0;
+  // Opacity for Archer stealth, Assassin smoke invisibility, & Resurrected Undead Clone ghostly tint!
+  let alpha = h.isUndeadClone ? 0.82 : 1.0;
   if (inStealth) {
     if (h.cls === 'assassin' || h.stealthMode === 'invisible') alpha = 0.44;
     else alpha = isEnemy ? 0.16 : 0.64;
@@ -325,58 +325,112 @@ export function drawHero2D(ctx, h, time, glowSprites) {
     ctx.strokeStyle = isBlue ? '#1e3a8a' : '#7f1d1d'; ctx.lineWidth = 3.2;
     ctx.beginPath(); ctx.moveTo(-22, hipY + 7); ctx.lineTo(10, hipY - 2); ctx.stroke();
   } else if (h.cls === 'summoner') {
-    // Rotating Arcane Summoning Halo behind shoulders + Translucent Flowing Bridal/Gothic Veil!
+    // v10 FULL REDESIGN — SPECTRAL DOLL MAIDEN (Pale Frost Maiden Blue vs Dark Gothic Maiden Red!)
     const haloCol = isBlue ? '#38bdf8' : '#f43f5e';
+    const haloHot = isBlue ? '#e0f2fe' : '#fecdd3';
+    // 1. Ornate Multi-Ring Rotating Arcane Summoning Halo + Inscribed Star + Cardinal Diamonds!
     ctx.save();
-    ctx.translate(-3, headY + 4);
-    ctx.rotate(time * 0.9);
+    ctx.translate(-2, headY + 3);
+    if (glowSprites) {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.45;
+      ctx.drawImage(isBlue ? glowSprites.cyan : glowSprites.crimson, -34, -34, 68, 68);
+    }
+    ctx.rotate(time * 0.72);
     ctx.globalCompositeOperation = 'lighter';
-    ctx.strokeStyle = haloCol; ctx.lineWidth = 2.2;
-    ctx.beginPath(); ctx.arc(0, 0, 23, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = haloCol; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.arc(0, 0, 26, 0, Math.PI * 2); ctx.stroke();
     ctx.lineWidth = 1.3;
-    ctx.beginPath(); ctx.arc(0, 0, 17, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 0, 20, 0, Math.PI * 2); ctx.stroke();
+    // Inscribed geometric star polygon + 4 cardinal rune diamonds!
+    ctx.beginPath();
     for (let k = 0; k < 6; k++) {
       const a = (k / 6) * Math.PI * 2;
-      ctx.beginPath();
-      ctx.moveTo(Math.cos(a) * 17, Math.sin(a) * 17);
-      ctx.lineTo(Math.cos(a) * 26, Math.sin(a) * 26);
-      ctx.stroke();
+      const b = ((k + 2) / 6) * Math.PI * 2;
+      ctx.moveTo(Math.cos(a) * 20, Math.sin(a) * 20);
+      ctx.lineTo(Math.cos(b) * 20, Math.sin(b) * 20);
+    }
+    ctx.stroke();
+    for (let k = 0; k < 4; k++) {
+      const a = k * Math.PI * 0.5;
+      const dx = Math.cos(a) * 27, dy = Math.sin(a) * 27;
+      ctx.fillStyle = haloHot;
+      ctx.beginPath(); ctx.arc(dx, dy, 2.8, 0, Math.PI * 2); ctx.fill();
     }
     ctx.restore();
-    // Sheer flowing translucent veil behind head/dress!
-    const sway = (isMoving ? 11 : 3) + Math.sin(time * 4.8 + h.id) * 3;
-    ctx.fillStyle = isBlue ? 'rgba(224, 242, 254, 0.56)' : 'rgba(20, 14, 28, 0.72)';
-    ctx.strokeStyle = isBlue ? 'rgba(125, 211, 252, 0.8)' : 'rgba(139, 92, 246, 0.65)';
-    ctx.lineWidth = 1.8;
+
+    // 2. Lush Long Flowing Silver-White Back Hair + Scalloped Translucent Bridal/Gothic Lace Veil!
+    const sway = (isMoving ? 13 : 4) + Math.sin(time * 4.6 + h.id) * 3.5;
+    // Flowing silver hair stream underneath veil
+    ctx.fillStyle = '#e2e8f0'; ctx.strokeStyle = INK; ctx.lineWidth = 2.0;
     ctx.beginPath();
-    ctx.moveTo(-2, headY - 12);
-    ctx.quadraticCurveTo(-22 - sway * 0.5, torsoTopY + 4, -27 - sway, -5 + crouchOff * 0.4);
-    ctx.lineTo(-10 - sway * 0.3, -2 + crouchOff * 0.4);
-    ctx.lineTo(-2, hipY + 4);
-    ctx.closePath();
-    ctx.fill(); ctx.stroke();
+    ctx.moveTo(-4, headY - 6);
+    ctx.quadraticCurveTo(-18 - sway * 0.4, torsoTopY + 8, -22 - sway * 0.7, hipY + 12);
+    ctx.quadraticCurveTo(-11 - sway * 0.3, hipY + 10, -4, hipY + 2);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+
+    // Sheer scalloped translucent veil (Luminous White-Frost Silk vs Tattered Black Gothic Lace!)
+    ctx.fillStyle = isBlue ? 'rgba(224, 242, 254, 0.56)' : 'rgba(18, 12, 26, 0.78)';
+    ctx.strokeStyle = isBlue ? '#7dd3fc' : '#7e22ce';
+    ctx.lineWidth = 1.9;
+    ctx.beginPath();
+    ctx.moveTo(0, headY - 13);
+    ctx.quadraticCurveTo(-24 - sway * 0.5, torsoTopY + 2, -31 - sway, -5 + crouchOff * 0.4);
+    ctx.quadraticCurveTo(-22 - sway * 0.6, -1 + crouchOff * 0.4, -14 - sway * 0.4, -4 + crouchOff * 0.4);
+    ctx.quadraticCurveTo(-8 - sway * 0.2, 0, -2, hipY + 6);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+
+    // Blue Frost Maiden's split white-gold outer cloak wing!
+    if (isBlue) {
+      ctx.fillStyle = '#f8fafc'; ctx.strokeStyle = '#f5b324'; ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(-7, hipY - 2); ctx.quadraticCurveTo(-20 - sway * 0.3, -10, -21 - sway * 0.35, -3);
+      ctx.lineTo(-10, -4); ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
   }
   ctx.restore();
 
-  // --- LAYER B: LEGS & BOOTS (Summoner wears full Victorian flowing gown over dainty bare feet!) ---
+  // --- LAYER B: LEGS & BOOTS (v10 Detailed Tiered Victorian Gown for Summoner!) ---
   if (h.cls === 'summoner') {
-    const skirtSw = Math.sin(h.runPhase || 0) * (isMoving ? 4 : 0);
-    // Dainty bare feet peeking below hem
+    const skirtSw = Math.sin(h.runPhase || 0) * (isMoving ? 4.5 : 0);
+    // Dainty bare feet peeking under long Victorian gown (+ silver anklet / glowing rune!)
     ctx.fillStyle = '#fde2d2'; ctx.strokeStyle = INK; ctx.lineWidth = 1.8;
-    ctx.beginPath(); ctx.ellipse(-4 - stride * 0.45, -3, 5, 3, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.beginPath(); ctx.ellipse(4 + stride * 0.45, -3, 5, 3, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    // Flared Victorian Long Gown Skirt
-    ctx.fillStyle = isBlue ? '#e2e8f0' : '#14141c';
+    ctx.beginPath(); ctx.ellipse(-4 - stride * 0.4, -3, 5.2, 3, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(5 + stride * 0.4, -3, 5.2, 3, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    if (isBlue) {
+      ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(2 + stride * 0.4, -5); ctx.lineTo(8 + stride * 0.4, -5); ctx.stroke();
+    }
+    // Full Flared Victorian Long Gown Skirt
+    ctx.fillStyle = isBlue ? '#f1f5f9' : '#12121a';
     ctx.strokeStyle = INK; ctx.lineWidth = 2.4;
     ctx.beginPath();
-    ctx.moveTo(-10, hipY - 1); ctx.lineTo(10, hipY - 1);
-    ctx.quadraticCurveTo(16 + skirtSw, -11, 17 + skirtSw, -4);
-    ctx.lineTo(-17 + skirtSw, -4);
-    ctx.quadraticCurveTo(-16 + skirtSw, -11, -10, hipY - 1);
+    ctx.moveTo(-10, hipY - 2); ctx.lineTo(10, hipY - 2);
+    ctx.quadraticCurveTo(18 + skirtSw, -12, 19 + skirtSw, -4);
+    ctx.lineTo(-19 + skirtSw, -4);
+    ctx.quadraticCurveTo(-18 + skirtSw, -12, -10, hipY - 2);
     ctx.closePath(); ctx.fill(); ctx.stroke();
-    // Bottom hem trim (Frost-blue shimmer for Blue / Deep purple Victorian ruffle for Red!)
-    ctx.fillStyle = isBlue ? '#bae6fd' : '#581c87';
-    ctx.fillRect(-15 + skirtSw, -8, 30, 4);
+    // Pleated skirt depth shading & signature Victorian hem ruffles!
+    if (isBlue) {
+      ctx.fillStyle = '#bae6fd';
+      ctx.beginPath(); ctx.moveTo(-6, hipY - 1); ctx.lineTo(6, hipY - 1); ctx.lineTo(10 + skirtSw, -5); ctx.lineTo(-10 + skirtSw, -5); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(0, hipY); ctx.lineTo(skirtSw, -5); ctx.stroke();
+      // Gold embroidered skirt border
+      ctx.strokeStyle = '#f5b324'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(-18 + skirtSw, -5.5); ctx.lineTo(18 + skirtSw, -5.5); ctx.stroke();
+    } else {
+      // Dark Gothic Maiden: Tiered black bustle + double deep-purple gothic lace hem ruffles!
+      ctx.fillStyle = '#581c87';
+      ctx.fillRect(-17 + skirtSw, -10, 34, 4.5);
+      ctx.fillStyle = '#7e22ce';
+      ctx.fillRect(-18 + skirtSw, -6.5, 36, 2.8);
+      // Draping upper bustle fold
+      ctx.fillStyle = '#1e1b26'; ctx.strokeStyle = INK; ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-11, hipY); ctx.quadraticCurveTo(0, hipY + 10, 12, hipY); ctx.quadraticCurveTo(14, hipY + 7, 11, hipY + 10);
+      ctx.quadraticCurveTo(0, hipY + 13, -12, hipY + 8); ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
   } else {
     const legCol = h.cls === 'cleric' ? '#4b5c43' : (h.cls === 'vanguard' ? '#64748b' : (h.cls === 'assassin' ? (isBlue ? '#111827' : '#231419') : '#1e293b'));
     const bootCol = h.cls === 'vanguard' ? '#b8c5d6' : (h.cls === 'cleric' ? '#e2e8f0' : (h.cls === 'assassin' ? (isBlue ? '#1d4ed8' : '#991b1b') : '#5c361a'));
@@ -473,23 +527,33 @@ export function drawHero2D(ctx, h, time, glowSprites) {
     ctx.beginPath(); ctx.moveTo(2, hipY + 1); ctx.lineTo(8, hipY + 12); ctx.lineTo(1, hipY + 10); ctx.closePath(); ctx.fill();
   } else if (h.cls === 'summoner') {
     if (isBlue) {
-      // Pale Frost Maiden: Blue-gold embroidered shoulder trim + gold chest brooch medallions + twin silver chest braids!
-      ctx.fillStyle = '#38bdf8'; ctx.fillRect(-11, torsoTopY + 1, 22, 4);
-      ctx.fillStyle = '#f5b324';
-      ctx.beginPath(); ctx.arc(4, torsoTopY + 10, 3.2, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(7, torsoTopY + 14, 2.2, 0, Math.PI * 2); ctx.fill();
+      // Pale Frost Maiden: Blue-gold embroidered shoulder mantle + golden chest medallion cluster + hip rune book pouch!
+      ctx.fillStyle = '#38bdf8'; ctx.strokeStyle = '#f5b324'; ctx.lineWidth = 1.4;
+      roundRectPath(ctx, -12, torsoTopY, 24, 6, 3); ctx.fill(); ctx.stroke();
+      // Cluster of ornate golden flower brooches on left chest
+      ctx.fillStyle = '#f5b324'; ctx.strokeStyle = INK; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(3, torsoTopY + 10, 2.7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(7, torsoTopY + 12, 2.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(4, torsoTopY + 15, 2.1, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      // Cute chained blue-gold mini spell-book pouch at waist!
+      ctx.fillStyle = '#2563eb'; ctx.strokeStyle = '#f5b324'; ctx.lineWidth = 1.4;
+      roundRectPath(ctx, -11, hipY + 1, 8, 9, 2); ctx.fill(); ctx.stroke();
     } else {
-      // Dark Gothic Maiden: Purple lace corset trim + Victorian ruffle!
-      ctx.strokeStyle = '#7e22ce'; ctx.lineWidth = 2.2;
-      ctx.beginPath(); ctx.moveTo(2, torsoTopY + 3); ctx.lineTo(2, hipY + 2); ctx.stroke();
+      // Dark Gothic Maiden: High Victorian lace ruffle collar + puffed sleeves + purple corset lacing!
+      ctx.fillStyle = '#1e1b26'; ctx.strokeStyle = '#7e22ce'; ctx.lineWidth = 1.6;
+      roundRectPath(ctx, -7, torsoTopY - 3, 14, 5, 2); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = '#a855f7'; ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.moveTo(2, torsoTopY + 3); ctx.lineTo(2, hipY + 1); ctx.stroke();
       ctx.fillStyle = '#581c87';
-      ctx.fillRect(-11, hipY - 2, 22, 4);
+      ctx.fillRect(-11, hipY - 2, 22, 4.5);
     }
-    // Iconic 2 Silver-White Twin Braids hanging straight down front of chest!
-    ctx.strokeStyle = INK; ctx.lineWidth = 4.2; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(-4, torsoTopY + 1); ctx.lineTo(-5, hipY + 10); ctx.moveTo(6, torsoTopY + 1); ctx.lineTo(7, hipY + 10); ctx.stroke();
-    ctx.strokeStyle = '#f1f5f9'; ctx.lineWidth = 2.4;
-    ctx.beginPath(); ctx.moveTo(-4, torsoTopY + 1); ctx.lineTo(-5, hipY + 10); ctx.moveTo(6, torsoTopY + 1); ctx.lineTo(7, hipY + 10); ctx.stroke();
+    // Iconic 2 Long Silver-White Twin Braids hanging straight down front of chest w/ ribbon ties!
+    ctx.strokeStyle = INK; ctx.lineWidth = 4.6; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-4, torsoTopY + 1); ctx.lineTo(-5, hipY + 11); ctx.moveTo(6.5, torsoTopY + 1); ctx.lineTo(7.5, hipY + 11); ctx.stroke();
+    ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 2.6;
+    ctx.beginPath(); ctx.moveTo(-4, torsoTopY + 1); ctx.lineTo(-5, hipY + 11); ctx.moveTo(6.5, torsoTopY + 1); ctx.lineTo(7.5, hipY + 11); ctx.stroke();
+    ctx.fillStyle = isBlue ? '#38bdf8' : '#a855f7';
+    ctx.fillRect(-6.5, hipY + 8, 3, 2.5); ctx.fillRect(6, hipY + 8, 3, 2.5);
   }
 
   // Waist belt + gold buckle (skip heavy leather belt on Assassin/Summoner to preserve sleek silhouette!)
@@ -640,29 +704,38 @@ export function drawHero2D(ctx, h, time, glowSprites) {
       ctx.restore();
     }
   } else if (h.cls === 'summoner') {
-    // Spectral Doll Maiden: Pale porcelain face + Silver-White Hair + Frost Wreath (Blue) vs Gothic Lace Bonnet (Red)!
-    ctx.fillStyle = '#f1f5f9'; ctx.strokeStyle = INK; ctx.lineWidth = 2.2;
-    ctx.beginPath(); ctx.arc(-2, -1, 13.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    // Porcelain face
-    ctx.fillStyle = '#fdf2f0';
-    ctx.beginPath(); ctx.arc(2, 0.5, 9.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    // Silver hair bangs framing face
-    ctx.fillStyle = '#e2e8f0';
-    ctx.beginPath(); ctx.arc(0, -4, 11, Math.PI * 1.0, Math.PI * 1.98); ctx.lineTo(9, -2); ctx.lineTo(2, -7); ctx.closePath(); ctx.fill(); ctx.stroke();
+    // v10 Detailed Spectral Doll Head: Porcelain face + expressive anime eyes + Silver Hair + Frost Wreath vs Gothic Lace Bonnet!
+    ctx.fillStyle = '#e2e8f0'; ctx.strokeStyle = INK; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.arc(-2, -1, 13.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // Porcelain doll face
+    ctx.fillStyle = '#fef2f2';
+    ctx.beginPath(); ctx.arc(2.5, 0.5, 9.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // Flowing parted silver-white front bangs
+    ctx.fillStyle = '#f8fafc';
+    ctx.beginPath();
+    ctx.arc(0, -3.5, 11.2, Math.PI * 0.96, Math.PI * 2.02);
+    ctx.lineTo(10, -1); ctx.lineTo(5, -6); ctx.lineTo(0, -1); ctx.lineTo(-5, -6);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
     if (isBlue) {
-      // Pale Frost Maiden: Ice-blue crystal floral wreath crown!
-      ctx.fillStyle = '#7dd3fc'; ctx.strokeStyle = INK; ctx.lineWidth = 1.6;
-      for (let k = -8; k <= 8; k += 5) {
-        ctx.beginPath(); ctx.arc(k, -10.5, 3.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      // Pale Frost Maiden: Intricate Ice-Blue Crystal Blossom Wreath Crown!
+      ctx.fillStyle = '#bae6fd'; ctx.strokeStyle = '#0284c7'; ctx.lineWidth = 1.5;
+      for (let k = -9; k <= 9; k += 4.5) {
+        ctx.beginPath(); ctx.arc(k, -11 + Math.abs(k) * 0.14, 3.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       }
       ctx.fillStyle = '#38bdf8';
-      ctx.beginPath(); ctx.arc(5.5, -0.5, 2.2, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(5.8, -0.4, 2.6, 2.2, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(6.5, -1.0, 0.9, 0, Math.PI * 2); ctx.fill();
     } else {
-      // Dark Gothic Maiden: Black Lace Victorian Mourning Bonnet!
-      ctx.fillStyle = '#111318'; ctx.strokeStyle = '#7e22ce'; ctx.lineWidth = 1.8;
-      ctx.beginPath(); ctx.arc(-1, -3, 14, Math.PI * 0.72, Math.PI * 1.92); ctx.closePath(); ctx.fill(); ctx.stroke();
+      // Dark Gothic Maiden: Ruffled Black Lace Victorian Mourning Bonnet!
+      ctx.fillStyle = '#111318'; ctx.strokeStyle = '#7e22ce'; ctx.lineWidth = 2.0;
+      ctx.beginPath(); ctx.arc(-1, -2.5, 14.4, Math.PI * 0.68, Math.PI * 1.94); ctx.closePath(); ctx.fill(); ctx.stroke();
+      // Scalloped gothic lace edge
+      ctx.strokeStyle = '#a855f7'; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.arc(0, -2.5, 12.2, Math.PI * 0.85, Math.PI * 1.85); ctx.stroke();
+      // Luminous amber-crimson doll eyes!
       ctx.fillStyle = '#f97316';
-      ctx.beginPath(); ctx.arc(5.5, -0.5, 2.2, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(5.8, -0.4, 2.6, 2.2, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fef08a'; ctx.beginPath(); ctx.arc(6.5, -1.0, 0.9, 0, Math.PI * 2); ctx.fill();
     }
   }
   ctx.restore(); // end head
@@ -1055,6 +1128,31 @@ export function drawHero2D(ctx, h, time, glowSprites) {
       ctx.fillStyle = '#fde047'; ctx.strokeStyle = INK; ctx.lineWidth = 1.4;
       ctx.beginPath(); ctx.arc(sx, py, 3.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     }
+    ctx.restore();
+  }
+
+  // v10 Summoner Necronomicon R: Glowing Overhead Crown Halo on Resurrected 5s Undead AI Bot Ally!
+  if (h.isUndeadClone) {
+    ctx.save();
+    const hy = h.y - 74 - Math.sin(time * 6) * 2;
+    const hCol = isBlue ? '#38bdf8' : '#c084fc';
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = hCol; ctx.lineWidth = 4.2;
+    ctx.beginPath(); ctx.ellipse(h.x, hy, 20, 6.5, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.ellipse(h.x, hy, 20, 6.5, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  }
+
+  // v10 Summoner Necronomicon R: Swirling Soul Curse Ring around cursed enemy!
+  if (h.soulCurseTimer > 0) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const cCol = h.soulCurseTeam === 'blue' ? '#38bdf8' : '#c084fc';
+    ctx.strokeStyle = cCol; ctx.lineWidth = 2.6;
+    ctx.setLineDash([7, 5]);
+    ctx.beginPath(); ctx.ellipse(h.x, h.y - 34, 24, 30, Math.sin(time * 5) * 0.25, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
     ctx.restore();
   }
 }
