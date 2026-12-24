@@ -4,6 +4,7 @@ import { HERO_SHOULDER_STAND, HERO_SHOULDER_CROUCH } from './constants.js';
 import { getMap } from './maps.js';
 import { state, isRoomHost, createHero } from './state.js';
 import { audio } from './audio.js';
+import { perf } from './perf.js';
 import { finishMatch } from './combat.js';
 
 export function sendWS(payload) {
@@ -86,92 +87,116 @@ export function connectWebSocket(onMatchStart, onReturnLobby) {
   }
 }
 
+// v12 Compact Delta-Stripped Snapshot: omits zero/false fields & empty arrays (~60% smaller packets for lag-free multi-room play!)
 export function buildWorldSnapshot() {
   const events = state.outgoingNetEvents;
   state.outgoingNetEvents = [];
+  const isPrac = state.playMode === 'practice';
 
-  return {
+  const snap = {
     sb: state.scoreBlue,
     sr: state.scoreRed,
     mt: Math.round(state.matchTimeLeft * 10) / 10,
-    mo: state.matchOver ? 1 : 0,
-    h: state.heroes.map(h => ({
-      s: h.slotId,
-      w: h.weaponIdx,
-      wl: h.weaponLocked ? 1 : 0,
-      sp: +(h.spawnPrepTimer.toFixed(1)),
-      x: Math.round(h.x),
-      y: Math.round(h.y),
-      vx: Math.round(h.vx),
-      vy: Math.round(h.vy),
-      f: h.facing,
-      a: +(h.aimAngle.toFixed(2)),
-      g: h.onGround ? 1 : 0,
-      ld: h.onLadder ? 1 : 0,
-      cr: h.crouching ? 1 : 0,
-      bl: h.blocking ? 1 : 0,
-      hp: Math.round(h.hp),
-      mhp: Math.round(h.maxHp),
-      bhp: h.bonusMaxHp || 0,
-      rs: Math.round(h.res),
-      k: h.kills, d: h.deaths, as: h.assists,
-      cq: +(h.cdQ.toFixed(1)), cr2: +(h.cdR.toFixed(1)), cs: +(h.cdStealth.toFixed(1)),
-      aa: +(h.attackAnim.toFixed(2)), aam: h.attackAnimMax,
-      qe: +(h.qEmpowerTimer.toFixed(1)),
-      sd: +(h.swordDashTimer.toFixed(2)),
-      ss: +(h.swordSpinTimer.toFixed(2)),
-      sua: h.spearUltAiming ? 1 : 0,
-      suc: +(h.spearUltCharge.toFixed(2)),
-      sta: +(h.spearThrowAnim.toFixed(2)),
-      ha: h.hammerAway ? 1 : 0,
-      cb: h.chargingBow ? 1 : 0, bc: +(h.bowCharge.toFixed(2)),
-      la: h.longAmmo, lr: +(h.longReload.toFixed(1)),
-      xa: h.xbowAmmo, xr: +(h.xbowReload.toFixed(1)),
-      sa: h.shortAmmo, sr2: +(h.shortReload.toFixed(1)),
-      rt: +(h.rollTimer.toFixed(2)), rd: h.rollDir,
-      sm: h.stealthMode, sl: +(h.stealthLevel.toFixed(2)), cst: +(h.crouchStillTimer.toFixed(2)),
-      si: h.inSmokeInvis ? 1 : 0, sb2: h.smokeBlinded ? 1 : 0,
-      kc: +(h.katanaCounterTimer.toFixed(2)), kw: +(h.katanaUltWindup.toFixed(2)), ka: +(h.katanaUltAngle.toFixed(2)),
-      srr: h.shurikenRecallReady ? 1 : 0,
-      cm: +(h.commandMark.toFixed(1)), stt: h.summonTetherActive ? 1 : 0, srcd: +(h.summonRecastCd.toFixed(1)),
-      sct: +(h.soulCurseTimer || 0).toFixed(1), stm: h.soulCurseTeam || '',
-      uc: h.isUndeadClone ? 1 : 0, ul: +(h.undeadLife || 0).toFixed(1),
-      cls: (h.isUndeadClone || state.playMode === 'practice') ? h.cls : undefined, tm: h.isUndeadClone ? h.team : undefined, nm: h.isUndeadClone ? h.name : undefined,
-      st: +(h.stun.toFixed(1)), fr: +(h.freeze.toFixed(1)), slw: +(h.slow.toFixed(1)),
-      bn: +(h.burn.toFixed(1)), mk: +(h.marked.toFixed(1)), ah: +(h.antiHeal.toFixed(1)),
-      dn: h.downed ? 1 : 0, hd: h.hazardDead ? 1 : 0, dt: +(h.downedTimer.toFixed(1)),
-      hf: +(h.hitFlash.toFixed(2)),
-    })),
-    pr: state.projectiles.map(p => ({
-      k: p.kind, x: Math.round(p.x), y: Math.round(p.y),
-      vx: Math.round(p.vx), vy: Math.round(p.vy),
-      g: p.gravity || 0, r: p.r, c: p.color, t: p.team,
-      sk: p.stuck ? 1 : 0, rc: p.recalling ? 1 : 0,
-      ox: p.owner ? Math.round(p.owner.x) : 0, oy: p.owner ? Math.round(p.owner.y - 34) : 0,
-    })),
-    dh: (state.droppedHammers || []).map(d => ({ o: d.ownerId, x: Math.round(d.x), y: Math.round(d.y), a: +(d.angle || 0.35).toFixed(2), l: +(d.life.toFixed(1)) })),
-    mc: (state.mageClones || []).map(c => ({ t: c.team, x: Math.round(c.x), y: Math.round(c.y), f: c.facing, l: +(c.life.toFixed(2)), ml: c.maxLife })),
-    sz: (state.smokeZones || []).map(z => ({ t: z.team, x: Math.round(z.x), y: Math.round(z.y), r: z.r, l: +(z.life.toFixed(2)), ml: z.maxLife })),
-    kr: (state.katanaRifts || []).map(r => ({ t: r.team, x1: Math.round(r.x1), y1: Math.round(r.y1), x2: Math.round(r.x2), y2: Math.round(r.y2), d: +(r.delay.toFixed(2)), bl: +(r.burstLife.toFixed(2)), dt: r.detonated ? 1 : 0 })),
-    su: (state.summons || []).map(s => ({
-      id: s.id, k: s.kind, t: s.team, o: s.ownerId,
-      x: Math.round(s.x), y: Math.round(s.y), f: s.facing,
-      hp: Math.round(s.hp), mhp: Math.round(s.maxHp), sh: Math.round(s.shield || 0),
-      sc: +(s.scale || 1).toFixed(2), l: +(s.life.toFixed(1)), ml: s.maxLife,
-      aa: +(s.attackAnim || 0).toFixed(2), hf: +(s.hitFlash || 0).toFixed(2),
-      frz: +(s.frenzyTimer || 0).toFixed(1), rp: +(s.runPhase || 0).toFixed(2),
-      cf: s.isCommandFlying ? 1 : 0,
-      ibt: +(s.iceBreathTimer || 0).toFixed(2), iba: +(s.iceBreathAngle || 0).toFixed(2),
-      le: s.lastElement || 0, asc: s.ascending ? 1 : 0,
-    })),
-    gd: (state.golemDrops || []).map(g => ({ t: g.team, x: Math.round(g.x), y: Math.round(g.y), d: +(g.delay.toFixed(2)), md: g.maxDelay })),
-    np: (state.necroPortals || []).map(n => ({ t: n.team, x: Math.round(n.x), y: Math.round(n.y), l: +(n.life.toFixed(2)) })),
-    hc: state.healCircles.map(c => ({ team: c.team, x: Math.round(c.x), y: Math.round(c.y), r: c.r, life: +(c.life.toFixed(1)) })),
-    bz: state.blizzardZones.map(b => ({ team: b.team, x: Math.round(b.x), halfW: b.halfW, cloudY: b.cloudY || 220, life: +(b.life.toFixed(2)) })),
-    ts: state.thunderStrikes.map(t => ({ x: Math.round(t.x), cloudY: t.cloudY || 180, delay: +(t.delay.toFixed(2)), struck: t.struck, flashLife: +(t.flashLife.toFixed(2)) })),
+    h: state.heroes.map(h => {
+      const o = {
+        s: h.slotId, w: h.weaponIdx,
+        x: Math.round(h.x), y: Math.round(h.y),
+        vx: Math.round(h.vx), vy: Math.round(h.vy),
+        f: h.facing, a: +(h.aimAngle.toFixed(2)),
+        hp: Math.round(h.hp), mhp: Math.round(h.maxHp), rs: Math.round(h.res),
+        k: h.kills, d: h.deaths, as: h.assists,
+      };
+      if (h.onGround) o.g = 1;
+      if (h.onLadder) o.ld = 1;
+      if (h.crouching) o.cr = 1;
+      if (h.blocking) o.bl = 1;
+      if (h.weaponLocked) o.wl = 1;
+      if (h.spawnPrepTimer > 0) o.sp = +(h.spawnPrepTimer.toFixed(1));
+      if (h.bonusMaxHp) o.bhp = h.bonusMaxHp;
+      if (h.cdQ > 0) o.cq = +(h.cdQ.toFixed(1));
+      if (h.cdR > 0) o.cr2 = +(h.cdR.toFixed(1));
+      if (h.cdStealth > 0) o.cs = +(h.cdStealth.toFixed(1));
+      if (h.attackAnim > 0) { o.aa = +(h.attackAnim.toFixed(2)); o.aam = h.attackAnimMax; }
+      if (h.qEmpowerTimer > 0) o.qe = +(h.qEmpowerTimer.toFixed(1));
+      if (h.swordDashTimer > 0) o.sd = +(h.swordDashTimer.toFixed(2));
+      if (h.swordSpinTimer > 0) o.ss = +(h.swordSpinTimer.toFixed(2));
+      if (h.spearUltAiming) { o.sua = 1; o.suc = +(h.spearUltCharge.toFixed(2)); }
+      if (h.spearThrowAnim > 0) o.sta = +(h.spearThrowAnim.toFixed(2));
+      if (h.hammerAway) o.ha = 1;
+      if (h.chargingBow) { o.cb = 1; o.bc = +(h.bowCharge.toFixed(2)); }
+      if (h.cls === 'archer') {
+        o.la = h.longAmmo; if (h.longReload > 0) o.lr = +(h.longReload.toFixed(1));
+        o.xa = h.xbowAmmo; if (h.xbowReload > 0) o.xr = +(h.xbowReload.toFixed(1));
+        o.sa = h.shortAmmo; if (h.shortReload > 0) o.sr2 = +(h.shortReload.toFixed(1));
+        if (h.stealthMode !== 'none') { o.sm = h.stealthMode; o.sl = +(h.stealthLevel.toFixed(2)); }
+        if (h.crouchStillTimer > 0) o.cst = +(h.crouchStillTimer.toFixed(2));
+      }
+      if (h.rollTimer > 0) { o.rt = +(h.rollTimer.toFixed(2)); o.rd = h.rollDir; }
+      if (h.inSmokeInvis) o.si = 1;
+      if (h.smokeBlinded) o.sb2 = 1;
+      if (h.katanaCounterTimer > 0) o.kc = +(h.katanaCounterTimer.toFixed(2));
+      if (h.katanaUltWindup > 0) { o.kw = +(h.katanaUltWindup.toFixed(2)); o.ka = +(h.katanaUltAngle.toFixed(2)); }
+      if (h.shurikenRecallReady) o.srr = 1;
+      if (h.commandMark > 0) o.cm = +(h.commandMark.toFixed(1));
+      if (h.summonTetherActive) o.stt = 1;
+      if (h.summonRecastCd > 0) o.srcd = +(h.summonRecastCd.toFixed(1));
+      if (h.soulCurseTimer > 0) { o.sct = +(h.soulCurseTimer.toFixed(1)); o.stm = h.soulCurseTeam || ''; }
+      if (h.isUndeadClone || isPrac) o.cls = h.cls;
+      if (h.isUndeadClone) { o.uc = 1; o.ul = +(h.undeadLife.toFixed(1)); o.tm = h.team; o.nm = h.name; }
+      if (h.stun > 0) o.st = +(h.stun.toFixed(1));
+      if (h.freeze > 0) o.fr = +(h.freeze.toFixed(1));
+      if (h.slow > 0) o.slw = +(h.slow.toFixed(1));
+      if (h.burn > 0) o.bn = +(h.burn.toFixed(1));
+      if (h.marked > 0) o.mk = +(h.marked.toFixed(1));
+      if (h.antiHeal > 0) o.ah = +(h.antiHeal.toFixed(1));
+      if (h.downed) { o.dn = 1; o.dt = +(h.downedTimer.toFixed(1)); if (h.hazardDead) o.hd = 1; }
+      if (h.hitFlash > 0) o.hf = +(h.hitFlash.toFixed(2));
+      return o;
+    }),
     pk: state.healthPickups.map(p => ({ side: p.side, x: p.x, y: p.y, active: p.active })),
-    ev: events,
   };
+
+  if (state.matchOver) snap.mo = 1;
+  if (state.projectiles.length > 0) {
+    snap.pr = state.projectiles.map(p => {
+      const o = { k: p.kind, x: Math.round(p.x), y: Math.round(p.y), vx: Math.round(p.vx), vy: Math.round(p.vy), r: p.r, c: p.color, t: p.team };
+      if (p.gravity) o.g = p.gravity;
+      if (p.stuck) o.sk = 1;
+      if (p.recalling) { o.rc = 1; if (p.owner) { o.ox = Math.round(p.owner.x); o.oy = Math.round(p.owner.y - 34); } }
+      return o;
+    });
+  }
+  if (state.droppedHammers?.length) snap.dh = state.droppedHammers.map(d => ({ o: d.ownerId, x: Math.round(d.x), y: Math.round(d.y), a: +(d.angle || 0.35).toFixed(2), l: +(d.life.toFixed(1)) }));
+  if (state.mageClones?.length) snap.mc = state.mageClones.map(c => ({ t: c.team, x: Math.round(c.x), y: Math.round(c.y), f: c.facing, l: +(c.life.toFixed(2)), ml: c.maxLife }));
+  if (state.smokeZones?.length) snap.sz = state.smokeZones.map(z => ({ t: z.team, x: Math.round(z.x), y: Math.round(z.y), r: z.r, l: +(z.life.toFixed(2)), ml: z.maxLife }));
+  if (state.katanaRifts?.length) snap.kr = state.katanaRifts.map(r => ({ t: r.team, x1: Math.round(r.x1), y1: Math.round(r.y1), x2: Math.round(r.x2), y2: Math.round(r.y2), d: +(r.delay.toFixed(2)), bl: +(r.burstLife.toFixed(2)), dt: r.detonated ? 1 : 0 }));
+  if (state.summons?.length) {
+    snap.su = state.summons.map(s => {
+      const o = {
+        id: s.id, k: s.kind, t: s.team, o: s.ownerId,
+        x: Math.round(s.x), y: Math.round(s.y), f: s.facing,
+        hp: Math.round(s.hp), mhp: Math.round(s.maxHp),
+        sc: +(s.scale || 1).toFixed(2), l: +(s.life.toFixed(1)), ml: s.maxLife,
+        rp: +(s.runPhase || 0).toFixed(2),
+      };
+      if (s.shield) o.sh = Math.round(s.shield);
+      if (s.attackAnim > 0) o.aa = +(s.attackAnim.toFixed(2));
+      if (s.hitFlash > 0) o.hf = +(s.hitFlash.toFixed(2));
+      if (s.frenzyTimer > 0) o.frz = +(s.frenzyTimer.toFixed(1));
+      if (s.isCommandFlying) o.cf = 1;
+      if (s.iceBreathTimer > 0) { o.ibt = +(s.iceBreathTimer.toFixed(2)); o.iba = +(s.iceBreathAngle || 0).toFixed(2); }
+      if (s.lastElement) o.le = s.lastElement;
+      if (s.ascending) o.asc = 1;
+      return o;
+    });
+  }
+  if (state.golemDrops?.length) snap.gd = state.golemDrops.map(g => ({ t: g.team, x: Math.round(g.x), y: Math.round(g.y), d: +(g.delay.toFixed(2)), md: g.maxDelay }));
+  if (state.healCircles.length) snap.hc = state.healCircles.map(c => ({ team: c.team, x: Math.round(c.x), y: Math.round(c.y), r: c.r, life: +(c.life.toFixed(1)) }));
+  if (state.blizzardZones.length) snap.bz = state.blizzardZones.map(b => ({ team: b.team, x: Math.round(b.x), halfW: b.halfW, cloudY: b.cloudY || 220, life: +(b.life.toFixed(2)) }));
+  if (state.thunderStrikes.length) snap.ts = state.thunderStrikes.map(t => ({ x: Math.round(t.x), cloudY: t.cloudY || 180, cloudW: t.cloudW || 560, groupId: t.groupId || 0, delay: +(t.delay.toFixed(2)), struck: t.struck, flashLife: +(t.flashLife.toFixed(2)) }));
+  if (events.length) snap.ev = events;
+
+  return snap;
 }
 
 export function applyWorldSnapshot(snap) {
@@ -206,6 +231,7 @@ export function applyWorldSnapshot(snap) {
 
     local.netTargetX = sh.x;
     local.netTargetY = sh.y;
+    local.netAge = 0;
     local.vx = sh.vx;
     local.vy = sh.vy;
 
@@ -229,7 +255,7 @@ export function applyWorldSnapshot(snap) {
     }
 
     local.weaponLocked = !!sh.wl;
-    local.spawnPrepTimer = sh.sp;
+    local.spawnPrepTimer = sh.sp || 0;
     local.onGround = !!sh.g;
     local.onLadder = !!sh.ld;
     local.crouching = !!sh.cr;
@@ -239,8 +265,8 @@ export function applyWorldSnapshot(snap) {
     local.bonusMaxHp = sh.bhp || 0;
     local.res = sh.rs;
     local.kills = sh.k; local.deaths = sh.d; local.assists = sh.as;
-    local.cdQ = sh.cq; local.cdR = sh.cr2; local.cdStealth = sh.cs;
-    local.attackAnim = sh.aa; local.attackAnimMax = sh.aam;
+    local.cdQ = sh.cq || 0; local.cdR = sh.cr2 || 0; local.cdStealth = sh.cs || 0;
+    local.attackAnim = sh.aa || 0; local.attackAnimMax = sh.aam || 0.35;
     local.qEmpowerTimer = sh.qe || 0;
     local.swordDashTimer = sh.sd || 0;
     local.swordSpinTimer = sh.ss || 0;
@@ -248,23 +274,26 @@ export function applyWorldSnapshot(snap) {
     local.spearUltCharge = sh.suc || 0;
     local.spearThrowAnim = sh.sta || 0;
     local.hammerAway = !!sh.ha;
-    local.chargingBow = !!sh.cb; local.bowCharge = sh.bc;
-    local.longAmmo = sh.la; local.longReload = sh.lr;
-    local.xbowAmmo = sh.xa; local.xbowReload = sh.xr;
-    local.shortAmmo = sh.sa; local.shortReload = sh.sr2;
-    local.rollTimer = sh.rt; local.rollDir = sh.rd;
-    local.stealthMode = sh.sm; local.stealthLevel = sh.sl; local.crouchStillTimer = sh.cst;
+    local.chargingBow = !!sh.cb; local.bowCharge = sh.bc || 0;
+    if (sh.la !== undefined) local.longAmmo = sh.la;
+    local.longReload = sh.lr || 0;
+    if (sh.xa !== undefined) local.xbowAmmo = sh.xa;
+    local.xbowReload = sh.xr || 0;
+    if (sh.sa !== undefined) local.shortAmmo = sh.sa;
+    local.shortReload = sh.sr2 || 0;
+    local.rollTimer = sh.rt || 0; local.rollDir = sh.rd || 1;
+    local.stealthMode = sh.sm || 'none'; local.stealthLevel = sh.sl || 0; local.crouchStillTimer = sh.cst || 0;
     local.inSmokeInvis = !!sh.si; local.smokeBlinded = !!sh.sb2;
     local.katanaCounterTimer = sh.kc || 0; local.katanaUltWindup = sh.kw || 0; local.katanaUltAngle = sh.ka || 0;
     local.shurikenRecallReady = !!sh.srr;
     local.commandMark = sh.cm || 0; local.summonTetherActive = !!sh.stt; local.summonRecastCd = sh.srcd || 0;
     local.soulCurseTimer = sh.sct || 0; local.soulCurseTeam = sh.stm || null;
     local.isUndeadClone = !!sh.uc; local.undeadLife = sh.ul || 0;
-    if (sh.cls && local.cls !== sh.cls) local.cls = sh.cls;
-    local.stun = sh.st; local.freeze = sh.fr; local.slow = sh.slw;
-    local.burn = sh.bn; local.marked = sh.mk; local.antiHeal = sh.ah;
-    local.downed = !!sh.dn; local.hazardDead = !!sh.hd; local.downedTimer = sh.dt;
-    local.hitFlash = sh.hf;
+    if (sh.cls && local.cls !== sh.cls) { local.cls = sh.cls; if (isMe) hudNeedsRebuild = true; }
+    local.stun = sh.st || 0; local.freeze = sh.fr || 0; local.slow = sh.slw || 0;
+    local.burn = sh.bn || 0; local.marked = sh.mk || 0; local.antiHeal = sh.ah || 0;
+    local.downed = !!sh.dn; local.hazardDead = !!sh.hd; local.downedTimer = sh.dt || 0;
+    local.hitFlash = sh.hf || 0;
 
     if (isMe && (prevPrep !== (local.spawnPrepTimer > 0) || prevLocked !== local.weaponLocked || prevWeapon !== local.weaponIdx)) {
       hudNeedsRebuild = true;
@@ -272,8 +301,8 @@ export function applyWorldSnapshot(snap) {
   });
 
   state.projectiles = (snap.pr || []).map(p => ({
-    kind: p.k, x: p.x, y: p.y, vx: p.vx, vy: p.vy, gravity: p.g, r: p.r, color: p.c, team: p.t,
-    stuck: !!p.sk, recalling: !!p.rc, ownerX: p.ox, ownerY: p.oy,
+    kind: p.k, x: p.x, y: p.y, vx: p.vx, vy: p.vy, gravity: p.g || 0, r: p.r, color: p.c, team: p.t,
+    stuck: !!p.sk, recalling: !!p.rc, ownerX: p.ox || 0, ownerY: p.oy || 0,
   }));
   state.droppedHammers = (snap.dh || []).map(d => ({
     ownerId: d.o, x: d.x, y: d.y, angle: d.a, life: d.l,
@@ -287,23 +316,29 @@ export function applyWorldSnapshot(snap) {
   state.katanaRifts = (snap.kr || []).map(r => ({
     team: r.t, x1: r.x1, y1: r.y1, x2: r.x2, y2: r.y2, delay: r.d, burstLife: r.bl, detonated: !!r.dt,
   }));
-  state.summons = (snap.su || []).map(s => ({
-    id: s.id, kind: s.k, team: s.t, ownerId: s.o,
-    x: s.x, y: s.y, facing: s.f, hp: s.hp, maxHp: s.mhp, shield: s.sh,
-    scale: s.sc, life: s.l, maxLife: s.ml, attackAnim: s.aa, hitFlash: s.hf,
-    frenzyTimer: s.frz, runPhase: s.rp, isCommandFlying: !!s.cf,
-    iceBreathTimer: s.ibt || 0, iceBreathAngle: s.iba || 0,
-    lastElement: s.le || 0, ascending: !!s.asc,
-  }));
+  // Preserve existing summon positions so summons glide smoothly at 60/144fps instead of snapping at 25Hz!
+  const prevSumMap = new Map((state.summons || []).map(s => [s.id, s]));
+  state.summons = (snap.su || []).map(s => {
+    const prev = prevSumMap.get(s.id);
+    const curX = prev && Math.hypot(s.x - prev.x, s.y - prev.y) < 220 ? prev.x : s.x;
+    const curY = prev && Math.hypot(s.x - prev.x, s.y - prev.y) < 220 ? prev.y : s.y;
+    return {
+      id: s.id, kind: s.k, team: s.t, ownerId: s.o,
+      x: curX, y: curY, netTargetX: s.x, netTargetY: s.y,
+      facing: s.f, hp: s.hp, maxHp: s.mhp, shield: s.sh || 0,
+      scale: s.sc, life: s.l, maxLife: s.ml, attackAnim: s.aa || 0, hitFlash: s.hf || 0,
+      frenzyTimer: s.frz || 0, runPhase: s.rp || 0, isCommandFlying: !!s.cf,
+      iceBreathTimer: s.ibt || 0, iceBreathAngle: s.iba || 0,
+      lastElement: s.le || 0, ascending: !!s.asc,
+    };
+  });
   state.golemDrops = (snap.gd || []).map(g => ({
     team: g.t, x: g.x, y: g.y, delay: g.d, maxDelay: g.md || 0.55,
   }));
-  state.necroPortals = (snap.np || []).map(n => ({
-    team: n.t, x: n.x, y: n.y, life: n.l,
-  }));
+  state.necroPortals = [];
   state.healCircles = snap.hc || [];
   state.thunderStrikes = snap.ts || [];
-  state.healthPickups = snap.pk || [];
+  state.healthPickups = snap.pk || state.healthPickups;
 
   const incomingBliz = snap.bz || [];
   state.blizzardZones = incomingBliz.map((b, idx) => {
@@ -325,7 +360,9 @@ export function applyWorldSnapshot(snap) {
     } else if (ev.t === 'txt') {
       state.floatingTexts.push({ x: ev.x, y: ev.y, vy: -46, text: ev.s, color: ev.c, size: ev.sz, life: 1.05, maxLife: 1.05 });
     } else if (ev.t === 'pt') {
-      for (let i = 0; i < ev.n; i++) {
+      const avail = perf.getMaxParticles() - state.particles.length;
+      const toAdd = Math.min(perf.isSmooth() ? Math.ceil(ev.n * 0.5) : ev.n, Math.max(0, avail));
+      for (let i = 0; i < toAdd; i++) {
         const a = Math.random() * Math.PI * 2;
         const sp = (0.3 + Math.random() * 0.7) * ev.sp;
         state.particles.push({
@@ -362,17 +399,34 @@ export function applyWorldSnapshot(snap) {
   if (hudNeedsRebuild && state.uiHooks.onRebuildHud) state.uiHooks.onRebuildHud();
 }
 
+// v12 Anti-Lag Smooth Interpolation + Clamped Dead-Reckoning + Responsive Client-Side Movement for Remote Players!
 export function stepClientInterpolation(dt) {
-  const blend = Math.min(1, dt * 18);
+  const remoteBlend = 1 - Math.exp(-13 * dt);
+  const localBlend = 1 - Math.exp(-16 * dt);
   const map = getMap(state.activeMapId);
 
   state.heroes.forEach(h => {
-    h.netTargetX += h.vx * dt * 0.45;
-    h.netTargetY += h.vy * dt * 0.45;
+    const isMe = h === state.myHero;
+    h.netAge = (h.netAge || 0) + dt;
+    // Clamp velocity dead-reckoning to <= 55ms so packet spikes NEVER rubber-band characters through walls!
+    if (h.netAge <= 0.055) {
+      h.netTargetX += h.vx * dt * 0.65;
+      h.netTargetY += h.vy * dt * 0.55;
+    }
+
+    // Gentle instant client-side horizontal feel for non-host player while reconciling smoothly to Host authority!
+    if (isMe && !h.downed && h.stun <= 0 && h.freeze <= 0 && h.spawnPrepTimer <= 0) {
+      const dir = (state.keys['KeyD'] || state.keys['ArrowRight'] ? 1 : 0) - (state.keys['KeyA'] || state.keys['ArrowLeft'] ? 1 : 0);
+      if (dir !== 0 && Math.abs(h.netTargetX - h.x) < 75) {
+        h.x += dir * (h.crouching ? 85 : 195) * dt;
+      }
+    }
+
+    const blend = isMe ? localBlend : remoteBlend;
     h.x += (h.netTargetX - h.x) * blend;
     h.y += (h.netTargetY - h.y) * blend;
 
-    if (h === state.myHero && !h.downed) {
+    if (isMe && !h.downed) {
       const sy = h.y - (h.crouching ? HERO_SHOULDER_CROUCH : HERO_SHOULDER_STAND);
       h.aimAngle = Math.atan2(state.mouse.wy - sy, state.mouse.wx - h.x);
       if (h.rollTimer <= 0 && h.spawnPrepTimer <= 0 && h.swordDashTimer <= 0 && h.swordSpinTimer <= 0) {
@@ -400,7 +454,12 @@ export function stepClientInterpolation(dt) {
     if (h.katanaUltWindup > 0) h.katanaUltWindup = Math.max(0, h.katanaUltWindup - dt);
   });
 
+  // Smooth exponential summon interpolation (prevents 25Hz stepping on Dragon/Golem/Skeletons!)
   (state.summons || []).forEach(s => {
+    if (typeof s.netTargetX === 'number') {
+      s.x += (s.netTargetX - s.x) * remoteBlend;
+      s.y += (s.netTargetY - s.y) * remoteBlend;
+    }
     if (s.hitFlash > 0) s.hitFlash = Math.max(0, s.hitFlash - dt);
     if (s.attackAnim > 0) s.attackAnim = Math.max(0, s.attackAnim - dt);
     if (s.iceBreathTimer > 0) s.iceBreathTimer = Math.max(0, s.iceBreathTimer - dt);

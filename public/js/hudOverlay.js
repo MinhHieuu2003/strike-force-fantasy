@@ -12,6 +12,71 @@ import { state } from './state.js';
 import { clamp, findNearestSafePlatformSpot } from './physics.js';
 import { findVanguardUltTarget, findClericCursorTarget, findAssassinShadowTarget, findSummonerSoulTarget } from './combat.js';
 
+// Pre-baked static Mini-Map offscreen cache (draws static platforms, ladders, walls & floor ONCE per map -> 1 single drawImage/frame!)
+let cachedMiniMapId = null;
+let cachedMiniMapCanvas = null;
+
+function getBakedMiniMap(map, mw, mh) {
+  if (cachedMiniMapCanvas && cachedMiniMapId === map.id) return cachedMiniMapCanvas;
+  const c = document.createElement('canvas');
+  c.width = mw;
+  c.height = mh;
+  const g = c.getContext('2d');
+
+  g.fillStyle = 'rgba(9,14,26,0.84)';
+  g.strokeStyle = 'rgba(255,255,255,0.24)';
+  g.lineWidth = 1.5;
+  g.beginPath(); g.roundRect(0.75, 0.75, mw - 1.5, mh - 1.5, 9); g.fill(); g.stroke();
+
+  const gRowY = (map.groundY / WORLD_H) * mh;
+  if (map.hasBottomVoid) {
+    g.fillStyle = 'rgba(99, 102, 241, 0.42)';
+    g.fillRect(2, gRowY - 2, mw - 4, mh - gRowY);
+  } else if (map.lavaPit) {
+    const lx1 = (map.lavaPit.x1 / WORLD_W) * mw;
+    const lx2 = (map.lavaPit.x2 / WORLD_W) * mw;
+    g.fillStyle = 'rgba(148, 163, 184, 0.5)';
+    g.fillRect(2, gRowY, lx1 - 2, 2.5);
+    g.fillRect(lx2, gRowY, (mw - 2) - lx2, 2.5);
+    g.fillStyle = '#f97316';
+    g.fillRect(lx1, gRowY, lx2 - lx1, 5);
+  } else {
+    g.fillStyle = 'rgba(148, 163, 184, 0.5)';
+    g.fillRect(2, gRowY, mw - 4, 2.5);
+  }
+
+  if (map.ladders) {
+    g.strokeStyle = 'rgba(125, 211, 252, 0.72)'; g.lineWidth = 1.5;
+    map.ladders.forEach(l => {
+      const lx = (l.x / WORLD_W) * mw;
+      g.beginPath();
+      g.moveTo(lx, (l.topY / WORLD_H) * mh);
+      g.lineTo(lx, (l.botY / WORLD_H) * mh);
+      g.stroke();
+    });
+  }
+
+  map.platforms.forEach(p => {
+    g.strokeStyle = p.roof ? 'rgba(251,191,36,0.72)' : 'rgba(217,178,124,0.92)';
+    g.lineWidth = p.roof ? 1.5 : 2;
+    g.beginPath();
+    g.moveTo((p.x1 / WORLD_W) * mw, (p.y1 / WORLD_H) * mh);
+    g.lineTo((p.x2 / WORLD_W) * mw, (p.y2 / WORLD_H) * mh);
+    g.stroke();
+  });
+
+  if (map.walls) {
+    g.fillStyle = 'rgba(180, 130, 75, 0.92)';
+    map.walls.forEach(w => {
+      g.fillRect((w.x / WORLD_W) * mw, (w.y / WORLD_H) * mh, Math.max(2, (w.w / WORLD_W) * mw), Math.max(2, (w.h / WORLD_H) * mh));
+    });
+  }
+
+  cachedMiniMapId = map.id;
+  cachedMiniMapCanvas = c;
+  return c;
+}
+
 export function renderHudOverlay(ctx, engine) {
   if (state.screen !== 'game') return;
   const { VW, VH, mouse, myHero } = state;
@@ -194,6 +259,7 @@ export function renderHudOverlay(ctx, engine) {
 
     const headScr = engine.world2DToScreen(h.x, h.y - 76);
     const sx = headScr.x, sy = headScr.y;
+    if (sx < -70 || sx > VW + 70 || sy < -70 || sy > VH + 70) return;
 
     if (h.downed) {
       const dp = engine.world2DToScreen(h.x, h.y - 34);
@@ -315,60 +381,11 @@ export function renderHudOverlay(ctx, engine) {
     ctx.restore();
   }
 
-  // 5. Exact 2400x1350 (16:9) Tactical Mini-map — TOP-RIGHT CORNER (below compact top-right buttons!)
+  // 5. Exact 2400x1350 (16:9) Pre-Baked Tactical Mini-map — TOP-RIGHT CORNER (1 drawImage + moving dots!)
   const map = getMap(state.activeMapId);
   const mw = 196, mh = 110, mx = VW - mw - 12, my = 44;
   ctx.save();
-  ctx.fillStyle = 'rgba(9,14,26,0.84)'; ctx.strokeStyle = 'rgba(255,255,255,0.24)'; ctx.lineWidth = 1.5;
-  ctx.beginPath(); ctx.roundRect(mx, my, mw, mh, 9); ctx.fill(); ctx.stroke();
-
-  // Floor / Hazard Bar
-  const gRowY = my + (map.groundY / WORLD_H) * mh;
-  if (map.hasBottomVoid) {
-    ctx.fillStyle = 'rgba(99, 102, 241, 0.42)';
-    ctx.fillRect(mx + 2, gRowY - 2, mw - 4, mh - (gRowY - my));
-  } else if (map.lavaPit) {
-    const lx1 = mx + (map.lavaPit.x1 / WORLD_W) * mw;
-    const lx2 = mx + (map.lavaPit.x2 / WORLD_W) * mw;
-    ctx.fillStyle = 'rgba(148, 163, 184, 0.5)';
-    ctx.fillRect(mx + 2, gRowY, lx1 - mx - 2, 2.5);
-    ctx.fillRect(lx2, gRowY, (mx + mw - 2) - lx2, 2.5);
-    ctx.fillStyle = '#f97316';
-    ctx.fillRect(lx1, gRowY, lx2 - lx1, 5);
-  } else {
-    ctx.fillStyle = 'rgba(148, 163, 184, 0.5)';
-    ctx.fillRect(mx + 2, gRowY, mw - 4, 2.5);
-  }
-
-  // Vertical Ladders on Mini-map
-  if (map.ladders) {
-    ctx.strokeStyle = 'rgba(125, 211, 252, 0.72)'; ctx.lineWidth = 1.5;
-    map.ladders.forEach(l => {
-      const lx = mx + (l.x / WORLD_W) * mw;
-      ctx.beginPath();
-      ctx.moveTo(lx, my + (l.topY / WORLD_H) * mh);
-      ctx.lineTo(lx, my + (l.botY / WORLD_H) * mh);
-      ctx.stroke();
-    });
-  }
-
-  // Platforms & Walkable Rooftops
-  map.platforms.forEach(p => {
-    ctx.strokeStyle = p.roof ? 'rgba(251,191,36,0.72)' : 'rgba(217,178,124,0.92)';
-    ctx.lineWidth = p.roof ? 1.5 : 2;
-    ctx.beginPath();
-    ctx.moveTo(mx + (p.x1 / WORLD_W) * mw, my + (p.y1 / WORLD_H) * mh);
-    ctx.lineTo(mx + (p.x2 / WORLD_W) * mw, my + (p.y2 / WORLD_H) * mh);
-    ctx.stroke();
-  });
-
-  // Solid Hanging Walls / Pillars (e.g. Village Crouch Column)
-  if (map.walls) {
-    ctx.fillStyle = 'rgba(180, 130, 75, 0.92)';
-    map.walls.forEach(w => {
-      ctx.fillRect(mx + (w.x / WORLD_W) * mw, my + (w.y / WORLD_H) * mh, Math.max(2, (w.w / WORLD_W) * mw), Math.max(2, (w.h / WORLD_H) * mh));
-    });
-  }
+  ctx.drawImage(getBakedMiniMap(map, mw, mh), mx, my);
 
   // Health Pickups
   state.healthPickups.forEach(pk => {

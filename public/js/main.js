@@ -2,6 +2,7 @@
 
 import { state, isRoomHost } from './state.js';
 import { audio } from './audio.js';
+import { perf, setTextIfChanged } from './perf.js';
 import { updateHero, updateCombatSystems, stepVisualFX, buildLocalInput, finishMatch } from './combat.js';
 import { updateBotAI } from './ai.js';
 import { connectWebSocket, sendWS, buildWorldSnapshot, stepClientInterpolation } from './net.js';
@@ -22,13 +23,13 @@ const engine = new Arena2DEngine(worldCanvas);
 function resizeCanvases() {
   const w = Math.max(560, window.innerWidth);
   const h = Math.max(400, window.innerHeight);
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const hudDpr = perf.getHudDpr();
   state.VW = w;
   state.VH = h;
 
-  hudCanvas.width = Math.floor(w * dpr);
-  hudCanvas.height = Math.floor(h * dpr);
-  hudCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  hudCanvas.width = Math.floor(w * hudDpr);
+  hudCanvas.height = Math.floor(h * hudDpr);
+  hudCtx.setTransform(hudDpr, 0, 0, hudDpr, 0, 0);
 
   engine.resize(w, h);
 }
@@ -46,6 +47,8 @@ function syncMouseWorld() {
   state.mouse.wy = pt.wy;
 }
 
+let hudRefreshTimer = 0;
+
 function updateWorld(dt) {
   if (state.onlineConnected) {
     state.pingTimer += dt;
@@ -60,11 +63,16 @@ function updateWorld(dt) {
   if (state.screenShake > 0) state.screenShake = Math.max(0, state.screenShake - dt * 28);
 
   syncMouseWorld();
+  hudRefreshTimer += dt;
+  const doHudTick = hudRefreshTimer >= 0.066; // Throttle DOM HUD to 15Hz (stops 60-144Hz browser reflow thrashing!)
+  if (doHudTick) hudRefreshTimer = 0;
 
-  // Non-Host Online Client: 30Hz input stream + smooth 60/144fps interpolation!
+  // Non-Host Online Client: Immediate edge-triggered skill/attack send + 25Hz movement stream + smooth 60/144fps interpolation!
   if (state.onlineConnected && state.currentRoom && !isRoomHost()) {
     state.netSyncTimer += dt;
-    if (state.netSyncTimer >= 0.033 && state.myHero) {
+    const pa = state.pendingActions;
+    const hasInstantAction = pa.q || pa.r || pa.rRelease || pa.f || pa.tapAttack || pa.bowRelease || pa.jumpTap;
+    if ((hasInstantAction || state.netSyncTimer >= 0.04) && state.myHero) {
       state.netSyncTimer = 0;
       sendWS({ type: 'player_input', input: buildLocalInput(state.myHero) });
       state.pendingActions = { q: false, r: false, rRelease: false, f: false, tapAttack: false, bowRelease: false, jumpTap: false };
@@ -72,13 +80,13 @@ function updateWorld(dt) {
     stepClientInterpolation(dt);
     stepVisualFX(dt);
     engine.updateCamera(dt);
-    updatePlayerHUD();
+    if (doHudTick) updatePlayerHUD();
     return;
   }
 
   if (state.playMode === '3v3' && !state.matchOver) {
     state.matchTimeLeft = Math.max(0, state.matchTimeLeft - dt);
-    updateScoreAndClock();
+    if (doHudTick) updateScoreAndClock();
     if (state.matchTimeLeft <= 0) {
       finishMatch(state.scoreBlue > state.scoreRed ? 'blue' : (state.scoreRed > state.scoreBlue ? 'red' : 'draw'));
     }
@@ -88,16 +96,17 @@ function updateWorld(dt) {
   updateCombatSystems(dt);
   stepVisualFX(dt);
 
+  // Host sends compact 25Hz world snapshots (zero-parse relayed on Render!)
   if (state.onlineConnected && state.currentRoom && isRoomHost()) {
     state.netSyncTimer += dt;
-    if (state.netSyncTimer >= 0.033) {
+    if (state.netSyncTimer >= 0.04) {
       state.netSyncTimer = 0;
       sendWS({ type: 'world_snapshot', snap: buildWorldSnapshot() });
     }
   }
 
   engine.updateCamera(dt);
-  updatePlayerHUD();
+  if (doHudTick) updatePlayerHUD();
 }
 
 // --- KEYBOARD & MOUSE INPUTS ---
@@ -196,7 +205,8 @@ connectWebSocket(
 
 let lastTs = performance.now();
 function loop(ts) {
-  const dt = Math.min(0.05, (ts - lastTs) / 1000);
+  const rawDt = Math.max(0.001, (ts - lastTs) / 1000);
+  const dt = Math.min(0.05, rawDt);
   lastTs = ts;
 
   updateWorld(dt);
@@ -204,6 +214,13 @@ function loop(ts) {
   if (state.screen === 'game') {
     engine.render(state.time);
     renderHudOverlay(hudCtx, engine);
+    if (perf.tickFrame(rawDt, resizeCanvases)) {
+      const badge = document.getElementById('hudPerfBadge');
+      const pingStr = state.onlineConnected ? ` • ${state.rttMs || 0}ms` : '';
+      setTextIfChanged(badge, `${perf.fps} FPS${pingStr}`);
+      const gBtn = document.getElementById('btnGamePerf');
+      setTextIfChanged(gBtn, perf.getShortLabel());
+    }
   }
 
   requestAnimationFrame(loop);

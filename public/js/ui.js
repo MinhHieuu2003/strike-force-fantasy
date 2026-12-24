@@ -3,6 +3,7 @@
 import { CLASS_LIST, CLASSES, getDynamicSkillMeta } from './constants.js';
 import { MAP_LIST, getMap } from './maps.js';
 import { audio } from './audio.js';
+import { perf, setTextIfChanged, setWidthPctIfChanged, setClassIfChanged } from './perf.js';
 import { state, isRoomHost, resetMatchWorld } from './state.js';
 import { sendWS } from './net.js';
 import { isPracticeInfiniteRes } from './combat.js';
@@ -45,12 +46,12 @@ export function showScreen(target) {
 }
 
 export function updateScoreAndClock() {
-  document.getElementById('scoreBlue').textContent = state.scoreBlue;
-  document.getElementById('scoreRed').textContent = state.scoreRed;
+  setTextIfChanged(document.getElementById('scoreBlue'), String(state.scoreBlue));
+  setTextIfChanged(document.getElementById('scoreRed'), String(state.scoreRed));
   const sec = Math.max(0, Math.ceil(state.matchTimeLeft));
   const mm = String(Math.floor(sec / 60)).padStart(2, '0');
   const ss = String(sec % 60).padStart(2, '0');
-  document.getElementById('matchClock').textContent = `${mm}:${ss}`;
+  setTextIfChanged(document.getElementById('matchClock'), `${mm}:${ss}`);
 }
 
 export function renderKillfeed() {
@@ -233,10 +234,10 @@ export function updatePlayerHUD() {
   if (!h) return;
   const def = CLASSES[h.cls];
 
-  document.getElementById('hudHpBar').style.width = `${(h.hp / h.maxHp) * 100}%`;
-  document.getElementById('hudHpNum').textContent = `${Math.ceil(h.hp)}/${h.maxHp}`;
-  document.getElementById('hudResBar').style.width = `${(h.res / h.maxRes) * 100}%`;
-  document.getElementById('hudResNum').textContent = `${Math.floor(h.res)}/${h.maxRes}`;
+  setWidthPctIfChanged(document.getElementById('hudHpBar'), `${Math.round((h.hp / h.maxHp) * 1000) / 10}%`);
+  setTextIfChanged(document.getElementById('hudHpNum'), `${Math.ceil(h.hp)}/${h.maxHp}`);
+  setWidthPctIfChanged(document.getElementById('hudResBar'), `${Math.round((h.res / h.maxRes) * 1000) / 10}%`);
+  setTextIfChanged(document.getElementById('hudResNum'), `${Math.floor(h.res)}/${h.maxRes}`);
 
   const isStill = Math.abs(h.vx) < 18 && h.onGround;
   const rate = isPracticeInfiniteRes(h)
@@ -246,22 +247,24 @@ export function updatePlayerHUD() {
         ? ((isStill || h.crouching || h.killBoostTimer > 0) ? '+6.3 TL/s' : '+2.5 TL/s')
         : ((isStill || h.crouching || h.killBoostTimer > 0) ? '+5 TL/s' : '+2 TL/s'))
       : (h.cls === 'summoner' ? '+7.5 MP/s' : (h.cls === 'mage' ? '+6.5 MP/s' : '+7 MP/s')));
-  document.getElementById('hudRegenText').firstElementChild.textContent = `Hồi: ${rate}`;
+  setTextIfChanged(document.getElementById('hudRegenText').firstElementChild, `Hồi: ${rate}`);
 
   const ammoEl = document.getElementById('hudAmmoText');
+  let ammoTxt = '';
   if (h.cls === 'archer') {
     const wId = def.weapons[h.weaponIdx].id;
-    if (wId === 'longbow') ammoEl.textContent = h.longReload > 0 ? `Nạp Dài: ${h.longReload.toFixed(1)}s` : `Cung Dài: ${h.longAmmo}/1`;
-    else if (wId === 'crossbow') ammoEl.textContent = h.xbowReload > 0 ? `Nạp Nỏ: ${h.xbowReload.toFixed(1)}s` : `Nỏ: ${h.xbowAmmo}/4`;
-    else ammoEl.textContent = h.shortReload > 0 ? `Nạp Ngắn: ${h.shortReload.toFixed(1)}s` : `Cung Ngắn: ${h.shortAmmo}/8`;
+    if (wId === 'longbow') ammoTxt = h.longReload > 0 ? `Nạp Dài: ${h.longReload.toFixed(1)}s` : `Cung Dài: ${h.longAmmo}/1`;
+    else if (wId === 'crossbow') ammoTxt = h.xbowReload > 0 ? `Nạp Nỏ: ${h.xbowReload.toFixed(1)}s` : `Nỏ: ${h.xbowAmmo}/4`;
+    else ammoTxt = h.shortReload > 0 ? `Nạp Ngắn: ${h.shortReload.toFixed(1)}s` : `Cung Ngắn: ${h.shortAmmo}/8`;
   } else if (h.cls === 'vanguard' && h.blocking) {
-    ammoEl.textContent = '🛡️ ĐỠ (-60%)';
+    ammoTxt = '🛡️ ĐỠ (-60%)';
   } else if (h.cls === 'summoner') {
     const mySum = (state.summons || []).filter(s => s.ownerId === h.id && s.hp > 0).length;
-    ammoEl.textContent = h.attackCd > 0.05 ? `Ấn: ${h.attackCd.toFixed(1)}s • Đệ: ${mySum}` : `Đệ tử: ${mySum}`;
+    ammoTxt = h.attackCd > 0.05 ? `Ấn: ${h.attackCd.toFixed(1)}s • Đệ: ${mySum}` : `Đệ tử: ${mySum}`;
   } else {
-    ammoEl.textContent = `${h.kills}K/${h.deaths}D/${h.assists}A`;
+    ammoTxt = `${h.kills}K/${h.deaths}D/${h.assists}A`;
   }
+  setTextIfChanged(ammoEl, ammoTxt);
 
   const badges = [];
   if (h.spawnPrepTimer > 0) badges.push(`🛡️ ${h.spawnPrepTimer.toFixed(1)}s`);
@@ -277,13 +280,13 @@ export function updatePlayerHUD() {
   if (h.antiHeal > 0) badges.push('💔 -30%');
   if (h.stealthMode === 'invisible') badges.push('👻 Vô hình');
   else if (h.stealthMode === 'stealth') badges.push('🌫️ Tàng hình');
-  document.getElementById('hudExtraBadge').textContent = badges.join(' ');
+  setTextIfChanged(document.getElementById('hudExtraBadge'), badges.join(' '));
 
   const prepBox = document.getElementById('spawnPrepOverlay');
   const showPrep = state.playMode === '3v3' && h.spawnPrepTimer > 0 && !h.downed && !state.matchOver;
   prepBox.classList.toggle('hidden', !showPrep);
   if (showPrep) {
-    document.getElementById('spawnPrepClock').textContent = `${h.spawnPrepTimer.toFixed(1)}s`;
+    setTextIfChanged(document.getElementById('spawnPrepClock'), `${h.spawnPrepTimer.toFixed(1)}s`);
   }
 
   def.skills.forEach(sk => {
@@ -296,75 +299,75 @@ export function updatePlayerHUD() {
     if (!fillEl || !textEl) return;
 
     if (sk.slot === 'Q' && h.cls === 'vanguard' && h.hammerAway && dyn.id === 'hammer') {
-      fillEl.style.width = `${(h.cdQ / skCd) * 100}%`;
-      textEl.textContent = `🔨 NHẶT (-50%)`;
-      textEl.className = 'font-mono text-amber-300';
+      setWidthPctIfChanged(fillEl, `${Math.round((h.cdQ / skCd) * 100)}%`);
+      setTextIfChanged(textEl, '🔨 NHẶT (-50%)');
+      setClassIfChanged(textEl, 'font-mono text-amber-300');
       return;
     }
     if (sk.slot === 'Q' && h.cls === 'vanguard' && h.qEmpowerTimer > 0) {
-      fillEl.style.width = `${(h.qEmpowerTimer / 2.0) * 100}%`;
-      textEl.textContent = `⚡ +TỐC ${h.qEmpowerTimer.toFixed(1)}s`;
-      textEl.className = 'font-mono text-amber-300';
+      setWidthPctIfChanged(fillEl, `${Math.round((h.qEmpowerTimer / 2.0) * 100)}%`);
+      setTextIfChanged(textEl, `⚡ +TỐC ${h.qEmpowerTimer.toFixed(1)}s`);
+      setClassIfChanged(textEl, 'font-mono text-amber-300');
       return;
     }
     if (sk.slot === 'Q' && h.cls === 'assassin' && h.katanaCounterTimer > 0) {
-      fillEl.style.width = `${(h.katanaCounterTimer / 0.85) * 100}%`;
-      textEl.textContent = `⚔️ THỦ ${h.katanaCounterTimer.toFixed(1)}s`;
-      textEl.className = 'font-mono text-amber-300';
+      setWidthPctIfChanged(fillEl, `${Math.round((h.katanaCounterTimer / 0.85) * 100)}%`);
+      setTextIfChanged(textEl, `⚔️ THỦ ${h.katanaCounterTimer.toFixed(1)}s`);
+      setClassIfChanged(textEl, 'font-mono text-amber-300');
       return;
     }
     if (sk.slot === 'Q' && h.cls === 'summoner') {
       const hasG = dyn.id === 'runestone' && (state.summons || []).some(s => s.ownerId === h.id && s.kind === 'golem' && s.hp > 0);
       if (hasG) {
-        fillEl.style.width = h.summonRecastCd > 0 ? `${(h.summonRecastCd / 4.0) * 100}%` : '0%';
-        textEl.textContent = h.summonRecastCd > 0 ? `Q2: ${h.summonRecastCd.toFixed(1)}s` : 'Q2: +40 GIÁP';
-        textEl.className = h.summonRecastCd > 0 ? 'font-mono text-amber-300' : 'font-mono text-cyan-300';
+        setWidthPctIfChanged(fillEl, h.summonRecastCd > 0 ? `${Math.round((h.summonRecastCd / 4.0) * 100)}%` : '0%');
+        setTextIfChanged(textEl, h.summonRecastCd > 0 ? `Q2: ${h.summonRecastCd.toFixed(1)}s` : 'Q2: +40 GIÁP');
+        setClassIfChanged(textEl, h.summonRecastCd > 0 ? 'font-mono text-amber-300' : 'font-mono text-cyan-300');
         return;
       }
     }
     if (sk.slot === 'R' && h.cls === 'vanguard' && h.swordSpinTimer > 0) {
-      fillEl.style.width = `${(h.swordSpinTimer / 3.0) * 100}%`;
-      textEl.textContent = `🌀 ${h.swordSpinTimer.toFixed(1)}s`;
-      textEl.className = 'font-mono text-sky-300';
+      setWidthPctIfChanged(fillEl, `${Math.round((h.swordSpinTimer / 3.0) * 100)}%`);
+      setTextIfChanged(textEl, `🌀 ${h.swordSpinTimer.toFixed(1)}s`);
+      setClassIfChanged(textEl, 'font-mono text-sky-300');
       return;
     }
     if (sk.slot === 'R' && h.cls === 'vanguard' && h.spearUltAiming) {
-      fillEl.style.width = `${h.spearUltCharge * 100}%`;
-      textEl.textContent = `GIỮ R: ${Math.round(h.spearUltCharge * 100)}%`;
-      textEl.className = 'font-mono text-rose-300';
+      setWidthPctIfChanged(fillEl, `${Math.round(h.spearUltCharge * 100)}%`);
+      setTextIfChanged(textEl, `GIỮ R: ${Math.round(h.spearUltCharge * 100)}%`);
+      setClassIfChanged(textEl, 'font-mono text-rose-300');
       return;
     }
 
     if (cdVal > 0 && !isPassive) {
-      fillEl.style.width = `${(cdVal / Math.max(1, skCd)) * 100}%`;
-      textEl.textContent = `${cdVal.toFixed(1)}s`;
-      textEl.className = 'font-mono text-amber-300';
+      setWidthPctIfChanged(fillEl, `${Math.round((cdVal / Math.max(1, skCd)) * 100)}%`);
+      setTextIfChanged(textEl, `${cdVal.toFixed(1)}s`);
+      setClassIfChanged(textEl, 'font-mono text-amber-300');
     } else {
-      fillEl.style.width = '0%';
+      setWidthPctIfChanged(fillEl, '0%');
       if (isPassive) {
         if (h.cls === 'cleric') {
-          textEl.textContent = `+${h.bonusMaxHp || 0} HP`;
-          textEl.className = 'font-mono text-emerald-300';
+          setTextIfChanged(textEl, `+${h.bonusMaxHp || 0} HP`);
+          setClassIfChanged(textEl, 'font-mono text-emerald-300');
         } else if (h.cls === 'mage') {
-          textEl.textContent = '+30MP/-25%CD';
-          textEl.className = 'font-mono text-purple-300';
+          setTextIfChanged(textEl, '+30MP/-25%CD');
+          setClassIfChanged(textEl, 'font-mono text-purple-300');
         } else if (h.cls === 'assassin') {
-          textEl.textContent = h.airJumpsLeft > 0 ? 'NHẢY ĐÔI OK' : 'ĐÃ NHẢY';
-          textEl.className = 'font-mono text-sky-300';
+          setTextIfChanged(textEl, h.airJumpsLeft > 0 ? 'NHẢY ĐÔI OK' : 'ĐÃ NHẢY');
+          setClassIfChanged(textEl, 'font-mono text-sky-300');
         } else if (h.cls === 'summoner') {
-          textEl.textContent = h.summonTetherActive ? '-12% ST BẬT' : 'CHỜ ĐỆ TỬ';
-          textEl.className = h.summonTetherActive ? 'font-mono text-emerald-300' : 'font-mono text-purple-300';
+          setTextIfChanged(textEl, h.summonTetherActive ? '-12% ST BẬT' : 'CHỜ ĐỆ TỬ');
+          setClassIfChanged(textEl, h.summonTetherActive ? 'font-mono text-emerald-300' : 'font-mono text-purple-300');
         } else {
           const waitSec = CLASSES.archer.stealthWaitSec;
-          if (h.stealthMode === 'invisible') textEl.textContent = 'VÔ HÌNH!';
-          else if (h.stealthMode === 'stealth') textEl.textContent = 'TÀNG HÌNH';
-          else if (h.crouchStillTimer > 0.05) textEl.textContent = `Ngồi ${Math.max(0, waitSec - h.crouchStillTimer).toFixed(1)}s`;
-          else textEl.textContent = `Giữ S ${waitSec}s`;
-          textEl.className = 'font-mono text-cyan-300';
+          const sTxt = h.stealthMode === 'invisible' ? 'VÔ HÌNH!'
+            : (h.stealthMode === 'stealth' ? 'TÀNG HÌNH'
+            : (h.crouchStillTimer > 0.05 ? `Ngồi ${Math.max(0, waitSec - h.crouchStillTimer).toFixed(1)}s` : `Giữ S ${waitSec}s`));
+          setTextIfChanged(textEl, sTxt);
+          setClassIfChanged(textEl, 'font-mono text-cyan-300');
         }
       } else {
-        textEl.textContent = 'SẴN SÀNG';
-        textEl.className = 'font-mono text-emerald-300';
+        setTextIfChanged(textEl, 'SẴN SÀNG');
+        setClassIfChanged(textEl, 'font-mono text-emerald-300');
       }
     }
   });
@@ -598,6 +601,19 @@ export function bindClientUI() {
   document.getElementById('btnToggleSfx').onclick = toggleSfx;
   document.getElementById('btnGameBgm').onclick = toggleBgm;
   document.getElementById('btnGameSfx').onclick = toggleSfx;
+
+  const syncPerfLabels = () => {
+    setTextIfChanged(document.getElementById('btnTogglePerf'), perf.getLabel());
+    setTextIfChanged(document.getElementById('btnGamePerf'), perf.getShortLabel());
+  };
+  const togglePerf = () => {
+    audio.play('ui_click');
+    perf.cycleMode(resizeCanvasRef);
+    syncPerfLabels();
+  };
+  document.getElementById('btnTogglePerf').onclick = togglePerf;
+  document.getElementById('btnGamePerf').onclick = togglePerf;
+  syncPerfLabels();
 
   document.getElementById('btnFullscreen').onclick = () => {
     if (!document.fullscreenElement) {

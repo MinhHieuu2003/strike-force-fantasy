@@ -220,7 +220,7 @@ export const CLASSES = {
       },
       {
         id: 'beast_staff', name: 'Trượng Linh Thú', label: '3. Trượng Thú',
-        hint: '5 MP (0.5s): Trảo Quang + Ấn 3s • Q: Đàn Bồ Câu (Xanh) / Đàn Quạ (Đỏ) xuyên tường • R: Rồng phun Thiên Thạch Lửa (Thiêu đốt) → Hơi Thở Băng 2s (Đóng băng) → Tia Sét giật lan rồi bay lên trời',
+        hint: '5 MP (0.5s): Trảo Quang + Ấn 3s • Q: Đàn Bồ Câu (Xanh) / Đàn Quạ (Đỏ) xuyên tường • R: Rồng 3 pha xuyên địa hình (Thiên Thạch Lửa → Hơi Thở Băng tăng dần & Đóng băng → Bay về trời thả Mây Sét nửa tầm)',
         qName: 'Đàn Bồ Câu / Quạ', qColor: '#0d9488', qCd: 10, qCost: '30 MP',
         ultName: 'Cự Long Huyền Ảo', ultColor: '#d97706', ultCd: 20, ultCost: '55 MP',
       },

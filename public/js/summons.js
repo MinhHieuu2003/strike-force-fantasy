@@ -111,6 +111,7 @@ export function spawnSummon(owner, kind, x, y, opts = {}) {
     breathCount: 0,
     lastElement: 0,
     iceBreathTimer: 0,
+    iceBreathElapsed: 0,
     iceBreathTick: 0,
     iceBreathAngle: 0,
     iceBreathFrozenIds: null,
@@ -309,7 +310,8 @@ export function updateSummons(dt, api) {
     const spdMult = s.frenzyTimer > 0 ? 1.2 : 1.0;
     const dmgMult = isMarkedTarget ? 1.15 : 1.0;
 
-    // --- v11 ELEMENTAL WINGED DRAGON 3-PHASE AI (1. Fire Meteor -> 2. 2s Ice Breath -> 3. Mouth Chain Lightning -> 4. Ascend to Sky!) ---
+    // --- v12 ELEMENTAL WINGED DRAGON 3-PHASE WALL-PIERCING AI ---
+    // 1. Wall-Piercing Fire Meteor (100% Burn) -> 2. 2.0s Wall-Piercing Escalating Ice Breath (100% Freeze) -> 3. Ascend to Sky leaving Half-Width Wall-Piercing Thundercloud!
     if (s.kind === 'drake') {
       const dSc = s.scale || 1.28;
       // If lifespan nearly over while still alive, gracefully ascend into the sky!
@@ -319,15 +321,15 @@ export function updateSummons(dt, api) {
         api.playSfx('drake_breath');
       }
 
-      // Phase 4: Soar up into the sky & conclude the ultimate!
+      // Phase 3 Finale: Soar up into the sky after spawning the Thundercloud!
       if (s.ascending) {
         s.ascendTimer = (s.ascendTimer || 0) + dt;
         s.iceBreathTimer = 0;
         s.vx = s.facing * 95;
         s.vy = -560;
         s.runPhase += dt * 16;
-        if (Math.random() < 0.6) {
-          api.spawnParticles(s.x, s.y - 24, 1, s.team === 'blue' ? '#7dd3fc' : '#fde047', 110, 3.6, 50);
+        if (Math.random() < 0.5) {
+          api.spawnParticles(s.x, s.y - 24, 1, '#c084fc', 110, 3.6, 50);
         }
         stepSummonPhysics(s, dt, mapId, api);
         if (s.y < -85 || s.ascendTimer >= 1.15) {
@@ -340,71 +342,85 @@ export function updateSummons(dt, api) {
       const mouthX = s.x + s.facing * 46 * dSc;
       const mouthY = s.y - 42 * dSc;
 
-      // Active Phase 2: Continuous 2.0s Frost Breath pouring straight from the Dragon's mouth!
+      // Active Phase 2: Continuous 2.0s Escalating Wall-Piercing Ice Breath pouring straight from the Dragon's mouth!
       if (s.iceBreathTimer > 0) {
         s.iceBreathTimer = Math.max(0, s.iceBreathTimer - dt);
-        s.attackAnim = 0.25;
+        s.iceBreathElapsed = (s.iceBreathElapsed || 0) + dt;
+        s.attackAnim = 0.28;
         s.runPhase += dt * 7.5;
-        // Hover smoothly at comfortable breathing range
-        const holdX = target ? (target.x - Math.sign(target.x - s.x || s.facing) * 145) : s.x;
-        const holdY = target ? Math.max(150, target.y - 135) : s.hoverY;
-        s.vx = clamp((holdX - s.x) * 1.9, -180, 180);
-        s.vy = clamp((holdY - s.y) * 2.0, -160, 160);
+
+        // Position smoothly within comfortable cone distance of target
+        const holdX = target ? (target.x - Math.sign(target.x - s.x || s.facing) * 140) : s.x;
+        const holdY = target ? Math.max(145, target.y - 120) : s.hoverY;
+        s.vx = clamp((holdX - s.x) * 2.4, -220, 220);
+        s.vy = clamp((holdY - s.y) * 2.4, -190, 190);
         if (target) {
-          s.facing = target.x >= s.x ? 1 : -1;
-          const desiredAng = Math.atan2((target.y - 34) - mouthY, target.x - mouthX);
+          if (Math.abs(target.x - s.x) > 22) s.facing = target.x >= s.x ? 1 : -1;
+          const curMX = s.x + s.facing * 46 * dSc;
+          const curMY = s.y - 42 * dSc;
+          const desiredAng = Math.atan2((target.y - 34) - curMY, target.x - curMX);
           let diff = desiredAng - s.iceBreathAngle;
           while (diff > Math.PI) diff -= Math.PI * 2;
           while (diff < -Math.PI) diff += Math.PI * 2;
-          s.iceBreathAngle += diff * Math.min(1, dt * 6.5);
+          s.iceBreathAngle += diff * Math.min(1, dt * 14);
         }
 
         // Stream frosty blizzard sparks out of mouth along cone!
-        if (Math.random() < 0.85) {
-          const spread = (Math.random() - 0.5) * 0.58;
+        if (Math.random() < 0.72) {
+          const spread = (Math.random() - 0.5) * 0.62;
           const bAng = s.iceBreathAngle + spread;
-          const spd = 280 + Math.random() * 240;
-          state.particles.push({
-            x: mouthX, y: mouthY,
-            vx: Math.cos(bAng) * spd, vy: Math.sin(bAng) * spd,
-            size: 3.4 + Math.random() * 2.6,
-            color: Math.random() < 0.5 ? '#e0f2fe' : '#38bdf8',
-            gravity: 30, life: 0.45, maxLife: 0.45,
-          });
+          const spd = 310 + Math.random() * 260;
+          if (state.particles.length < 140) {
+            state.particles.push({
+              x: mouthX, y: mouthY,
+              vx: Math.cos(bAng) * spd, vy: Math.sin(bAng) * spd,
+              size: 3.4 + Math.random() * 2.4,
+              color: Math.random() < 0.5 ? '#e0f2fe' : '#38bdf8',
+              gravity: 30, life: 0.42, maxLife: 0.42,
+            });
+          }
         }
 
         s.iceBreathTick -= dt;
         if (s.iceBreathTick <= 0) {
-          s.iceBreathTick = 0.40;
+          s.iceBreathTick = 0.33; // 6 crisp escalating damage ticks over 2.0s!
           if (!s.iceBreathFrozenIds) s.iceBreathFrozenIds = new Set();
           const curMouthX = s.x + s.facing * 46 * dSc;
           const curMouthY = s.y - 42 * dSc;
-          const coneLen = 395;
-          const coneHalf = 0.46; // ~26 deg half-angle
+          const coneLen = 510;  // Longer than trigger distance so targets NEVER sit just outside the breath!
+          const coneHalf = 0.56; // Generous ~32-deg half-angle matching visual mist cone!
+          const prog = clamp((s.iceBreathElapsed || 0) / 2.0, 0, 1);
+          const tickDmg = Math.round((8 + prog * 15) * dmgMult); // Escalates 8 -> 23 dmg/tick!
+
+          // Pierce straight through ALL terrain, walls & roofs!
           state.heroes.forEach(en => {
             if (en.team === s.team || en.downed || en.spawnPrepTimer <= 0) return;
             const dxE = en.x - curMouthX, dyE = (en.y - 34) - curMouthY;
             const distE = Math.hypot(dxE, dyE);
             if (distE > coneLen) return;
-            let aDiff = Math.atan2(dyE, dxE) - s.iceBreathAngle;
-            while (aDiff > Math.PI) aDiff -= Math.PI * 2;
-            while (aDiff < -Math.PI) aDiff += Math.PI * 2;
-            if (Math.abs(aDiff) > coneHalf) return;
-            if (api.isRollingDodging(en)) { api.applyDamage(en, owner, Math.round(10 * dmgMult)); return; }
+            const closeBubble = Math.hypot(en.x - s.x, (en.y - 34) - (s.y - 24)) <= 105;
+            if (!closeBubble) {
+              let aDiff = Math.atan2(dyE, dxE) - s.iceBreathAngle;
+              while (aDiff > Math.PI) aDiff -= Math.PI * 2;
+              while (aDiff < -Math.PI) aDiff += Math.PI * 2;
+              if (Math.abs(aDiff) > coneHalf) return;
+            }
+            if (api.isRollingDodging(en)) { api.applyDamage(en, owner, tickDmg); return; }
             en.slow = Math.max(en.slow, 2.2);
             const firstHit = !s.iceBreathFrozenIds.has(en.id);
             if (firstHit) {
               s.iceBreathFrozenIds.add(en.id);
-              en.freeze = Math.max(en.freeze, 1.15); // 100% Guaranteed Freeze!
+              en.freeze = Math.max(en.freeze, 1.25); // 100% Guaranteed Freeze!
               api.playSfx('freeze');
               api.spawnParticles(en.x, en.y - 34, 14, '#bae6fd', 140, 4.0, 50);
             }
-            api.applyDamage(en, owner, Math.round(10 * dmgMult), {
+            api.applyDamage(en, owner, tickDmg, {
+              pierceShield: true,
               statusTag: firstHit ? 'ĐÓNG BĂNG' : '',
-              color: '#7dd3fc',
+              color: prog > 0.55 ? '#38bdf8' : '#7dd3fc',
             });
           });
-          // Also chill enemy summons inside the frost cone
+          // Also chill enemy summons inside the wall-piercing frost cone
           state.summons.forEach(sm => {
             if (sm.team === s.team || sm.hp <= 0) return;
             const dxS = sm.x - curMouthX, dyS = (sm.y - 26) - curMouthY;
@@ -412,20 +428,20 @@ export function updateSummons(dt, api) {
             let aDiff = Math.atan2(dyS, dxS) - s.iceBreathAngle;
             while (aDiff > Math.PI) aDiff -= Math.PI * 2;
             while (aDiff < -Math.PI) aDiff += Math.PI * 2;
-            if (Math.abs(aDiff) <= coneHalf) damageSummon(sm, owner, 12, api);
+            if (Math.abs(aDiff) <= coneHalf) damageSummon(sm, owner, tickDmg + 4, api);
           });
         }
 
         if (s.iceBreathTimer <= 0) {
-          s.attackCd = 0.85;
+          s.attackCd = 0.65;
         }
         stepSummonPhysics(s, dt, mapId, api);
         continue;
       }
 
       // Standard Dragon flight hover between elemental phases
-      const desiredX = target ? target.x + Math.sin(state.time * 2.1 + s.id) * 115 : s.hoverX + Math.sin(state.time * 1.6) * 75;
-      const desiredY = target ? Math.max(150, target.y - 160) : s.hoverY;
+      const desiredX = target ? target.x + Math.sin(state.time * 2.1 + s.id) * 110 : s.hoverX + Math.sin(state.time * 1.6) * 75;
+      const desiredY = target ? Math.max(150, target.y - 145) : s.hoverY;
       const maxSpd = (isMarkedTarget ? 390 : s.speed) * spdMult;
       s.vx = clamp((desiredX - s.x) * 2.8, -maxSpd, maxSpd);
       s.vy = clamp((desiredY - s.y) * 2.8, -260, 260);
@@ -435,19 +451,46 @@ export function updateSummons(dt, api) {
       const curMouthX = s.x + s.facing * 46 * dSc;
       const curMouthY = s.y - 42 * dSc;
 
-      if (s.breathCount >= 3 && s.attackCd <= 0) {
-        // Trigger Sky Ascension immediately after Phase 3 Chain Lightning!
+      if (s.breathCount === 2 && s.attackCd <= 0) {
+        // PHASE 3: Dragon Ascends into the Sky leaving a HALF-WIDTH Thunderstorm Cloud (260px span, 3 wall-piercing bolts)!
+        s.breathCount = 3;
+        s.lastElement = 3;
         s.ascending = true;
         s.ascendTimer = 0;
+        const stormCenter = clamp(target ? target.x : s.x, 180, WORLD_W - 180);
+        const stormSpan = 260; // Exactly HALF of Mage's 520px Sấm Sét!
+        const halfSpan = stormSpan * 0.5;
+        const cloudY = clamp((target ? target.y - 310 : s.y - 60), 115, 290);
+        const gid = Date.now() + s.id * 17;
+        const boltCount = 3;
+        api.playSfx('lightning');
         api.playSfx('drake_breath');
-        api.spawnParticles(s.x, s.y - 24, 16, s.team === 'blue' ? '#7dd3fc' : '#fde047', 165, 4.2, -90);
+        api.spawnParticles(s.x, s.y - 24, 16, '#c084fc', 170, 4.2, -90);
+        for (let b = 0; b < boltCount; b++) {
+          const bx = stormCenter - halfSpan + (b + 0.5) * (stormSpan / boltCount) + (Math.random() - 0.5) * 18;
+          state.thunderStrikes.push({
+            team: s.team,
+            owner,
+            x: clamp(bx, 110, WORLD_W - 110),
+            cloudY,
+            cloudW: 290, // Visually HALF the width of Mage's 560px supercell thunderhead!
+            groupId: gid,
+            delay: 0.18 + b * 0.17,
+            warnDuration: 0.20,
+            flashLife: 0,
+            struck: false,
+            dmg: Math.round(48 * dmgMult),
+            chainDmg: Math.round(24 * dmgMult),
+            hitRadius: 68,
+          });
+        }
       } else if (target && s.attackCd <= 0) {
         const distToTgt = Math.hypot(target.x - curMouthX, (target.y - 34) - curMouthY);
-        if (s.breathCount === 0 && distToTgt <= 560) {
-          // SHOT 1: Single Blazing Fire Meteor -> Explodes w/ 100% Guaranteed Burn!
+        if (s.breathCount === 0 && distToTgt <= 580) {
+          // SHOT 1: Wall-Piercing Blazing Fire Meteor -> Explodes w/ 100% Guaranteed Burn!
           s.breathCount = 1;
           s.lastElement = 1;
-          s.attackCd = 1.50 / spdMult;
+          s.attackCd = 1.45 / spdMult;
           s.attackAnim = 0.44;
           const ang = Math.atan2((target.y - 36) - curMouthY, target.x - curMouthX);
           api.playSfx('fireball');
@@ -456,52 +499,22 @@ export function updateSummons(dt, api) {
           state.projectiles.push({
             kind: 'drake_meteor', team: s.team, owner, ownerId: s.ownerId,
             x: curMouthX, y: curMouthY,
-            vx: Math.cos(ang) * 790, vy: Math.sin(ang) * 790,
-            r: 16, dmg: Math.round(38 * dmgMult), color: '#f97316',
-            life: 1.9, blocksOnTerrain: !isMarkedTarget,
+            startX: curMouthX, startY: curMouthY, maxDist: 780,
+            vx: Math.cos(ang) * 800, vy: Math.sin(ang) * 800,
+            r: 16, dmg: Math.round(40 * dmgMult), color: '#f97316',
+            life: 2.0, blocksOnTerrain: false, // Xuyên địa hình hoàn toàn!
           });
-        } else if (s.breathCount === 1 && distToTgt <= 450) {
-          // SHOT 2: Continuous 2.0s Freezing Ice Breath Cone from Mouth -> 100% Guaranteed Freeze!
+        } else if (s.breathCount === 1 && distToTgt <= 470) {
+          // SHOT 2: Continuous 2.0s Wall-Piercing Escalating Ice Breath Cone -> 100% Guaranteed Freeze!
           s.breathCount = 2;
           s.lastElement = 2;
           s.iceBreathTimer = 2.0;
-          s.iceBreathTick = 0.05;
+          s.iceBreathElapsed = 0;
+          s.iceBreathTick = 0.04;
           s.iceBreathFrozenIds = new Set();
           s.iceBreathAngle = Math.atan2((target.y - 34) - curMouthY, target.x - curMouthX);
           api.playSfx('blizzard');
           api.spawnParticles(curMouthX, curMouthY, 14, '#bae6fd', 155, 4.0, 0);
-        } else if (s.breathCount === 2 && distToTgt <= 560) {
-          // SHOT 3: Mouth Chain Lightning Bolt -> Hits Primary + Chains to Surrounding Enemies -> Then Fly Up Into Sky!
-          s.breathCount = 3;
-          s.lastElement = 3;
-          s.attackCd = 0.55;
-          s.attackAnim = 0.45;
-          api.playSfx('thunder');
-          if (api.addLightningArc) {
-            api.addLightningArc(
-              [{ x: curMouthX, y: curMouthY }, { x: target.x, y: target.y - 36 }],
-              '#c084fc', '#ffffff', 12
-            );
-          }
-          api.addShockwave({ x: target.x, y: target.y - 36, r: 10, maxR: 86, color: '#c084fc', life: 0.30, maxLife: 0.30 });
-          api.spawnParticles(target.x, target.y - 36, 18, '#e879f9', 190, 4.2, 40);
-          api.applyDamage(target, owner, Math.round(38 * dmgMult), { pierceShield: true, color: '#e879f9' });
-
-          // Chain lightning arcs to up to 3 surrounding enemies within 310px!
-          const nearby = state.heroes
-            .filter(en => en.team !== s.team && en !== target && !en.downed && en.spawnPrepTimer <= 0 && Math.hypot(en.x - target.x, en.y - target.y) <= 310)
-            .sort((a, b) => Math.hypot(a.x - target.x, a.y - target.y) - Math.hypot(b.x - target.x, b.y - target.y))
-            .slice(0, 3);
-          for (const ch of nearby) {
-            if (api.addLightningArc) {
-              api.addLightningArc(
-                [{ x: target.x, y: target.y - 36 }, { x: ch.x, y: ch.y - 36 }],
-                '#38bdf8', '#ffffff', 8.5
-              );
-            }
-            api.spawnParticles(ch.x, ch.y - 36, 10, '#7dd3fc', 150, 3.6, 20);
-            api.applyDamage(ch, owner, Math.round(24 * dmgMult), { pierceShield: true, color: '#7dd3fc' });
-          }
         }
       }
       stepSummonPhysics(s, dt, mapId, api);
@@ -1283,8 +1296,8 @@ export function drawSummon2D(ctx, s, time, glows) {
     const bodyBob = Math.cos(time * 10.5 + s.id) * 3.5;
     const mx = s.x + s.facing * 46 * dSc;
     const my = s.y + (-42 + bodyBob) * dSc;
-    const coneLen = 385;
-    const halfSpread = 148;
+    const coneLen = 495;
+    const halfSpread = 185;
     const breathAlpha = Math.min(1, s.iceBreathTimer * 2.2) * fade;
 
     ctx.save();

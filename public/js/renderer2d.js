@@ -9,6 +9,7 @@ import { WORLD_W, WORLD_H, INK } from './constants.js';
 import { getMap, getPlatformYAt } from './maps.js';
 import { state } from './state.js';
 import { clamp } from './physics.js';
+import { perf } from './perf.js';
 import { drawHero2D } from './characters2d.js';
 import { drawSummon2D } from './summons.js';
 
@@ -54,15 +55,20 @@ function createCloudPuffSprite(topCol, midCol, botCol, size = 128) {
 export class Arena2DEngine {
   constructor(canvas) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext('2d');
+    this.ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
     this.dpr = 1;
     this.mapImages = new Map();
+    this.bakedMaps = new Map(); // Pre-decoded GPU-ready offscreen surfaces for cropped viewport blitting!
     this.activeMapId = 'village';
 
-    // Camera state (world coordinates & smooth zoom)
+    // Camera state & viewport frustum culling bounds (updated once per frame)
     this.camX = WORLD_W * 0.5;
     this.camY = WORLD_H * 0.55;
     this.zoom = 1.0;
+    this._vMinX = 0; this._vMaxX = WORLD_W;
+    this._vMinY = 0; this._vMaxY = WORLD_H;
+    this._drawables = []; // Reusable zero-GC render sort list
+    this._biomeGrads = {}; // Cached biome linear gradients (zero per-frame allocations!)
 
     // Pre-baked radial glow sprites (zero per-frame shadowBlur!)
     this.glows = {
@@ -104,8 +110,19 @@ export class Arena2DEngine {
     if (this.mapImages.has(id)) return;
     const map = getMap(id);
     const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => {
+      // Pre-decode image into an exact offscreen canvas so Chrome blits cropped viewports at max GPU speed!
+      if (typeof createImageBitmap === 'function') {
+        createImageBitmap(img).then(bmp => this.bakedMaps.set(id, bmp)).catch(() => {});
+      }
+    };
     img.src = map.img;
     this.mapImages.set(id, img);
+  }
+
+  isInView(x, y, pad = 90) {
+    return x + pad >= this._vMinX && x - pad <= this._vMaxX && y + pad >= this._vMinY && y - pad <= this._vMaxY;
   }
 
   loadMap(mapId) {
@@ -122,7 +139,7 @@ export class Arena2DEngine {
 
   resize(width, height) {
     if (width < 10 || height < 10) return;
-    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.dpr = perf.getWorldDpr();
     this.canvas.width = Math.floor(width * this.dpr);
     this.canvas.height = Math.floor(height * this.dpr);
     this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
@@ -207,18 +224,30 @@ export class Arena2DEngine {
     ctx.scale(this.zoom, this.zoom);
     ctx.translate(-this.camX, -this.camY);
 
+    // Compute exact world-space visible frustum for cropped map blit & entity culling!
+    const halfVisW = (VW * 0.5) / this.zoom + 32;
+    const halfVisH = (VH * 0.5) / this.zoom + 32;
+    this._vMinX = Math.max(0, this.camX - halfVisW);
+    this._vMaxX = Math.min(WORLD_W, this.camX + halfVisW);
+    this._vMinY = Math.max(0, this.camY - halfVisH);
+    this._vMaxY = Math.min(WORLD_H, this.camY + halfVisH);
+
     // =========================================================================
-    // LAYER 1: HIGH-RES HAND-INKED PAINTED MAP ARTWORK (Exact 2400x1350 1:1!)
+    // LAYER 1: CROPPED VIEWPORT BLIT OF HIGH-RES PAINTED MAP (Exact 2400x1350 1:1!)
     // =========================================================================
-    const img = this.mapImages.get(map.id);
-    if (img && img.complete && img.naturalWidth > 0) {
-      ctx.drawImage(img, 0, 0, WORLD_W, WORLD_H);
+    const bmp = this.bakedMaps.get(map.id);
+    const img = bmp || this.mapImages.get(map.id);
+    const imgW = bmp ? bmp.width : (img && img.complete ? img.naturalWidth : 0);
+    const imgH = bmp ? bmp.height : (img && img.complete ? img.naturalHeight : 0);
+    if (img && imgW > 0 && imgH > 0) {
+      const sx = (this._vMinX / WORLD_W) * imgW;
+      const sy = (this._vMinY / WORLD_H) * imgH;
+      const sw = ((this._vMaxX - this._vMinX) / WORLD_W) * imgW;
+      const sh = ((this._vMaxY - this._vMinY) / WORLD_H) * imgH;
+      ctx.drawImage(img, sx, sy, sw, sh, this._vMinX, this._vMinY, this._vMaxX - this._vMinX, this._vMaxY - this._vMinY);
     } else {
-      const grad = ctx.createLinearGradient(0, 0, 0, WORLD_H);
-      grad.addColorStop(0, '#1e293b');
-      grad.addColorStop(1, '#0f172a');
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(this._vMinX, this._vMinY, this._vMaxX - this._vMinX, this._vMaxY - this._vMinY);
     }
 
     // Subtle vine-rope rungs for Village climbable posts + Jump pads
@@ -239,14 +268,36 @@ export class Arena2DEngine {
     this.drawDroppedHammers(ctx, time);
 
     // =========================================================================
-    // LAYER 4: 2D INK CEL-SHADED HEROES & SUMMONS (Y-sorted cleanly!)
+    // LAYER 4: 2D INK CEL-SHADED HEROES & SUMMONS (Zero-GC Y-sorted!)
     // =========================================================================
-    const drawables = [
-      ...state.heroes.map(h => ({ y: h.y, kind: 'hero', obj: h })),
-      ...(state.summons || []).map(s => ({ y: s.y, kind: 'summon', obj: s })),
-    ].sort((a, b) => a.y - b.y);
-    for (const d of drawables) {
-      if (d.kind === 'hero') drawHero2D(ctx, d.obj, time, this.glows);
+    const drawables = this._drawables;
+    let dCount = 0;
+    for (let i = 0; i < state.heroes.length; i++) {
+      const h = state.heroes[i];
+      if (!this.isInView(h.x, h.y - 34, 150)) continue;
+      if (dCount < drawables.length) {
+        drawables[dCount].y = h.y; drawables[dCount].kind = 0; drawables[dCount].obj = h;
+      } else {
+        drawables.push({ y: h.y, kind: 0, obj: h });
+      }
+      dCount++;
+    }
+    const sums = state.summons || [];
+    for (let i = 0; i < sums.length; i++) {
+      const s = sums[i];
+      if (!this.isInView(s.x, s.y - 30, s.kind === 'drake' ? 560 : 140)) continue;
+      if (dCount < drawables.length) {
+        drawables[dCount].y = s.y; drawables[dCount].kind = 1; drawables[dCount].obj = s;
+      } else {
+        drawables.push({ y: s.y, kind: 1, obj: s });
+      }
+      dCount++;
+    }
+    drawables.length = dCount;
+    if (dCount > 1) drawables.sort((a, b) => a.y - b.y);
+    for (let i = 0; i < dCount; i++) {
+      const d = drawables[i];
+      if (d.kind === 0) drawHero2D(ctx, d.obj, time, this.glows);
       else drawSummon2D(ctx, d.obj, time, this.glows);
     }
 
@@ -310,12 +361,14 @@ export class Arena2DEngine {
   }
 
   drawLivingAtmosphere(ctx, map, time) {
-    // 1. Flickering Braziers & Lantern Halos pinned 1:1 to painting lights!
+    const ambScale = perf.getAmbientScale();
+    // 1. Flickering Braziers & Lantern Halos pinned 1:1 to painting lights (Frustum-culled!)
     if (map.lights) {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       for (let i = 0; i < map.lights.length; i++) {
         const l = map.lights[i];
+        if (!this.isInView(l.x, l.y, l.r + 30)) continue;
         const flick = 0.86 + 0.14 * Math.sin(time * 9.5 + i * 2.1) + 0.08 * Math.cos(time * 16.3 + i);
         const rad = l.r * flick;
         const spr = this.pickGlow(l.color);
@@ -323,7 +376,6 @@ export class Arena2DEngine {
         ctx.drawImage(spr, l.x - rad, l.y - rad, rad * 2, rad * 2);
 
         if (l.kind === 'brazier') {
-          // Animated live flame tongue licking upward from brazier bowl!
           const h1 = 22 + Math.sin(time * 14 + i) * 7;
           const sway = Math.cos(time * 11 + i) * 4;
           ctx.globalAlpha = 0.88;
@@ -344,25 +396,29 @@ export class Arena2DEngine {
       ctx.restore();
     }
 
-    // 2. Biome-Specific Living Effects!
+    // 2. Biome-Specific Living Effects (Pre-cached gradients + frustum culling!)
     if (map.id === 'village') {
-      // Soft diagonal tropical sunbeams + drifting fireflies!
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
+      if (!this._biomeGrads.villageSun) {
+        const sg = ctx.createLinearGradient(750, 0, 1450, 820);
+        sg.addColorStop(0, '#fef9c3');
+        sg.addColorStop(1, 'rgba(254,249,195,0)');
+        this._biomeGrads.villageSun = sg;
+      }
       ctx.globalAlpha = 0.07 + Math.sin(time * 0.8) * 0.025;
-      const sunGrad = ctx.createLinearGradient(750, 0, 1450, 820);
-      sunGrad.addColorStop(0, '#fef9c3');
-      sunGrad.addColorStop(1, 'rgba(254,249,195,0)');
-      ctx.fillStyle = sunGrad;
+      ctx.fillStyle = this._biomeGrads.villageSun;
       ctx.beginPath();
       ctx.moveTo(640, 0); ctx.lineTo(1060, 0); ctx.lineTo(1560, 820); ctx.lineTo(1080, 820);
       ctx.closePath();
       ctx.fill();
 
-      for (let i = 0; i < 34; i++) {
+      const flyCount = Math.round(32 * ambScale);
+      for (let i = 0; i < flyCount; i++) {
         const s = this.ambientSeeds[i];
         const fx = (s.x + Math.sin(time * s.spd + s.phase) * 48 + WORLD_W) % WORLD_W;
         const fy = 260 + ((s.y * 0.7 + Math.cos(time * s.spd * 0.9 + s.phase) * 35) % 950);
+        if (!this.isInView(fx, fy, 24)) continue;
         const pulse = 0.4 + 0.6 * Math.abs(Math.sin(time * 2.4 + s.phase));
         ctx.globalAlpha = pulse * 0.75;
         ctx.drawImage(this.glows.amber, fx - 12, fy - 12, 24, 24);
@@ -371,49 +427,60 @@ export class Arena2DEngine {
       }
       ctx.restore();
     } else if (map.id === 'liurnia') {
-      // Swirling Twilight Abyss Fog Bands rolling along the deadly bottom chasm!
       ctx.save();
-      for (let b = 0; b < 3; b++) {
-        const scroll = ((time * (28 + b * 14) + b * 420) % WORLD_W);
-        const yBase = 1235 + b * 35;
-        const g = ctx.createLinearGradient(0, yBase - 85, 0, WORLD_H);
-        g.addColorStop(0, 'rgba(147, 197, 253, 0)');
-        g.addColorStop(0.55, `rgba(147, 197, 253, ${0.14 + b * 0.04})`);
-        g.addColorStop(1, 'rgba(30, 41, 78, 0.42)');
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.moveTo(0, WORLD_H);
-        for (let x = 0; x <= WORLD_W; x += 120) {
-          const wave = Math.sin((x + scroll) * 0.008 + b) * 18;
-          ctx.lineTo(x, yBase + wave);
-        }
-        ctx.lineTo(WORLD_W, WORLD_H);
-        ctx.closePath();
-        ctx.fill();
+      if (!this._biomeGrads.liurniaFog) {
+        this._biomeGrads.liurniaFog = [0, 1, 2].map(b => {
+          const yBase = 1235 + b * 35;
+          const g = ctx.createLinearGradient(0, yBase - 85, 0, WORLD_H);
+          g.addColorStop(0, 'rgba(147, 197, 253, 0)');
+          g.addColorStop(0.55, `rgba(147, 197, 253, ${0.14 + b * 0.04})`);
+          g.addColorStop(1, 'rgba(30, 41, 78, 0.42)');
+          return g;
+        });
       }
-      // Faint drifting cyan academy dust motes
+      if (this._vMaxY >= 1120) {
+        const bandCount = perf.isSmooth() ? 2 : 3;
+        for (let b = 0; b < bandCount; b++) {
+          const scroll = ((time * (28 + b * 14) + b * 420) % WORLD_W);
+          const yBase = 1235 + b * 35;
+          ctx.fillStyle = this._biomeGrads.liurniaFog[b];
+          ctx.beginPath();
+          ctx.moveTo(this._vMinX, WORLD_H);
+          for (let x = Math.floor(this._vMinX / 120) * 120; x <= this._vMaxX + 120; x += 120) {
+            const wave = Math.sin((x + scroll) * 0.008 + b) * 18;
+            ctx.lineTo(x, yBase + wave);
+          }
+          ctx.lineTo(this._vMaxX + 120, WORLD_H);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
       ctx.globalCompositeOperation = 'lighter';
-      for (let i = 0; i < 26; i++) {
+      const moteCount = Math.round(26 * ambScale);
+      for (let i = 0; i < moteCount; i++) {
         const s = this.ambientSeeds[i];
         const mx = (s.x + time * 16 * s.spd) % WORLD_W;
         const my = 320 + ((s.y + Math.sin(time + s.phase) * 24) % 860);
+        if (!this.isInView(mx, my, 12)) continue;
         ctx.globalAlpha = 0.25 + 0.35 * Math.abs(Math.sin(time * 2 + s.phase));
         ctx.fillStyle = '#93c5fd';
         ctx.beginPath(); ctx.arc(mx, my, 2.2, 0, Math.PI * 2); ctx.fill();
       }
       ctx.restore();
     } else if (map.id === 'erdtree') {
-      // Shimmering Golden God-Rays + Drifting Golden Erdtree Petals!
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      const rayPulse = 0.065 + Math.sin(time * 1.4) * 0.025;
-      for (let r = -3; r <= 3; r++) {
-        ctx.globalAlpha = rayPulse;
-        const rx = 1200 + r * 140;
-        const rg = ctx.createLinearGradient(1200, 120, rx + r * 180, 1180);
+      if (!this._biomeGrads.erdtreeRay) {
+        const rg = ctx.createLinearGradient(1200, 120, 1200, 1180);
         rg.addColorStop(0, '#fef9c3');
         rg.addColorStop(1, 'rgba(254,249,195,0)');
-        ctx.fillStyle = rg;
+        this._biomeGrads.erdtreeRay = rg;
+      }
+      ctx.fillStyle = this._biomeGrads.erdtreeRay;
+      ctx.globalAlpha = 0.065 + Math.sin(time * 1.4) * 0.025;
+      const stepR = perf.isSmooth() ? 2 : 1;
+      for (let r = -3; r <= 3; r += stepR) {
+        const rx = 1200 + r * 140;
         ctx.beginPath();
         ctx.moveTo(1160 + r * 32, 120);
         ctx.lineTo(1240 + r * 32, 120);
@@ -422,12 +489,13 @@ export class Arena2DEngine {
         ctx.closePath();
         ctx.fill();
       }
-      // Drifting golden leaves
       ctx.globalCompositeOperation = 'source-over';
-      for (let i = 0; i < 36; i++) {
+      const leafCount = Math.round(34 * ambScale);
+      for (let i = 0; i < leafCount; i++) {
         const s = this.ambientSeeds[i];
         const lx = (s.x + time * 24 * s.spd + Math.sin(time * 1.8 + s.phase) * 32) % WORLD_W;
         const ly = (s.y + time * 42 * s.spd) % (WORLD_H - 90);
+        if (!this.isInView(lx, ly, 16)) continue;
         ctx.save();
         ctx.translate(lx, ly);
         ctx.rotate(time * 2.2 + s.phase);
@@ -440,32 +508,38 @@ export class Arena2DEngine {
       }
       ctx.restore();
     } else if (map.id === 'altus' && map.lavaPit) {
-      // Pulsing Molten Magma Up-Glow + Rising Volcanic Ember Sparks over Lava Caldera!
       const { x1, x2 } = map.lavaPit;
-      const cx = (x1 + x2) * 0.5;
-      const pulse = 0.24 + Math.sin(time * 4.2) * 0.08;
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      const lavaGrad = ctx.createLinearGradient(cx, 1350, cx, 1080);
-      lavaGrad.addColorStop(0, `rgba(251, 146, 60, ${pulse + 0.18})`);
-      lavaGrad.addColorStop(0.45, `rgba(234, 88, 12, ${pulse * 0.7})`);
-      lavaGrad.addColorStop(1, 'rgba(234, 88, 12, 0)');
-      ctx.fillStyle = lavaGrad;
-      ctx.fillRect(x1 - 40, 1080, (x2 - x1) + 80, 270);
+      if (this._vMaxX >= x1 - 50 && this._vMinX <= x2 + 50 && this._vMaxY >= 950) {
+        const cx = (x1 + x2) * 0.5;
+        const pulse = 0.72 + Math.sin(time * 4.2) * 0.22;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        if (!this._biomeGrads.altusLava) {
+          const lg = ctx.createLinearGradient(cx, 1350, cx, 1080);
+          lg.addColorStop(0, 'rgba(251, 146, 60, 0.52)');
+          lg.addColorStop(0.45, 'rgba(234, 88, 12, 0.24)');
+          lg.addColorStop(1, 'rgba(234, 88, 12, 0)');
+          this._biomeGrads.altusLava = lg;
+        }
+        ctx.globalAlpha = pulse;
+        ctx.fillStyle = this._biomeGrads.altusLava;
+        ctx.fillRect(x1 - 40, 1080, (x2 - x1) + 80, 270);
 
-      // Rising glowing embers from molten caldera!
-      for (let i = 0; i < 32; i++) {
-        const s = this.ambientSeeds[i];
-        const prog = ((time * (0.28 + s.spd * 0.2) + s.phase) % 1.0);
-        const ex = x1 + 20 + ((s.x * 0.67) % (x2 - x1 - 40)) + Math.sin(time * 3 + s.phase) * 26;
-        const ey = 1335 - prog * 360;
-        const a = Math.sin(prog * Math.PI);
-        ctx.globalAlpha = a * 0.9;
-        ctx.drawImage(this.glows.orange, ex - 10, ey - 10, 20, 20);
-        ctx.fillStyle = '#fef08a';
-        ctx.beginPath(); ctx.arc(ex, ey, 2.4 * a + 0.8, 0, Math.PI * 2); ctx.fill();
+        const emberCount = Math.round(30 * ambScale);
+        for (let i = 0; i < emberCount; i++) {
+          const s = this.ambientSeeds[i];
+          const prog = ((time * (0.28 + s.spd * 0.2) + s.phase) % 1.0);
+          const ex = x1 + 20 + ((s.x * 0.67) % (x2 - x1 - 40)) + Math.sin(time * 3 + s.phase) * 26;
+          const ey = 1335 - prog * 360;
+          if (!this.isInView(ex, ey, 20)) continue;
+          const a = Math.sin(prog * Math.PI);
+          ctx.globalAlpha = a * 0.9;
+          ctx.drawImage(this.glows.orange, ex - 10, ey - 10, 20, 20);
+          ctx.fillStyle = '#fef08a';
+          ctx.beginPath(); ctx.arc(ex, ey, 2.4 * a + 0.8, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
       }
-      ctx.restore();
     }
   }
 
@@ -787,98 +861,105 @@ export class Arena2DEngine {
     }
   }
 
-  // Thunderstorm: Towering Realistic Dark Supercell Thunderhead w/ Internal Sheet-Lightning Flash & Micro-Arcs!
+  // Thunderstorm: Supports Multiple Separate Storm Clouds (Full 560px Mage Sấm Sét & Half-Width 290px Dragon Sky Thundercloud!)
   drawThunderstorms(ctx, time) {
     if (state.thunderStrikes.length === 0) return;
-    let sumX = 0, minCloudY = 9999, anyFlash = false, flashX = 0;
-    for (const ts of state.thunderStrikes) {
-      sumX += ts.x;
-      minCloudY = Math.min(minCloudY, ts.cloudY || 180);
-      if (ts.struck && ts.flashLife > 0.06) { anyFlash = true; flashX = ts.x; }
-    }
-    const avgX = sumX / state.thunderStrikes.length;
     const map = getMap(this.activeMapId);
-    const spanW = 560;
-
-    ctx.save();
-    // Subtle dark atmospheric rain-shadow under thunderhead + telegraph warning beams
-    const shadowG = ctx.createLinearGradient(avgX, minCloudY, avgX, map.groundY);
-    shadowG.addColorStop(0, 'rgba(15, 23, 42, 0.34)');
-    shadowG.addColorStop(0.5, 'rgba(30, 27, 75, 0.10)');
-    shadowG.addColorStop(1, 'rgba(15, 23, 42, 0)');
-    ctx.fillStyle = shadowG;
-    ctx.fillRect(avgX - spanW * 0.48, minCloudY, spanW * 0.96, map.groundY - minCloudY);
-
+    const groups = new Map();
     for (const ts of state.thunderStrikes) {
-      if (!ts.struck) {
-        const prog = 1 - clamp(ts.delay / 0.35, 0, 1);
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        const wg = ctx.createLinearGradient(ts.x - 20, 0, ts.x + 20, 0);
-        wg.addColorStop(0, 'rgba(192,132,252,0)');
-        wg.addColorStop(0.5, `rgba(216,180,254,${0.16 + prog * 0.28})`);
-        wg.addColorStop(1, 'rgba(192,132,252,0)');
-        ctx.fillStyle = wg;
-        ctx.fillRect(ts.x - 20, ts.cloudY || 180, 40, map.groundY - (ts.cloudY || 180));
-        ctx.strokeStyle = '#e879f9'; ctx.lineWidth = 2.4;
-        ctx.beginPath(); ctx.ellipse(ts.x, map.groundY - 4, 40 * (1 - prog * 0.4), 10, 0, 0, Math.PI * 2); ctx.stroke();
-        ctx.restore();
+      const gid = ts.groupId || 0;
+      if (!groups.has(gid)) groups.set(gid, []);
+      groups.get(gid).push(ts);
+    }
+
+    for (const strikes of groups.values()) {
+      let sumX = 0, minCloudY = 9999, anyFlash = false, flashX = 0, spanW = 560;
+      for (const ts of strikes) {
+        sumX += ts.x;
+        minCloudY = Math.min(minCloudY, ts.cloudY || 180);
+        if (ts.cloudW) spanW = ts.cloudW;
+        if (ts.struck && ts.flashLife > 0.06) { anyFlash = true; flashX = ts.x; }
       }
-    }
+      const avgX = sumX / strikes.length;
+      const scaleW = clamp(spanW / 560, 0.45, 1.1);
 
-    // VOLUMETRIC DARK SUPERCELL THUNDERHEAD (3 realistic rolling passes!)
-    // Pass 1: Towering outer indigo-slate anvil cloud crown
-    for (let i = 0; i < 11; i++) {
-      const frac = (i / 10) - 0.5;
-      const arch = 1 - Math.abs(frac) * 1.2;
-      const drift = Math.sin(time * 0.8 + i * 1.5) * 14;
-      const px = avgX + frac * spanW + drift;
-      const py = minCloudY - 34 - arch * 42;
-      const w = 138 + arch * 85;
-      const h = 84 + arch * 52;
-      ctx.globalAlpha = 0.82 + arch * 0.14;
-      ctx.drawImage(this.clouds.stormTop, px - w * 0.5, py - h * 0.5, w, h);
-    }
-    // Pass 2: Heavy dark brooding storm belly!
-    for (let i = 0; i < 14; i++) {
-      const frac = (i / 13) - 0.5;
-      const arch = 1 - Math.abs(frac) * 1.15;
-      const drift = Math.cos(time * 1.1 + i * 1.8) * 16;
-      const px = avgX + frac * (spanW * 0.98) + drift;
-      const py = minCloudY + 4 - arch * 18 + (i % 2) * 12;
-      const w = 148 + arch * 78;
-      const h = 82 + arch * 38;
-      ctx.globalAlpha = 0.90 + arch * 0.08;
-      ctx.drawImage(this.clouds.stormDark, px - w * 0.5, py - h * 0.5, w, h);
-    }
+      ctx.save();
+      // Subtle dark atmospheric rain-shadow under thunderhead + telegraph warning beams
+      const shadowG = ctx.createLinearGradient(avgX, minCloudY, avgX, map.groundY);
+      shadowG.addColorStop(0, 'rgba(15, 23, 42, 0.34)');
+      shadowG.addColorStop(0.5, 'rgba(30, 27, 75, 0.10)');
+      shadowG.addColorStop(1, 'rgba(15, 23, 42, 0)');
+      ctx.fillStyle = shadowG;
+      ctx.fillRect(avgX - spanW * 0.48, minCloudY, spanW * 0.96, map.groundY - minCloudY);
 
-    // Pass 3: Dynamic Internal Sheet-Lightning Illumination + Intra-Cloud Electric Arcs!
-    ctx.globalCompositeOperation = 'lighter';
-    const ambientFlicker = 0.25 + 0.22 * Math.abs(Math.sin(time * 13)) + (anyFlash ? 0.55 : 0);
-    const illumX = anyFlash ? flashX : avgX + Math.sin(time * 4) * 90;
-    ctx.globalAlpha = clamp(ambientFlicker, 0.18, 0.95);
-    ctx.drawImage(this.clouds.stormFlash, illumX - 140, minCloudY - 58, 280, 124);
-    ctx.drawImage(this.glows.violet, illumX - 170, minCloudY - 68, 340, 145);
-
-    // Subtle crackling horizontal spider-lightning dancing inside the thundercloud belly!
-    if (anyFlash || Math.sin(time * 19) > 0.55) {
-      ctx.strokeStyle = anyFlash ? '#ffffff' : '#d8b4fe';
-      ctx.lineWidth = anyFlash ? 2.8 : 1.6;
-      ctx.globalAlpha = anyFlash ? 0.9 : 0.55;
-      ctx.beginPath();
-      const bx0 = illumX - 95;
-      ctx.moveTo(bx0, minCloudY - 8);
-      for (let s = 1; s <= 6; s++) {
-        ctx.lineTo(bx0 + s * 32, minCloudY - 8 + Math.sin(s * 9.3 + Math.floor(time * 30)) * 14);
+      for (const ts of strikes) {
+        if (!ts.struck) {
+          const prog = 1 - clamp(ts.delay / 0.35, 0, 1);
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.fillStyle = `rgba(216,180,254,${0.12 + prog * 0.22})`;
+          ctx.fillRect(ts.x - 16, ts.cloudY || 180, 32, map.groundY - (ts.cloudY || 180));
+          ctx.strokeStyle = '#e879f9'; ctx.lineWidth = 2.4;
+          ctx.beginPath(); ctx.ellipse(ts.x, map.groundY - 4, 36 * (1 - prog * 0.4), 9, 0, 0, Math.PI * 2); ctx.stroke();
+          ctx.restore();
+        }
       }
-      ctx.stroke();
+
+      // VOLUMETRIC DARK SUPERCELL THUNDERHEAD (Proportional puff count to spanW!)
+      const topN = Math.max(5, Math.round(10 * scaleW));
+      const botN = Math.max(6, Math.round(12 * scaleW));
+      for (let i = 0; i < topN; i++) {
+        const frac = (i / Math.max(1, topN - 1)) - 0.5;
+        const arch = 1 - Math.abs(frac) * 1.2;
+        const drift = Math.sin(time * 0.8 + i * 1.5) * 10;
+        const px = avgX + frac * spanW + drift;
+        const py = minCloudY - 30 - arch * 36 * scaleW;
+        const w = (115 + arch * 72) * Math.max(0.72, scaleW);
+        const h = (74 + arch * 44) * Math.max(0.72, scaleW);
+        ctx.globalAlpha = 0.82 + arch * 0.14;
+        ctx.drawImage(this.clouds.stormTop, px - w * 0.5, py - h * 0.5, w, h);
+      }
+      for (let i = 0; i < botN; i++) {
+        const frac = (i / Math.max(1, botN - 1)) - 0.5;
+        const arch = 1 - Math.abs(frac) * 1.15;
+        const drift = Math.cos(time * 1.1 + i * 1.8) * 12;
+        const px = avgX + frac * (spanW * 0.96) + drift;
+        const py = minCloudY + 4 - arch * 16 + (i % 2) * 10;
+        const w = (122 + arch * 68) * Math.max(0.72, scaleW);
+        const h = (74 + arch * 32) * Math.max(0.72, scaleW);
+        ctx.globalAlpha = 0.90 + arch * 0.08;
+        ctx.drawImage(this.clouds.stormDark, px - w * 0.5, py - h * 0.5, w, h);
+      }
+
+      // Dynamic Internal Sheet-Lightning Illumination + Intra-Cloud Electric Arcs!
+      ctx.globalCompositeOperation = 'lighter';
+      const ambientFlicker = 0.25 + 0.22 * Math.abs(Math.sin(time * 13)) + (anyFlash ? 0.55 : 0);
+      const illumX = anyFlash ? flashX : avgX + Math.sin(time * 4) * (spanW * 0.18);
+      ctx.globalAlpha = clamp(ambientFlicker, 0.18, 0.95);
+      ctx.drawImage(this.clouds.stormFlash, illumX - 130 * scaleW, minCloudY - 52, 260 * scaleW, 114);
+      ctx.drawImage(this.glows.violet, illumX - 155 * scaleW, minCloudY - 62, 310 * scaleW, 134);
+
+      if (anyFlash || Math.sin(time * 19) > 0.55) {
+        ctx.strokeStyle = anyFlash ? '#ffffff' : '#d8b4fe';
+        ctx.lineWidth = anyFlash ? 2.8 : 1.6;
+        ctx.globalAlpha = anyFlash ? 0.9 : 0.55;
+        ctx.beginPath();
+        const halfArc = 90 * scaleW;
+        const bx0 = illumX - halfArc;
+        ctx.moveTo(bx0, minCloudY - 8);
+        for (let s = 1; s <= 5; s++) {
+          ctx.lineTo(bx0 + (s / 5) * (halfArc * 2), minCloudY - 8 + Math.sin(s * 9.3 + Math.floor(time * 30)) * 13);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
     }
-    ctx.restore();
   }
 
   // Rich 2D Projectiles (Fireball w/ flame tail, Crystal Ice Orb, Golden Holy Beam, Purple Potion Flask, Spinning Hammer, Oversized R Arrows!)
   drawProjectiles(ctx, time) {
     for (const p of state.projectiles) {
+      if (!this.isInView(p.x, p.y, 110)) continue;
       const ang = Math.atan2(p.vy, p.vx);
       ctx.save();
       ctx.translate(p.x, p.y);
@@ -1201,14 +1282,18 @@ export class Arena2DEngine {
   }
 
   drawParticles(ctx) {
+    if (state.particles.length === 0) return;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    for (const pt of state.particles) {
+    for (let i = 0; i < state.particles.length; i++) {
+      const pt = state.particles[i];
+      if (!this.isInView(pt.x, pt.y, 18)) continue;
       const a = clamp(pt.life / pt.maxLife, 0, 1);
       ctx.globalAlpha = a;
       ctx.fillStyle = pt.color || '#ffffff';
+      const r = Math.max(1, pt.size * a);
       ctx.beginPath();
-      ctx.arc(pt.x, pt.y, Math.max(1, pt.size * a), 0, Math.PI * 2);
+      ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();

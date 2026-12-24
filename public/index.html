@@ -23,6 +23,7 @@
       </div>
 
       <div class="flex flex-wrap items-center gap-1.5">
+        <button id="btnTogglePerf" class="text-[11px] font-bold px-2.5 py-1 rounded-lg border cursor-pointer pill-idle" title="Chuyển chế độ hiệu suất đồ họa (Auto / Siêu Mượt / Cao)">⚡ Đồ họa: AUTO</button>
         <button id="btnToggleBgm" class="text-[11px] font-bold px-2.5 py-1 rounded-lg border cursor-pointer pill-idle">🎵 Nhạc: BẬT</button>
         <button id="btnToggleSfx" class="text-[11px] font-bold px-2.5 py-1 rounded-lg border cursor-pointer pill-idle">🔊 SFX: BẬT</button>
         <div id="netStatusBadge" class="text-[11px] font-semibold px-2.5 py-1 rounded-lg glass-card flex items-center gap-1.5">
@@ -282,6 +283,8 @@
     <!-- Top-Right Compact Controls (Fullscreen, Audio, Tab KDA, Exit) + Killfeed -->
     <div class="absolute top-2.5 right-2.5 flex flex-col items-end gap-1.5 max-w-[300px] z-20">
       <div class="flex items-center gap-1">
+        <span id="hudPerfBadge" class="text-[10px] font-mono font-bold px-2 py-1 rounded-lg bg-slate-950/80 text-emerald-300 border border-white/15">60 FPS</span>
+        <button id="btnGamePerf" class="text-[10.5px] font-bold px-2 py-1 rounded-lg bg-slate-950/80 text-amber-300 border border-amber-400/30 hover:bg-amber-600 hover:text-white cursor-pointer" title="Chuyển chế độ đồ họa (Auto / Mượt / Cao)">⚡ AUTO</button>
         <button id="btnGameBgm" class="text-[10.5px] font-bold px-2 py-1 rounded-lg bg-slate-950/80 text-slate-200 border border-white/15 hover:bg-slate-800 cursor-pointer" title="Nhạc nền">🎵</button>
         <button id="btnGameSfx" class="text-[10.5px] font-bold px-2 py-1 rounded-lg bg-slate-950/80 text-slate-200 border border-white/15 hover:bg-slate-800 cursor-pointer" title="SFX">🔊</button>
         <button id="btnFullscreen" class="text-[10.5px] font-bold px-2 py-1 rounded-lg bg-slate-950/80 text-sky-300 border border-sky-400/30 hover:bg-sky-600 hover:text-white cursor-pointer" title="Toàn màn hình">⛶ Toàn MH</button>

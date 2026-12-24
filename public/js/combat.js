@@ -15,6 +15,7 @@ import {
 } from './constants.js';
 import { getMap } from './maps.js';
 import { audio } from './audio.js';
+import { perf } from './perf.js';
 import { state, pushNetEvent, spawnPickupOnSide, createHero } from './state.js';
 import {
   clamp, rectHitPoint, getHeadPos, getBodyBox,
@@ -138,7 +139,11 @@ export function addText(x, y, text, color = '#ffffff', size = 13) {
 }
 
 export function spawnParticles(x, y, count, color, speed = 140, size = 3.8, gravity = 280) {
-  for (let i = 0; i < count; i++) {
+  const maxP = perf.getMaxParticles();
+  const scaledCount = perf.isSmooth() ? Math.max(1, Math.ceil(count * 0.55)) : count;
+  const avail = maxP - state.particles.length;
+  const toSpawn = Math.min(scaledCount, Math.max(0, avail));
+  for (let i = 0; i < toSpawn; i++) {
     const a = Math.random() * Math.PI * 2;
     const sp = (0.3 + Math.random() * 0.7) * speed;
     state.particles.push({
@@ -147,7 +152,7 @@ export function spawnParticles(x, y, count, color, speed = 140, size = 3.8, grav
       life: 0.28 + Math.random() * 0.34, maxLife: 0.64,
     });
   }
-  pushNetEvent({ t: 'pt', x: Math.round(x), y: Math.round(y), n: Math.min(count, 16), c: color, sp: speed, sz: size, g: gravity });
+  pushNetEvent({ t: 'pt', x: Math.round(x), y: Math.round(y), n: Math.min(count, 12), c: color, sp: speed, sz: size, g: gravity });
 }
 
 export function addShockwave(sw) {
@@ -1541,16 +1546,22 @@ export function triggerUltR(h, aimWx = state.mouse.wx, aimWy = state.mouse.wy) {
     } else if (wId === 'staff_lightning') {
       playSfx('lightning');
       const count = 5;
+      const gid = Date.now() + h.id * 31;
       for (let i = 0; i < count; i++) {
         const bx = center - halfSpan + (i + 0.5) * (CLASSES.mage.ultWidth / count) + (Math.random() - 0.5) * 30;
         state.thunderStrikes.push({
           team: h.team, owner: h,
           x: clamp(bx, 110, WORLD_W - 110),
           cloudY: Math.max(110, Math.min(aimWy - 330, 290)),
+          cloudW: 560,
+          groupId: gid,
           delay: 0.14 + i * 0.13,
           warnDuration: 0.20,
           flashLife: 0,
           struck: false,
+          dmg: 64,
+          chainDmg: 34,
+          hitRadius: 78,
         });
       }
     }
@@ -2415,16 +2426,20 @@ export function updateCombatSystems(dt) {
         boltPts.push({ x: ts.x, y: map.groundY });
         addLightningArc(boltPts, '#a855f7', '#ffffff', 13);
 
+        const boltDmg = ts.dmg || 64;
+        const chainDmg = ts.chainDmg || 34;
+        const hitRad = ts.hitRadius || 78;
+
         const directHits = [];
         state.heroes.forEach(en => {
-          if (en.team !== ts.team && !en.downed && en.spawnPrepTimer <= 0 && Math.abs(en.x - ts.x) <= 78) {
+          if (en.team !== ts.team && !en.downed && en.spawnPrepTimer <= 0 && Math.abs(en.x - ts.x) <= hitRad) {
             directHits.push(en);
-            applyDamage(en, ts.owner, 64, { pierceShield: true, color: '#e879f9' });
+            applyDamage(en, ts.owner, boltDmg, { pierceShield: true, color: '#e879f9' });
           }
         });
         state.summons.forEach(s => {
-          if (s.team !== ts.team && s.hp > 0 && Math.abs(s.x - ts.x) <= 92) {
-            damageSummon(s, ts.owner, 68, getSummonApi());
+          if (s.team !== ts.team && s.hp > 0 && Math.abs(s.x - ts.x) <= hitRad + 14) {
+            damageSummon(s, ts.owner, boltDmg + 4, getSummonApi());
           }
         });
 
@@ -2435,7 +2450,7 @@ export function updateCombatSystems(dt) {
               if (Math.hypot(other.x - src.x, other.y - src.y) <= 300) {
                 chainedIds.add(other.id);
                 addLightningArc([{ x: src.x, y: src.y - 38 }, { x: other.x, y: other.y - 38 }], '#38bdf8', '#ffffff', 8.5);
-                applyDamage(other, ts.owner, 34, { pierceShield: true, color: '#7dd3fc' });
+                applyDamage(other, ts.owner, chainDmg, { pierceShield: true, color: '#7dd3fc' });
               }
             }
           });
@@ -2584,6 +2599,19 @@ export function updateCombatSystems(dt) {
       if (Math.hypot(p.x - p.startX, p.y - p.startY) >= p.maxDist) {
         if (p.kind === 'fireball') {
           explodeFireball(p);
+          state.projectiles.splice(i, 1);
+          continue;
+        } else if (p.kind === 'drake_meteor') {
+          playSfx('explode');
+          addShockwave({ x: p.x, y: p.y, r: 10, maxR: 102, color: '#f97316', life: 0.34, maxLife: 0.34 });
+          spawnParticles(p.x, p.y, 18, '#f97316', 210, 4.6, 220);
+          state.heroes.forEach(o => {
+            if (o.team !== p.team && !o.downed && o.spawnPrepTimer <= 0 && Math.hypot(o.x - p.x, (o.y - 34) - p.y) <= 108) {
+              if (isRollingDodging(o)) { applyDamage(o, p.owner, p.dmg); return; }
+              o.burn = 3.2; o.burnTick = 0.45; o.burnSource = p.owner;
+              applyDamage(o, p.owner, p.dmg, { knockX: (o.x >= p.x ? 1 : -1) * 90, pierceShield: true, statusTag: 'THIÊU ĐỐT', color: '#fb923c' });
+            }
+          });
           state.projectiles.splice(i, 1);
           continue;
         } else if (p.kind === 'shuriken_ult') {
@@ -2972,22 +3000,59 @@ export function updateCombatSystems(dt) {
   }
 }
 
+// Zero-GC in-place compaction for all active visual FX arrays!
 export function stepVisualFX(dt) {
-  state.particles.forEach(pt => { pt.life -= dt; pt.vy += pt.gravity * dt; pt.x += pt.vx * dt; pt.y += pt.vy * dt; });
-  state.particles = state.particles.filter(pt => pt.life > 0);
-  state.floatingTexts.forEach(ft => { ft.life -= dt; ft.y += ft.vy * dt; ft.vy *= 0.94; });
-  state.floatingTexts = state.floatingTexts.filter(ft => ft.life > 0);
-  state.lightningArcs.forEach(a => a.life -= dt);
-  state.lightningArcs = state.lightningArcs.filter(a => a.life > 0);
-  state.reviveBeams.forEach(b => b.life -= dt);
-  state.reviveBeams = state.reviveBeams.filter(b => b.life > 0);
-  state.shockwaves.forEach(s => { s.life -= dt; s.r += (s.maxR - s.r) * Math.min(1, dt * 14); });
-  state.shockwaves = state.shockwaves.filter(s => s.life > 0);
-  state.killfeedItems.forEach(k => k.life -= dt);
-  if (state.killfeedItems.some(k => k.life <= 0)) {
-    state.killfeedItems = state.killfeedItems.filter(k => k.life > 0);
-    if (state.uiHooks.onKillfeed) state.uiHooks.onKillfeed();
+  const pts = state.particles;
+  for (let i = pts.length - 1; i >= 0; i--) {
+    const pt = pts[i];
+    pt.life -= dt;
+    if (pt.life <= 0) {
+      pts[i] = pts[pts.length - 1];
+      pts.pop();
+    } else {
+      pt.vy += pt.gravity * dt;
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+    }
   }
+
+  const fts = state.floatingTexts;
+  for (let i = fts.length - 1; i >= 0; i--) {
+    const ft = fts[i];
+    ft.life -= dt;
+    if (ft.life <= 0) fts.splice(i, 1);
+    else { ft.y += ft.vy * dt; ft.vy *= 0.94; }
+  }
+
+  const arcs = state.lightningArcs;
+  for (let i = arcs.length - 1; i >= 0; i--) {
+    arcs[i].life -= dt;
+    if (arcs[i].life <= 0) arcs.splice(i, 1);
+  }
+
+  const beams = state.reviveBeams;
+  for (let i = beams.length - 1; i >= 0; i--) {
+    beams[i].life -= dt;
+    if (beams[i].life <= 0) beams.splice(i, 1);
+  }
+
+  const sws = state.shockwaves;
+  const swLerp = Math.min(1, dt * 14);
+  for (let i = sws.length - 1; i >= 0; i--) {
+    const s = sws[i];
+    s.life -= dt;
+    if (s.life <= 0) sws.splice(i, 1);
+    else s.r += (s.maxR - s.r) * swLerp;
+  }
+
+  const kfs = state.killfeedItems;
+  let kfChanged = false;
+  for (let i = kfs.length - 1; i >= 0; i--) {
+    kfs[i].life -= dt;
+    if (kfs[i].life <= 0) { kfs.splice(i, 1); kfChanged = true; }
+  }
+  if (kfChanged && state.uiHooks.onKillfeed) state.uiHooks.onKillfeed();
+
   if (state.announcerBanner) {
     state.announcerBanner.life -= dt;
     if (state.announcerBanner.life <= 0) state.announcerBanner = null;
