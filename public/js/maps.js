@@ -185,37 +185,37 @@ export const MAPS = {
   },
 
   // =========================================================================
-  // MAP 3: Thánh Địa Cây Thần (erdtree.jpg — Safe Mossy Floor + 3-Tier Sanctuary!)
+  // MAP 3: Thánh Địa Cây Thần (erdtree.jpg — Tightened Bottom Cobblestone Lane + Branching Stairs!)
   // =========================================================================
   erdtree: {
     id: 'erdtree',
     name: 'Thánh Địa Cây Thần',
     biome: 'erdtree',
     img: './assets/maps/erdtree.jpg',
-    bounds: { minX: 40, maxX: 2360 },
-    groundY: 1285,
+    bounds: { minX: 115, maxX: 2285 },
+    groundY: 1238, // Exact center of bottom cobblestone path flush with archways, ladder & stair feet!
     hasBottomVoid: false,
     lavaPit: null,
     spawnWalls: [],
-    spawnBlue: { xMin: 80,   xMax: 245,  y: 1285 },
-    spawnRed:  { xMin: 2155, xMax: 2320, y: 1285 },
+    spawnBlue: { xMin: 135,  xMax: 295,  y: 1238 },
+    spawnRed:  { xMin: 2105, xMax: 2265, y: 1238 },
     platforms: [
       // Outer Vault Roofs (left & right corners)
-      { x1: 20,   y1: 898,  x2: 496,  y2: 898,  thickness: 28 },
-      { x1: 1904, y1: 898,  x2: 2380, y2: 898,  thickness: 28 },
+      { x1: 110,  y1: 898,  x2: 496,  y2: 898,  thickness: 28 },
+      { x1: 1904, y1: 898,  x2: 2290, y2: 898,  thickness: 28 },
 
-      // Ground-to-Landing Stairs & Low Landings (smooth seamless step up from ground & quick hop to Vault Roofs!)
+      // Low Landings & Branching Stone Stairs (A/D passes straight past bottom; W+A/D climbs UP; S+A/D descends DOWN!)
       { x1: 495,  y1: 1062, x2: 710,  y2: 1062, thickness: 24, oneWay: true },
-      { x1: 540,  y1: 1062, x2: 825,  y2: 1272, thickness: 22, oneWay: true },
+      { x1: 540,  y1: 1062, x2: 795,  y2: 1238, thickness: 22, oneWay: true, branchStair: true },
       { x1: 1690, y1: 1062, x2: 1905, y2: 1062, thickness: 24, oneWay: true },
-      { x1: 1575, y1: 1272, x2: 1860, y2: 1062, thickness: 22, oneWay: true },
+      { x1: 1605, y1: 1238, x2: 1860, y2: 1062, thickness: 22, oneWay: true, branchStair: true },
 
-      // TIER 1: Central Platform & Sloped Tree-Root Bridges (easy hop from ground walls OR walk stairs OR center ladder!)
+      // TIER 1: Central Platform & Sloped Tree-Root Bridges
       { x1: 685,  y1: 1062, x2: 910,  y2: 955,  thickness: 22, oneWay: true },
       { x1: 910,  y1: 955,  x2: 1490, y2: 955,  thickness: 26 },
       { x1: 1490, y1: 955,  x2: 1715, y2: 1062, thickness: 22, oneWay: true },
 
-      // Mid-Pillar Stone Stepping Ledges (Tier 1 955 -> 795 -> Tier 3 Altar 632 = 160px easy hop alongside ladder!)
+      // Mid-Pillar Stone Stepping Ledges (Tier 1 955 -> 795 -> Tier 3 Altar 632)
       { x1: 1020, y1: 795,  x2: 1135, y2: 795,  thickness: 16, oneWay: true },
       { x1: 1265, y1: 795,  x2: 1380, y2: 795,  thickness: 16, oneWay: true },
 
@@ -232,15 +232,15 @@ export const MAPS = {
     ],
     // Exact Painted Wooden Ladders!
     ladders: [
-      { x: 1200, w: 50, topY: 955, botY: 1285, style: 'painted' },
+      { x: 1200, w: 50, topY: 955, botY: 1238, style: 'painted' },
       { x: 640,  w: 50, topY: 740, botY: 1062, style: 'painted' },
       { x: 1760, w: 50, topY: 740, botY: 1062, style: 'painted' },
       { x: 1322, w: 50, topY: 632, botY: 955,  style: 'painted' },
     ],
     // Exact Painted Waist-High Wood Barricades & Central Altar Stone
     covers: [
-      { x: 825,  y: 1247, w: 140, h: 38 },
-      { x: 1435, y: 1247, w: 140, h: 38 },
+      { x: 825,  y: 1200, w: 140, h: 38 },
+      { x: 1435, y: 1200, w: 140, h: 38 },
       { x: 1138, y: 594,  w: 124, h: 38 },
     ],
     jumpPads: [],
@@ -252,36 +252,36 @@ export const MAPS = {
       { x: 1832, y: 560,  color: '#fde68a', r: 82,  kind: 'lantern' },
       { x: 2134, y: 1022, color: '#fde68a', r: 80,  kind: 'lantern' },
     ],
-    pickupLeft:  [{ x: 640, y: 706 }, { x: 1050, y: 922 }, { x: 680, y: 1252 }, { x: 1090, y: 598 }],
-    pickupRight: [{ x: 1760, y: 706 }, { x: 1350, y: 922 }, { x: 1720, y: 1252 }, { x: 1310, y: 598 }],
+    pickupLeft:  [{ x: 640, y: 706 }, { x: 1050, y: 922 }, { x: 680, y: 1204 }, { x: 1090, y: 598 }],
+    pickupRight: [{ x: 1760, y: 706 }, { x: 1350, y: 922 }, { x: 1720, y: 1204 }, { x: 1310, y: 598 }],
   },
 
   // =========================================================================
-  // MAP 4: Cao Nguyên Hoàng Kim (altus.jpg — CENTRAL VOLCANIC LAVA CALDERA!)
+  // MAP 4: Cao Nguyên Hoàng Kim (altus.jpg — Tightened Castle Courtyard Bounds & Bunker Floor!)
   // =========================================================================
   altus: {
     id: 'altus',
     name: 'Cao Nguyên Hoàng Kim',
     biome: 'altus',
     img: './assets/maps/altus.jpg',
-    bounds: { minX: 40, maxX: 2360 },
-    groundY: 1230, // Safe solid basalt shores [0..835] & [1565..2400]
+    bounds: { minX: 220, maxX: 2180 }, // Bounded tightly inside the stone castle fortress walls!
+    groundY: 1198, // Exact level of bunker doorway floors & basalt shore walkways!
     hasBottomVoid: false,
-    lavaPit: { x1: 835, x2: 1565, deathY: 1272 }, // Falling into lava gap = INSTANT DEATH!
+    lavaPit: { x1: 815, x2: 1585, deathY: 1265 }, // Falling into lava gap = INSTANT DEATH!
     spawnWalls: [],
-    spawnBlue: { xMin: 80,   xMax: 255,  y: 1230 },
-    spawnRed:  { xMin: 2145, xMax: 2320, y: 1230 },
+    spawnBlue: { xMin: 240,  xMax: 390,  y: 1198 },
+    spawnRed:  { xMin: 2010, xMax: 2160, y: 1198 },
     platforms: [
       // Central Obsidian Stepping Island safely sitting in the middle of the Lava Pit!
-      { x1: 1035, y1: 1222, x2: 1365, y2: 1222, thickness: 48 },
+      { x1: 1055, y1: 1210, x2: 1345, y2: 1210, thickness: 48 },
 
-      // Left & Right Stone Bunker Roofs + Walkable Wooden Crate Steps alongside Bunkers (1230 -> 1125 -> 1005!)
-      { x1: 205,  y1: 1125, x2: 315,  y2: 1125, thickness: 18, oneWay: true },
-      { x1: 2085, y1: 1125, x2: 2195, y2: 1125, thickness: 18, oneWay: true },
+      // Left & Right Stone Bunker Roofs + Walkable Wooden Crate Steps alongside Bunkers (1198 -> 1110 -> 1005!)
+      { x1: 220,  y1: 1110, x2: 310,  y2: 1110, thickness: 18, oneWay: true },
+      { x1: 2090, y1: 1110, x2: 2180, y2: 1110, thickness: 18, oneWay: true },
       { x1: 295,  y1: 1005, x2: 635,  y2: 1005, thickness: 28 },
       { x1: 1765, y1: 1005, x2: 2105, y2: 1005, thickness: 28 },
 
-      // Watchtower Cross-Brace Jump Steps (Bunker Roof 1005 -> 862 -> Watchtower 720 = 143px hops alongside ladders!)
+      // Watchtower Cross-Brace Jump Steps (Bunker Roof 1005 -> 862 -> Watchtower 720)
       { x1: 390,  y1: 862,  x2: 655,  y2: 862,  thickness: 16, oneWay: true },
       { x1: 1745, y1: 862,  x2: 2010, y2: 862,  thickness: 16, oneWay: true },
 
@@ -302,16 +302,16 @@ export const MAPS = {
     ],
     // Exact Painted Vertical Wooden Ladders (5 ladders!)
     ladders: [
-      { x: 524,  w: 50, topY: 1005, botY: 1230, style: 'painted' },
+      { x: 524,  w: 50, topY: 1005, botY: 1198, style: 'painted' },
       { x: 482,  w: 50, topY: 720,  botY: 1005, style: 'painted' },
       { x: 1428, w: 50, topY: 595,  botY: 895,  style: 'painted' },
-      { x: 1876, w: 50, topY: 1005, botY: 1230, style: 'painted' },
+      { x: 1876, w: 50, topY: 1005, botY: 1198, style: 'painted' },
       { x: 1918, w: 50, topY: 720,  botY: 1005, style: 'painted' },
     ],
     // Exact Painted Waist-High Covers (Obsidian Island, Bridge Crates, Citadel Battlements!)
     covers: [
-      { x: 1085, y: 1184, w: 92,  h: 38 },
-      { x: 1223, y: 1184, w: 92,  h: 38 },
+      { x: 1085, y: 1172, w: 92,  h: 38 },
+      { x: 1223, y: 1172, w: 92,  h: 38 },
       { x: 1030, y: 857,  w: 86,  h: 38 },
       { x: 1284, y: 857,  w: 86,  h: 38 },
       { x: 1045, y: 557,  w: 125, h: 38 },

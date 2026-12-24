@@ -3,7 +3,7 @@
 import { CLASSES, HERO_SHOULDER_STAND, JUMP_VEL } from './constants.js';
 import { getMap, getPlatformYAt } from './maps.js';
 import { state } from './state.js';
-import { clamp, findTouchingLadder } from './physics.js';
+import { clamp, findTouchingLadder, findBranchStairToEnter } from './physics.js';
 import {
   triggerAttack, triggerSkillQ, triggerUltR,
   launchVanguardSpearUlt, findVanguardUltTarget,
@@ -90,6 +90,22 @@ export function updateBotAI(h, dt) {
       launchVanguardSpearUlt(h, nearestEnemy.x, nearestEnemy.y - 36);
     }
     return;
+  }
+
+  // Smart Branching Stair navigation for Bots on Erdtree!
+  h.wantStairUp = dy < -60;
+  h.wantStairDown = dy > 70;
+  if (h.onGround && !h.activeStair) {
+    if (h.wantStairUp) {
+      const stUp = findBranchStairToEnter(h, state.activeMapId, 'up');
+      if (stUp) h.activeStair = stUp;
+    } else if (h.wantStairDown) {
+      const stDown = findBranchStairToEnter(h, state.activeMapId, 'down');
+      if (stDown) {
+        h.activeStair = stDown;
+        h.y += 6;
+      }
+    }
   }
 
   // Smart Vertical Ladder Climbing when target is on a higher/lower floor!

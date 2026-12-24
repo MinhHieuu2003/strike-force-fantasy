@@ -105,6 +105,26 @@ export function findTouchingLadder(h, mapId) {
   return null;
 }
 
+// Find a branching stair (`branchStair: true`) when player stands near its bottom foot (to climb UP with W) or top mouth (to descend DOWN with S)!
+export function findBranchStairToEnter(h, mapId, mode) {
+  const map = getMap(mapId);
+  for (const p of map.platforms) {
+    if (!p.branchStair) continue;
+    const topX = p.y1 < p.y2 ? p.x1 : p.x2;
+    const topY = Math.min(p.y1, p.y2);
+    const botX = p.y1 < p.y2 ? p.x2 : p.x1;
+    const botY = Math.max(p.y1, p.y2);
+    if (mode === 'up') {
+      // Standing at bottom floor near the foot of the stairs -> W climbs straight up!
+      if (Math.abs(h.x - botX) <= 58 && Math.abs(h.y - botY) <= 24) return p;
+    } else if (mode === 'down') {
+      // Standing on top landing near the top entrance of the stairs -> S walks straight down!
+      if (Math.abs(h.x - topX) <= 68 && Math.abs(h.y - topY) <= 20) return p;
+    }
+  }
+  return null;
+}
+
 // Find exact floor Y directly underneath a point (used for dropped Hammer & pickups!)
 export function findSupportYBelow(x, y, mapId) {
   const map = getMap(mapId);
@@ -242,23 +262,61 @@ export function stepHeroPhysics(h, dt, mapId, heroes, onVanguardSlam, onJumpPad,
     }
   }
 
-  // 5. SOLID TOP SURFACE LANDING & SMOOTH SLOPE WALKING (NO phasing down through bridges!)
+  // 5. SOLID TOP SURFACE LANDING & SMOOTH SLOPE / BRANCHING STAIR WALKING!
   if (h.vy >= 0) {
     let bestPlat = null;
     let bestSurfY = Infinity;
 
-    for (const p of map.platforms) {
-      if (h.x + HERO_HALF_W * 0.6 < p.x1 || h.x - HERO_HALF_W * 0.6 > p.x2) continue;
+    // A. If currently walking UP or DOWN a branching stair (`h.activeStair`), stay cleanly locked to it until stepping off top/bottom!
+    if (h.activeStair) {
+      const st = h.activeStair;
+      const topY = Math.min(st.y1, st.y2);
+      const botY = Math.max(st.y1, st.y2);
+      if (h.x >= st.x1 - 16 && h.x <= st.x2 + 16) {
+        const stY = getPlatformYAt(st, clamp(h.x, st.x1, st.x2));
+        if (Math.abs(h.y - stY) <= 44 || (prevY <= stY + 26 && h.y >= stY - 2)) {
+          bestPlat = st;
+          bestSurfY = stY;
+          // Auto-release stair lock seamlessly upon reaching the flat top landing or flat bottom floor!
+          if ((stY <= topY + 2 && !h.wantStairDown) || (stY >= botY - 2 && !h.wantStairUp)) {
+            h.activeStair = null;
+          }
+        } else {
+          h.activeStair = null;
+        }
+      } else {
+        h.activeStair = null;
+      }
+    }
 
-      const prevSurfY = getPlatformYAt(p, clamp(prevX, p.x1, p.x2));
-      const nextSurfY = getPlatformYAt(p, clamp(h.x, p.x1, p.x2));
+    // B. Normal platforms & ramps (skip `branchStair` when walking horizontally past its base so A/D NEVER gets sucked up accidentally!)
+    if (!bestPlat) {
+      for (const p of map.platforms) {
+        if (h.x + HERO_HALF_W * 0.6 < p.x1 || h.x - HERO_HALF_W * 0.6 > p.x2) continue;
 
-      const crossedDown = prevY <= prevSurfY + 28 && h.y >= nextSurfY - 2;
-      const slopeGlue = wasOnGround && h.vy < 260 && Math.abs(prevY - prevSurfY) <= 18 && Math.abs(nextSurfY - prevY) <= 38;
+        const prevSurfY = getPlatformYAt(p, clamp(prevX, p.x1, p.x2));
+        const nextSurfY = getPlatformYAt(p, clamp(h.x, p.x1, p.x2));
 
-      if ((crossedDown || slopeGlue) && nextSurfY < bestSurfY) {
-        bestSurfY = nextSurfY;
-        bestPlat = p;
+        if (p.branchStair) {
+          const topY = Math.min(p.y1, p.y2);
+          const botY = Math.max(p.y1, p.y2);
+          // Only catch a branching stair if:
+          // - Player explicitly presses W near foot or S near top, OR
+          // - Player lands onto the middle of the stairs from mid-air (falling > 18px above bottom & > 18px below top)!
+          const midAirLand = !wasOnGround && prevY <= prevSurfY + 18 && h.y >= nextSurfY - 2 && nextSurfY > topY + 18 && nextSurfY < botY - 18;
+          if (!h.wantStairUp && !h.wantStairDown && !midAirLand) continue;
+        }
+
+        const crossedDown = prevY <= prevSurfY + 28 && h.y >= nextSurfY - 2;
+        const slopeGlue = wasOnGround && h.vy < 260 && Math.abs(prevY - prevSurfY) <= 18 && Math.abs(nextSurfY - prevY) <= 38;
+
+        if ((crossedDown || slopeGlue) && nextSurfY < bestSurfY) {
+          bestSurfY = nextSurfY;
+          bestPlat = p;
+        }
+      }
+      if (bestPlat && bestPlat.branchStair) {
+        h.activeStair = bestPlat;
       }
     }
 
@@ -267,6 +325,9 @@ export function stepHeroPhysics(h, dt, mapId, heroes, onVanguardSlam, onJumpPad,
       h.vy = 0;
       h.onGround = true;
     }
+  } else {
+    // Jumping upward detaches cleanly from branching stair
+    h.activeStair = null;
   }
 
   // 6. BOTTOM FLOOR vs ENVIRONMENTAL INSTANT-DEATH HAZARDS (Liurnia Abyss & Altus Lava Caldera!)

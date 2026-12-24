@@ -118,6 +118,9 @@ export function createHero(slot, mapId = state.activeMapId, withSpawnPrep = fals
     aimAngle: slot.team === 'blue' ? 0 : Math.PI,
     onGround: false,
     onLadder: false,
+    activeStair: null,
+    wantStairUp: false,
+    wantStairDown: false,
     climbPhase: 0,
     crouching: false,
     blocking: false,
@@ -249,8 +252,8 @@ export function resetMatchWorld(slots, mode, mapId, durationMin) {
     } else if (map.id === 'altus') {
       state.heroes[0].x = 520; state.heroes[0].y = 1005;
       if (state.heroes[1]) { state.heroes[1].x = 400; state.heroes[1].y = 1005; }
-      if (state.heroes[2]) { state.heroes[2].x = 1150; state.heroes[2].y = 1222; }
-      if (state.heroes[3]) { state.heroes[3].x = 1280; state.heroes[3].y = 1222; }
+      if (state.heroes[2]) { state.heroes[2].x = 1150; state.heroes[2].y = 1210; }
+      if (state.heroes[3]) { state.heroes[3].x = 1280; state.heroes[3].y = 1210; }
     } else if (map.id === 'erdtree') {
       state.heroes[0].x = 640; state.heroes[0].y = 1062;
       if (state.heroes[1]) { state.heroes[1].x = 540; state.heroes[1].y = 1062; }

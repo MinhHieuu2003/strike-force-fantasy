@@ -18,7 +18,7 @@ import { audio } from './audio.js';
 import { state, pushNetEvent, spawnPickupOnSide } from './state.js';
 import {
   clamp, rectHitPoint, getHeadPos, getBodyBox,
-  hitTerrainSegment, findTouchingLadder, findSupportYBelow, stepHeroPhysics,
+  hitTerrainSegment, findTouchingLadder, findBranchStairToEnter, findSupportYBelow, stepHeroPhysics,
 } from './physics.js';
 
 export function isPracticeInfiniteRes(h) {
@@ -1102,6 +1102,9 @@ export function applyPlayerControl(h, inp, dt) {
     }
 
     if (h.onLadder) {
+      h.activeStair = null;
+      h.wantStairUp = false;
+      h.wantStairDown = false;
       h.crouching = false;
       h.vx = ((inp.moveR ? 1 : 0) - (inp.moveL ? 1 : 0)) * 185;
       h.vy = inp.up ? -325 : (inp.crouch ? 345 : 0);
@@ -1111,15 +1114,48 @@ export function applyPlayerControl(h, inp, dt) {
         playSfx('jump');
       }
     } else {
-      h.crouching = !!inp.crouch && h.onGround && h.swordSpinTimer <= 0;
+      h.wantStairUp = !!inp.up;
+      h.wantStairDown = !!inp.crouch;
+
+      // Branching Stair Engagement:
+      // - Holding W at the foot of stairs engages climbing UP cleanly (without bouncing!)
+      // - Holding S at the top entrance of stairs engages walking DOWN cleanly (so you don't stay stuck on the flat landing!)
+      let enteredStairViaUp = false;
+      if (h.onGround && !h.activeStair && h.swordSpinTimer <= 0 && !h.spearUltAiming) {
+        if (inp.up) {
+          const stUp = findBranchStairToEnter(h, state.activeMapId, 'up');
+          if (stUp) {
+            h.activeStair = stUp;
+            // Nudge 8px up the stair direction so hero immediately steps smoothly onto the ramp!
+            const upDir = stUp.y1 < stUp.y2 ? -1 : 1;
+            h.x += upDir * 8;
+            enteredStairViaUp = true;
+          }
+        } else if (inp.crouch) {
+          const stDown = findBranchStairToEnter(h, state.activeMapId, 'down');
+          if (stDown) {
+            h.activeStair = stDown;
+            const downDir = stDown.y1 < stDown.y2 ? 1 : -1;
+            h.x += downDir * 10;
+            h.y += 6;
+          }
+        }
+      }
+
+      h.crouching = !!inp.crouch && h.onGround && !h.activeStair && h.swordSpinTimer <= 0;
       const spearBoost = (h.cls === 'vanguard' && wId === 'spear' && h.qEmpowerTimer > 0) ? 1.38 : 1.0;
       const baseSpd = (h.swordSpinTimer > 0 ? 295 : (h.crouching ? 112 : ((h.blocking || h.spearUltAiming) ? 132 : 325))) * spearBoost;
       const spd = baseSpd * (h.slow > 0 ? 0.58 : 1.0);
       if (inp.moveL) h.vx = -spd;
       else if (inp.moveR) h.vx = spd;
-      else h.vx *= Math.pow(0.0008, dt);
+      else if (h.activeStair && (inp.up || inp.crouch)) {
+        // Pure W walks smoothly UP the stairs; pure S walks smoothly DOWN the stairs!
+        const upDir = h.activeStair.y1 < h.activeStair.y2 ? -1 : 1;
+        h.vx = (inp.up ? upDir : -upDir) * (spd * 0.86);
+      } else h.vx *= Math.pow(0.0008, dt);
 
-      if ((inp.spaceJump || inp.up) && h.onGround) {
+      if ((inp.spaceJump || (inp.up && !enteredStairViaUp && !h.activeStair)) && h.onGround) {
+        h.activeStair = null;
         h.vy = JUMP_VEL;
         h.onGround = false;
         h.squashX = 0.86; h.squashY = 1.14;
@@ -1295,7 +1331,7 @@ export function updateHero(h, dt, updateBotAI) {
     if (h.downedTimer <= 0 && !state.matchOver) {
       const def = CLASSES[h.cls];
       const sp = h.team === 'blue' ? map.spawnBlue : map.spawnRed;
-      h.downed = false; h.hazardDead = false; h.onLadder = false;
+      h.downed = false; h.hazardDead = false; h.onLadder = false; h.activeStair = null;
       // Preserve Cleric's permanent +20 maxHp per kill bonus across respawns!
       h.maxHp = def.maxHp + (h.cls === 'cleric' ? (h.bonusMaxHp || 0) : 0);
       h.hp = h.maxHp;
