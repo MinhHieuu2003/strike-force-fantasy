@@ -394,7 +394,7 @@ export function updateSummons(dt, api) {
 
           // Pierce straight through ALL terrain, walls & roofs!
           state.heroes.forEach(en => {
-            if (en.team === s.team || en.downed || en.spawnPrepTimer <= 0) return;
+            if (en.team === s.team || en.downed || en.spawnPrepTimer > 0) return;
             const dxE = en.x - curMouthX, dyE = (en.y - 34) - curMouthY;
             const distE = Math.hypot(dxE, dyE);
             if (distE > coneLen) return;
@@ -410,7 +410,7 @@ export function updateSummons(dt, api) {
             const firstHit = !s.iceBreathFrozenIds.has(en.id);
             if (firstHit) {
               s.iceBreathFrozenIds.add(en.id);
-              en.freeze = Math.max(en.freeze, 1.25); // 100% Guaranteed Freeze!
+              en.freeze = Math.max(en.freeze, 1.35); // 100% Guaranteed Freeze!
               api.playSfx('freeze');
               api.spawnParticles(en.x, en.y - 34, 14, '#bae6fd', 140, 4.0, 50);
             }
