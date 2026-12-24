@@ -1,180 +1,196 @@
-// Tactical 4-Class Bot AI (v7 — Abyss/Lava Hazard-Aware + New Vanguard 3-Weapon Q/R Kits!)
+// Autonomous Bot AI (v8 — Ladder Climbing, Hazard Gap Jumping & Updated v8 Vanguard/Mage/Archer/Cleric Skills!)
 
-import { CLASSES, JUMP_VEL } from './constants.js';
-import { getMap } from './maps.js';
+import { CLASSES, HERO_SHOULDER_STAND, JUMP_VEL } from './constants.js';
+import { getMap, getPlatformYAt } from './maps.js';
 import { state } from './state.js';
-import { hitTerrainSegment } from './physics.js';
-import { triggerAttack, triggerSkillQ, triggerUltR, launchVanguardSpearUlt } from './combat.js';
+import { clamp, findTouchingLadder } from './physics.js';
+import {
+  triggerAttack, triggerSkillQ, triggerUltR,
+  launchVanguardSpearUlt, findVanguardUltTarget,
+} from './combat.js';
 
-// Check if stepping ahead leads into a chasm gap / abyss / lava pit!
-function hasSolidAhead(h, dir, map) {
-  const probeX = h.x + dir * 56;
+function hasSolidAhead(x, y, mapId) {
+  const map = getMap(mapId);
   for (const p of map.platforms) {
-    if (probeX >= p.x1 && probeX <= p.x2 && p.y1 >= h.y - 60) return true;
+    if (x >= p.x1 && x <= p.x2) {
+      const sy = getPlatformYAt(p, x);
+      if (Math.abs(sy - y) < 85) return true;
+    }
   }
   if (!map.hasBottomVoid) {
-    if (!map.lavaPit) return true;
-    if (probeX <= map.lavaPit.x1 - 20 || probeX >= map.lavaPit.x2 + 20) return true;
+    if (map.lavaPit && x > map.lavaPit.x1 && x < map.lavaPit.x2) return false;
+    if (Math.abs(map.groundY - y) < 60) return true;
   }
   return false;
 }
 
 export function updateBotAI(h, dt) {
-  if (h.downed || h.stun > 0 || h.freeze > 0 || state.matchOver) return;
-
   if (h.spawnPrepTimer > 0) {
-    h.vx = 0;
-    if (!h.aiPickedSpawnWeapon && h.spawnPrepTimer < 3.6) {
-      h.aiPickedSpawnWeapon = true;
+    if (!h.aiPickedSpawnWeapon) {
       h.weaponIdx = Math.floor(Math.random() * CLASSES[h.cls].weapons.length);
+      h.aiPickedSpawnWeapon = true;
     }
+    h.vx = 0; h.blocking = false; h.crouching = false;
     return;
   }
 
+  if (h.downed || h.stun > 0 || h.freeze > 0 || h.rollTimer > 0 || h.leapActive || h.swordDashTimer > 0 || state.matchOver) {
+    if (h.stun > 0) h.vx = 0;
+    return;
+  }
   if (state.playMode === 'practice' && !state.practiceOpts.botFight) {
-    h.vx *= 0.8;
+    h.vx *= 0.85;
+    h.blocking = false;
+    h.crouching = false;
+    h.onLadder = false;
     return;
   }
 
-  const map = getMap(state.activeMapId);
   h.aiThink -= dt;
   h.aiJumpCd = Math.max(0, h.aiJumpCd - dt);
 
-  const wantOrb = h.hp < h.maxHp * 0.65
-    ? state.healthPickups.find(pk => pk.active && Math.hypot(pk.x - h.x, pk.y - h.y) < 520)
-    : null;
-
-  const foes = state.heroes.filter(o =>
-    o.team !== h.team &&
-    !o.downed &&
-    o.spawnPrepTimer <= 0 &&
-    !(o.cls === 'archer' && o.stealthMode === 'invisible' && o.marked <= 0)
+  const enemies = state.heroes.filter(e =>
+    e.team !== h.team && !e.downed && e.spawnPrepTimer <= 0 &&
+    !(e.cls === 'archer' && e.stealthMode === 'invisible' && e.marked <= 0)
   );
-  const allies = state.heroes.filter(o => o.team === h.team && o !== h && !o.hazardDead);
-  const nearestFoe = foes.reduce((b, c) =>
-    !b || Math.hypot(c.x - h.x, c.y - h.y) < Math.hypot(b.x - h.x, b.y - h.y) ? c : b
-  , null);
+  const allies = state.heroes.filter(a => a.team === h.team && a !== h && !a.hazardDead);
+  const nearestEnemy = enemies.sort((a, b) => Math.hypot(a.x - h.x, a.y - h.y) - Math.hypot(b.x - h.x, b.y - h.y))[0];
 
-  if (!nearestFoe && !wantOrb) {
-    h.vx *= 0.85;
-    return;
-  }
+  if (!nearestEnemy) { h.vx *= 0.85; h.onLadder = false; return; }
 
-  if (h.cls === 'cleric') {
-    const downedAlly = allies.find(a => a.downed);
-    const lowAlly = allies.find(a => !a.downed && a.hp < a.maxHp * 0.55);
-    if (h.cdR <= 0 && h.hp > h.maxHp * 0.42 && (downedAlly || lowAlly)) {
-      const t = downedAlly || lowAlly;
-      triggerUltR(h, t.x, t.y - 36);
+  const dx = nearestEnemy.x - h.x;
+  const dy = nearestEnemy.y - h.y;
+  const dist = Math.hypot(dx, dy);
+  const shoulderY = h.y - HERO_SHOULDER_STAND;
+  h.aimAngle = Math.atan2((nearestEnemy.y - 36) - shoulderY, nearestEnemy.x - h.x);
+  if (h.swordSpinTimer <= 0) h.facing = dx >= 0 ? 1 : -1;
+
+  // Pick up dropped Hammer if Vanguard has one lying nearby!
+  let moveTargetX = nearestEnemy.x;
+  if (h.cls === 'vanguard' && state.droppedHammers && state.droppedHammers.length > 0) {
+    const myHam = state.droppedHammers.find(dh => dh.ownerId === h.id);
+    if (myHam && Math.hypot(myHam.x - h.x, myHam.y - h.y) < 380) {
+      moveTargetX = myHam.x;
     }
   }
 
-  const moveTargetX = wantOrb ? wantOrb.x : nearestFoe.x;
-  const moveTargetY = wantOrb ? wantOrb.y : nearestFoe.y;
-  const dxMove = moveTargetX - h.x;
-  const dyMove = moveTargetY - h.y;
-  const dxFoe = nearestFoe ? nearestFoe.x - h.x : dxMove;
-  const distFoe = nearestFoe ? Math.hypot(dxFoe, (nearestFoe.y - 36) - (h.y - 36)) : 999;
-
-  if (nearestFoe) {
-    const aimOff = h.cls === 'archer' && Math.random() < 0.30 ? -52 : -36;
-    h.aimAngle = Math.atan2((nearestFoe.y + aimOff) - (h.y - 36), nearestFoe.x - h.x);
-    h.facing = Math.cos(h.aimAngle) >= 0 ? 1 : -1;
+  // Low HP bots prioritize health pickup!
+  if (h.hp < h.maxHp * 0.55) {
+    const activePks = state.healthPickups.filter(pk => pk.active).sort((a, b) => Math.hypot(a.x - h.x, a.y - h.y) - Math.hypot(b.x - h.x, b.y - h.y));
+    if (activePks[0] && Math.hypot(activePks[0].x - h.x, activePks[0].y - h.y) < 520) {
+      moveTargetX = activePks[0].x;
+    }
   }
 
-  // Handle Vanguard bot charging Hold-R Spear Ult
+  // Handle Vanguard Spear Hold-R Charging
   if (h.cls === 'vanguard' && h.spearUltAiming) {
-    h.vx *= 0.7;
-    h.spearUltCharge = Math.min(1, h.spearUltCharge + dt * 0.85);
-    const needCharge = Math.min(1, Math.max(0.25, (distFoe - 240) / 860));
-    if (h.spearUltCharge >= needCharge && nearestFoe) {
-      launchVanguardSpearUlt(h, nearestFoe.x, nearestFoe.y - 36);
+    h.spearUltCharge = Math.min(1.0, h.spearUltCharge + dt * 0.9);
+    const reqCharge = clamp((dist - CLASSES.vanguard.spearMinRange) / (CLASSES.vanguard.spearMaxRange - CLASSES.vanguard.spearMinRange), 0.15, 0.9);
+    if (h.spearUltCharge >= reqCharge || h.spearUltCharge >= 0.95) {
+      launchVanguardSpearUlt(h, nearestEnemy.x, nearestEnemy.y - 36);
     }
     return;
   }
 
-  const prefDist = wantOrb ? 0 : (h.cls === 'vanguard' ? (h.weaponIdx === 1 ? 130 : 62) : (h.cls === 'cleric' ? 270 : (h.cls === 'mage' ? 350 : 450)));
-  h.blocking = false;
-  h.crouching = false;
-
-  if (h.rollTimer <= 0 && !h.leapActive && h.swordDashTimer <= 0) {
-    let moveDir = 0;
-    const dCheck = wantOrb ? Math.abs(dxMove) : distFoe;
-    if (dCheck > prefDist + 55) moveDir = Math.sign(dxMove);
-    else if (!wantOrb && dCheck < prefDist - 70 && h.swordSpinTimer <= 0) moveDir = -Math.sign(dxFoe);
-    else if (!wantOrb && h.cls === 'archer' && h.cdStealth <= 0 && distFoe > 280) {
-      moveDir = 0;
-      h.crouching = true;
-    } else {
-      if (h.aiThink <= 0) {
-        h.aiStrafeDir = Math.random() < 0.5 ? -1 : 1;
-        h.aiThink = 0.8 + Math.random() * 1.1;
-      }
-      moveDir = h.aiStrafeDir * 0.55;
+  // Smart Vertical Ladder Climbing when target is on a higher/lower floor!
+  const lad = findTouchingLadder(h, state.activeMapId);
+  if (lad && Math.abs(dy) > 95) {
+    if (dy < -85 && h.y > lad.topY + 6) {
+      h.onLadder = true;
+      h.vx = 0;
+      h.vy = -250;
+      return;
+    } else if (dy > 95 && h.y < lad.botY - 6) {
+      h.onLadder = true;
+      h.vx = 0;
+      h.vy = 260;
+      return;
     }
+  } else if (h.onLadder) {
+    h.onLadder = false;
+  }
 
-    if (h.cls === 'vanguard' && h.swordSpinTimer <= 0 && h.res > 15 && state.projectiles.some(p => p.team !== h.team && Math.hypot(p.x - h.x, p.y - (h.y - 36)) < 160)) {
-      h.blocking = true;
-    }
+  if (h.aiThink <= 0) {
+    h.aiThink = 0.35 + Math.random() * 0.35;
+    if (Math.random() < 0.25) h.aiStrafeDir *= -1;
+  }
 
-    // Hazard-aware jumping over Liurnia Abyss gaps & Altus Lava Pit!
-    const stepDir = Math.sign(moveDir || h.facing);
-    const dangerAhead = moveDir !== 0 && !hasSolidAhead(h, stepDir, map);
+  const desiredDist = h.cls === 'vanguard' ? (h.weaponIdx === 1 ? 125 : 68) : (h.cls === 'archer' ? 370 : (h.cls === 'cleric' ? 250 : 320));
+  const moveSpd = (h.cls === 'vanguard' && h.qEmpowerTimer > 0) ? 380 : (h.swordSpinTimer > 0 ? 275 : (h.slow > 0 ? 170 : 260));
+  const toTarget = moveTargetX - h.x;
+  let desiredDir = 0;
+  if (Math.abs(moveTargetX - nearestEnemy.x) > 40) {
+    desiredDir = Math.sign(toTarget);
+  } else if (dist > desiredDist + 45) {
+    desiredDir = Math.sign(dx);
+  } else if (dist < desiredDist - 55) {
+    desiredDir = -Math.sign(dx);
+  } else {
+    desiredDir = h.aiStrafeDir * 0.5;
+  }
 
-    h.vx = moveDir * (h.crouching ? 95 : (h.blocking ? 120 : 280)) * (h.slow > 0 ? 0.58 : 1.0);
-
-    if (h.onGround && h.aiJumpCd <= 0) {
-      const wallAhead = map.spawnWalls.find(w =>
-        Math.abs((w.x + w.w * 0.5) - (h.x + stepDir * 40)) < 44 &&
-        Math.abs(h.y - (w.y + w.h)) < 48
-      );
-      if (dangerAhead || wallAhead || (dyMove < -80 && Math.random() < 0.09) || Math.random() < 0.01) {
+  // Hazard gap check for Liurnia abyss & Altus lava pit!
+  if (h.onGround && Math.abs(desiredDir) > 0.1) {
+    const probeX = h.x + Math.sign(desiredDir) * 58;
+    if (!hasSolidAhead(probeX, h.y, state.activeMapId)) {
+      if (h.aiJumpCd <= 0) {
         h.vy = JUMP_VEL;
         h.onGround = false;
-        h.aiJumpCd = dangerAhead ? 0.45 : 0.9;
+        h.aiJumpCd = 1.1;
+      } else {
+        desiredDir = -Math.sign(desiredDir);
       }
     }
   }
 
-  if (!nearestFoe) return;
-  const clearLOS = !hitTerrainSegment(h.x, h.y - 36, nearestFoe.x, nearestFoe.y - 36, state.activeMapId);
+  h.vx = desiredDir * moveSpd;
+  h.crouching = false;
+
+  if (h.onGround && h.aiJumpCd <= 0 && ((dy < -75 && Math.random() < 0.16) || Math.random() < 0.015)) {
+    h.vy = JUMP_VEL; h.onGround = false; h.aiJumpCd = 1.25;
+  }
 
   if (h.cls === 'vanguard') {
     const wId = CLASSES.vanguard.weapons[h.weaponIdx].id;
-    if (wId === 'sword') {
-      if (h.cdQ <= 0 && distFoe > 90 && distFoe < 240 && Math.abs(nearestFoe.y - h.y) < 60 && hasSolidAhead(h, h.facing, map)) {
-        triggerSkillQ(h);
-      }
-      if (h.cdR <= 0 && distFoe < 155 && Math.random() < 0.04) triggerUltR(h, nearestFoe.x, nearestFoe.y);
-      if (distFoe < 84 && h.res >= 10) triggerAttack(h);
-    } else if (wId === 'spear') {
-      if (h.cdQ <= 0 && distFoe < 200) triggerSkillQ(h);
-      const lowFoe = foes.find(f => (f.hp / f.maxHp) < 0.22 && Math.hypot(f.x - h.x, f.y - h.y) < 1000);
-      const spearTgt = lowFoe || nearestFoe;
-      if (h.cdR <= 0 && distFoe > 220 && distFoe < 920 && Math.random() < 0.028) {
-        h.aimAngle = Math.atan2((spearTgt.y - 36) - (h.y - 36), spearTgt.x - h.x);
-        triggerUltR(h, spearTgt.x, spearTgt.y);
-      }
-      if (distFoe < 168 && h.res >= 10) triggerAttack(h);
-    } else if (wId === 'hammer') {
-      if (h.cdR <= 0 && distFoe > 120 && distFoe <= CLASSES.vanguard.ultRange && Math.random() < 0.028) {
-        triggerUltR(h, nearestFoe.x, nearestFoe.y);
-      }
-      if (distFoe < 120 && h.res >= 10) triggerAttack(h);
+    h.blocking = dist < 240 && dist > 110 && h.res > 25 && h.swordSpinTimer <= 0 && Math.random() < 0.35;
+    if (h.cdQ <= 0) {
+      if (wId === 'sword' && dist < 210 && dist > 65) triggerSkillQ(h);
+      else if (wId === 'spear' && dist < 280) triggerSkillQ(h);
+      else if (wId === 'hammer' && dist < 310 && dist > 95) triggerSkillQ(h);
     }
+    if (h.cdR <= 0) {
+      if (wId === 'sword' && dist < 130) {
+        triggerUltR(h, nearestEnemy.x, nearestEnemy.y - 36);
+      } else if (wId === 'spear' && dist < CLASSES.vanguard.spearMaxRange && dist > 120) {
+        triggerUltR(h, nearestEnemy.x, nearestEnemy.y - 36);
+      } else if (wId === 'hammer' && dist < CLASSES.vanguard.ultRange && dist > 110 && findVanguardUltTarget(h, nearestEnemy.x, nearestEnemy.y - 36)) {
+        triggerUltR(h, nearestEnemy.x, nearestEnemy.y - 36);
+      }
+    }
+    if (dist < (wId === 'spear' ? 168 : 115) && Math.abs(dy) < 75 && !h.blocking && h.swordSpinTimer <= 0) triggerAttack(h);
   } else if (h.cls === 'mage') {
-    if (h.cdQ <= 0 && distFoe < 130 && h.res >= 30) { h.facing = -Math.sign(dxFoe) || 1; triggerSkillQ(h); }
-    if (h.cdR <= 0 && h.res >= 60 && distFoe < 720 && Math.random() < 0.015) triggerUltR(h, nearestFoe.x, nearestFoe.y);
-    if (distFoe < 680 && clearLOS && h.res >= 8 && Math.random() < 0.13) triggerAttack(h);
+    if (dist < 130 && h.cdQ <= 0 && h.res >= 25) triggerSkillQ(h, { dx: -Math.sign(dx), dy: -0.4 });
+    if (dist < 490 && h.cdR <= 0 && h.res >= 50 && Math.random() < 0.04) triggerUltR(h, nearestEnemy.x, nearestEnemy.y - 30);
+    if (dist < 510 && h.res >= 5) triggerAttack(h);
   } else if (h.cls === 'archer') {
-    if (h.cdQ <= 0 && distFoe < 135 && hasSolidAhead(h, h.facing, map)) triggerSkillQ(h);
-    if (h.cdR <= 0 && distFoe < 1100 && Math.random() < 0.022) triggerUltR(h, nearestFoe.x, nearestFoe.y);
-    if (distFoe < 780 && clearLOS && h.res >= 12 && Math.random() < 0.12) {
-      if (h.weaponIdx === 0) triggerAttack(h, 0.78 + Math.random() * 0.22);
-      else triggerAttack(h);
+    if (dist < 145 && h.cdQ <= 0) triggerSkillQ(h);
+    if (dist < 580 && h.cdR <= 0 && Math.random() < 0.03) triggerUltR(h);
+    if (dist < 620) {
+      if (h.weaponIdx === 0 && h.longAmmo > 0 && h.longReload <= 0 && h.attackCd <= 0) {
+        triggerAttack(h, 0.55 + Math.random() * 0.4);
+      } else {
+        triggerAttack(h);
+      }
     }
   } else if (h.cls === 'cleric') {
-    if (h.cdQ <= 0 && h.res >= 30 && distFoe < 260) triggerSkillQ(h);
-    if (distFoe < 540 && clearLOS && h.res >= 12 && Math.random() < 0.1) triggerAttack(h);
+    const downedAlly = allies.find(a => a.downed);
+    const critAlly = allies.find(a => !a.downed && a.hp < a.maxHp * 0.42);
+    if ((downedAlly || critAlly) && h.cdR <= 0 && h.hp > 65) {
+      const target = downedAlly || critAlly;
+      triggerUltR(h, target.x, target.y - 36);
+    }
+    const hurtNear = allies.find(a => !a.downed && a.hp < a.maxHp * 0.72 && Math.hypot(a.x - h.x, a.y - h.y) < 180);
+    if ((hurtNear || h.hp < h.maxHp * 0.65) && h.cdQ <= 0 && h.res >= 25) triggerSkillQ(h);
+    if (dist < 460 && h.res >= 5) triggerAttack(h);
   }
 }

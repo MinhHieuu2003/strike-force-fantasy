@@ -1,6 +1,7 @@
-// Smooth Low-Latency WebSocket Multiplayer Sync (v7 — 30Hz Snapshots + 60/144fps Interpolation)
+// Smooth Low-Latency WebSocket Multiplayer Sync (v8 — Syncs Ladders, Dropped Hammers, Cleric Permanent HP & Flat Shockwaves!)
 
-import { GROUND_Y, HERO_SHOULDER_STAND, HERO_SHOULDER_CROUCH } from './constants.js';
+import { HERO_SHOULDER_STAND, HERO_SHOULDER_CROUCH } from './constants.js';
+import { getMap } from './maps.js';
 import { state, isRoomHost } from './state.js';
 import { audio } from './audio.js';
 import { finishMatch } from './combat.js';
@@ -105,9 +106,12 @@ export function buildWorldSnapshot() {
       f: h.facing,
       a: +(h.aimAngle.toFixed(2)),
       g: h.onGround ? 1 : 0,
+      ld: h.onLadder ? 1 : 0,
       cr: h.crouching ? 1 : 0,
       bl: h.blocking ? 1 : 0,
       hp: Math.round(h.hp),
+      mhp: Math.round(h.maxHp),
+      bhp: h.bonusMaxHp || 0,
       rs: Math.round(h.res),
       k: h.kills, d: h.deaths, as: h.assists,
       cq: +(h.cdQ.toFixed(1)), cr2: +(h.cdR.toFixed(1)), cs: +(h.cdStealth.toFixed(1)),
@@ -118,6 +122,7 @@ export function buildWorldSnapshot() {
       sua: h.spearUltAiming ? 1 : 0,
       suc: +(h.spearUltCharge.toFixed(2)),
       sta: +(h.spearThrowAnim.toFixed(2)),
+      ha: h.hammerAway ? 1 : 0,
       cb: h.chargingBow ? 1 : 0, bc: +(h.bowCharge.toFixed(2)),
       la: h.longAmmo, lr: +(h.longReload.toFixed(1)),
       xa: h.xbowAmmo, xr: +(h.xbowReload.toFixed(1)),
@@ -134,6 +139,7 @@ export function buildWorldSnapshot() {
       vx: Math.round(p.vx), vy: Math.round(p.vy),
       g: p.gravity || 0, r: p.r, c: p.color,
     })),
+    dh: (state.droppedHammers || []).map(d => ({ o: d.ownerId, x: Math.round(d.x), y: Math.round(d.y), a: +(d.angle || 0.35).toFixed(2), l: +(d.life.toFixed(1)) })),
     hc: state.healCircles.map(c => ({ team: c.team, x: Math.round(c.x), y: Math.round(c.y), r: c.r, life: +(c.life.toFixed(1)) })),
     bz: state.blizzardZones.map(b => ({ team: b.team, x: Math.round(b.x), halfW: b.halfW, cloudY: b.cloudY || 220, life: +(b.life.toFixed(2)) })),
     ts: state.thunderStrikes.map(t => ({ x: Math.round(t.x), cloudY: t.cloudY || 180, delay: +(t.delay.toFixed(2)), struck: t.struck, flashLife: +(t.flashLife.toFixed(2)) })),
@@ -150,6 +156,7 @@ export function applyWorldSnapshot(snap) {
     finishMatch(state.scoreBlue > state.scoreRed ? 'blue' : (state.scoreRed > state.scoreBlue ? 'red' : 'draw'));
   }
 
+  const map = getMap(state.activeMapId);
   let hudNeedsRebuild = false;
 
   snap.h.forEach(sh => {
@@ -188,9 +195,12 @@ export function applyWorldSnapshot(snap) {
     local.weaponLocked = !!sh.wl;
     local.spawnPrepTimer = sh.sp;
     local.onGround = !!sh.g;
+    local.onLadder = !!sh.ld;
     local.crouching = !!sh.cr;
     local.blocking = !!sh.bl;
     local.hp = sh.hp;
+    if (sh.mhp) local.maxHp = sh.mhp;
+    local.bonusMaxHp = sh.bhp || 0;
     local.res = sh.rs;
     local.kills = sh.k; local.deaths = sh.d; local.assists = sh.as;
     local.cdQ = sh.cq; local.cdR = sh.cr2; local.cdStealth = sh.cs;
@@ -201,6 +211,7 @@ export function applyWorldSnapshot(snap) {
     local.spearUltAiming = !!sh.sua;
     local.spearUltCharge = sh.suc || 0;
     local.spearThrowAnim = sh.sta || 0;
+    local.hammerAway = !!sh.ha;
     local.chargingBow = !!sh.cb; local.bowCharge = sh.bc;
     local.longAmmo = sh.la; local.longReload = sh.lr;
     local.xbowAmmo = sh.xa; local.xbowReload = sh.xr;
@@ -220,6 +231,9 @@ export function applyWorldSnapshot(snap) {
   state.projectiles = (snap.pr || []).map(p => ({
     kind: p.k, x: p.x, y: p.y, vx: p.vx, vy: p.vy, gravity: p.g, r: p.r, color: p.c,
   }));
+  state.droppedHammers = (snap.dh || []).map(d => ({
+    ownerId: d.o, x: d.x, y: d.y, angle: d.a, life: d.l,
+  }));
   state.healCircles = snap.hc || [];
   state.thunderStrikes = snap.ts || [];
   state.healthPickups = snap.pk || [];
@@ -228,11 +242,11 @@ export function applyWorldSnapshot(snap) {
   state.blizzardZones = incomingBliz.map((b, idx) => {
     const existing = state.blizzardZones[idx];
     const cloudY = b.cloudY || 220;
-    const flakes = existing && existing.flakes ? existing.flakes : Array.from({ length: 64 }, () => ({
+    const flakes = existing && existing.flakes ? existing.flakes : Array.from({ length: 68 }, () => ({
       ox: (Math.random() - 0.5) * b.halfW * 2,
-      y: cloudY + Math.random() * (GROUND_Y - cloudY),
+      y: cloudY + Math.random() * (map.groundY - cloudY),
       sp: 310 + Math.random() * 240,
-      sz: 3.5 + Math.random() * 4.5,
+      sz: 4.0 + Math.random() * 4.5,
       rot: Math.random() * Math.PI * 2,
     }));
     return { ...b, cloudY, flakes };
@@ -242,7 +256,7 @@ export function applyWorldSnapshot(snap) {
     if (ev.t === 'sfx') {
       audio.play(ev.n);
     } else if (ev.t === 'txt') {
-      state.floatingTexts.push({ x: ev.x, y: ev.y, vy: -46, text: ev.s, color: ev.c, size: ev.sz, life: 1.08, maxLife: 1.08 });
+      state.floatingTexts.push({ x: ev.x, y: ev.y, vy: -46, text: ev.s, color: ev.c, size: ev.sz, life: 1.05, maxLife: 1.05 });
     } else if (ev.t === 'pt') {
       for (let i = 0; i < ev.n; i++) {
         const a = Math.random() * Math.PI * 2;
@@ -254,7 +268,7 @@ export function applyWorldSnapshot(snap) {
         });
       }
     } else if (ev.t === 'sw') {
-      state.shockwaves.push({ x: ev.x, y: ev.y, r: ev.r, maxR: ev.maxR, color: ev.color, life: ev.life, maxLife: ev.maxLife, arc: ev.arc, dir: ev.dir });
+      state.shockwaves.push({ x: ev.x, y: ev.y, r: ev.r, maxR: ev.maxR, flat: !!ev.flat, color: ev.color, life: ev.life, maxLife: ev.maxLife });
     } else if (ev.t === 'arc') {
       state.lightningArcs.push({
         pts: ev.pts.map(([x, y]) => ({ x, y })),
@@ -283,6 +297,7 @@ export function applyWorldSnapshot(snap) {
 
 export function stepClientInterpolation(dt) {
   const blend = Math.min(1, dt * 18);
+  const map = getMap(state.activeMapId);
 
   state.heroes.forEach(h => {
     h.netTargetX += h.vx * dt * 0.45;
@@ -303,7 +318,9 @@ export function stepClientInterpolation(dt) {
       h.aimAngle += diff * Math.min(1, dt * 16);
     }
 
-    if (Math.abs(h.vx) > 22 && h.onGround && h.rollTimer <= 0 && h.spawnPrepTimer <= 0 && h.swordDashTimer <= 0) {
+    if (h.onLadder && Math.abs(h.vy) > 10) {
+      h.climbPhase = (h.climbPhase || 0) + dt * 9;
+    } else if (Math.abs(h.vx) > 22 && h.onGround && h.rollTimer <= 0 && h.spawnPrepTimer <= 0 && h.swordDashTimer <= 0) {
       h.runPhase += dt * (Math.abs(h.vx) * 0.056);
     }
     if (h.spawnPrepTimer > 0) h.spawnPrepTimer = Math.max(0, h.spawnPrepTimer - dt);
@@ -326,7 +343,7 @@ export function stepClientInterpolation(dt) {
       fl.y += fl.sp * dt;
       fl.ox -= 75 * dt;
       fl.rot += dt * 3.5;
-      if (fl.y > GROUND_Y) fl.y = cloudY + Math.random() * 28;
+      if (fl.y > map.groundY) fl.y = cloudY + Math.random() * 28;
       if (fl.ox < -bz.halfW) fl.ox = bz.halfW;
     });
   });

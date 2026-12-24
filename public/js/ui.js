@@ -5,7 +5,7 @@ import { MAP_LIST, getMap } from './maps.js';
 import { audio } from './audio.js';
 import { state, isRoomHost, resetMatchWorld } from './state.js';
 import { sendWS } from './net.js';
-import { isPracticeInfiniteRes, addText } from './combat.js';
+import { isPracticeInfiniteRes } from './combat.js';
 
 let resizeCanvasRef = null;
 
@@ -124,14 +124,11 @@ export function requestWeaponSelect(idx) {
   const maxW = CLASSES[h.cls].weapons.length;
   if (idx < 0 || idx >= maxW) return;
 
-  if (h.weaponLocked && state.playMode === '3v3') {
-    addText(h.x, h.y - 82, '🔒 Đổi vũ khí khi hồi sinh tại cứ điểm!', '#fbbf24', 11.5);
-    return;
-  }
+  if (h.weaponLocked && state.playMode === '3v3') return;
 
   h.weaponIdx = idx;
   h.chargingBow = false; h.bowCharge = 0; h.bowStaminaSpent = 0;
-  h.spearUltAiming = false; h.spearUltCharge = 0; h.swordSpinTimer = 0; h.swordDashTimer = 0; h.qEmpowerTimer = 0;
+  h.spearUltAiming = false; h.spearUltCharge = 0; h.swordSpinTimer = 0; h.swordDashTimer = 0; h.qEmpowerTimer = 0; h.hammerAway = false;
   if (state.onlineConnected && !isRoomHost()) {
     state.desiredWeaponIdx = idx;
   }
@@ -184,7 +181,7 @@ export function rebuildGameHUD() {
     const displayName = dyn.name || sk.name;
     const displayColor = dyn.color || sk.color;
     const isPassive = !!(sk.passive || dyn.passive);
-    const subCost = (isPassive && sk.slot === 'Q') ? 'Luôn bật • Đánh lan + Choáng' : `${sk.cost} • CD ${sk.cd}s`;
+    const subCost = isPassive ? 'Nội tại luôn bật' : `${sk.cost} • CD ${sk.cd}s`;
     const btn = document.createElement('button');
     btn.className = `relative overflow-hidden text-left px-3 py-1.5 rounded-xl bg-slate-950/90 text-white border border-white/20 shadow-lg min-w-[152px] ${isPassive ? 'cursor-default' : 'cursor-pointer hover:brightness-110 active:scale-95'} transition backdrop-blur-sm`;
     btn.innerHTML = `
@@ -256,12 +253,13 @@ export function updatePlayerHUD() {
 
   const badges = [];
   if (h.spawnPrepTimer > 0) badges.push(`🛡️ ${h.spawnPrepTimer.toFixed(1)}s`);
-  if (h.qEmpowerTimer > 0) badges.push('✨ Thương Sáng');
-  if (h.swordSpinTimer > 0) badges.push(`🌀 Xoay ${h.swordSpinTimer.toFixed(1)}s`);
-  if (h.freeze > 0) badges.push('🧊 Băng');
-  if (h.burn > 0) badges.push('🔥 Cháy');
+  if (h.cls === 'cleric' && h.bonusMaxHp > 0) badges.push(`💚 +${h.bonusMaxHp} HP`);
+  if (h.qEmpowerTimer > 0) badges.push('⚡ +Tốc');
+  if (h.swordSpinTimer > 0) badges.push(`🌀 ${h.swordSpinTimer.toFixed(1)}s`);
+  if (h.freeze > 0) badges.push('🧊 Đóng băng');
+  if (h.burn > 0) badges.push('🔥 Thiêu đốt');
   if (h.antiHeal > 0) badges.push('💔 -30%');
-  if (h.stealthMode === 'invisible') badges.push('👻 Vô hình (+Tầm)');
+  if (h.stealthMode === 'invisible') badges.push('👻 Vô hình');
   else if (h.stealthMode === 'stealth') badges.push('🌫️ Tàng hình');
   document.getElementById('hudExtraBadge').textContent = badges.join(' ');
 
@@ -280,21 +278,21 @@ export function updatePlayerHUD() {
     const textEl = document.getElementById(`skillCdText_${sk.slot}`);
     if (!fillEl || !textEl) return;
 
-    if (sk.slot === 'Q' && h.cls === 'vanguard' && isPassive) {
-      fillEl.style.width = '100%';
-      textEl.textContent = 'LUÔN BẬT';
+    if (sk.slot === 'Q' && h.cls === 'vanguard' && h.hammerAway && dyn.id === 'hammer') {
+      fillEl.style.width = `${(h.cdQ / sk.cd) * 100}%`;
+      textEl.textContent = `🔨 NHẶT (-50%)`;
       textEl.className = 'font-mono text-amber-300';
       return;
     }
     if (sk.slot === 'Q' && h.cls === 'vanguard' && h.qEmpowerTimer > 0) {
       fillEl.style.width = `${(h.qEmpowerTimer / 2.0) * 100}%`;
-      textEl.textContent = `✨ SÁNG ${h.qEmpowerTimer.toFixed(1)}s`;
+      textEl.textContent = `⚡ +TỐC ${h.qEmpowerTimer.toFixed(1)}s`;
       textEl.className = 'font-mono text-amber-300';
       return;
     }
     if (sk.slot === 'R' && h.cls === 'vanguard' && h.swordSpinTimer > 0) {
       fillEl.style.width = `${(h.swordSpinTimer / 3.0) * 100}%`;
-      textEl.textContent = `🌀 XOAY ${h.swordSpinTimer.toFixed(1)}s`;
+      textEl.textContent = `🌀 ${h.swordSpinTimer.toFixed(1)}s`;
       textEl.className = 'font-mono text-sky-300';
       return;
     }
@@ -305,19 +303,24 @@ export function updatePlayerHUD() {
       return;
     }
 
-    if (cdVal > 0) {
+    if (cdVal > 0 && !isPassive) {
       fillEl.style.width = `${(cdVal / sk.cd) * 100}%`;
       textEl.textContent = `${cdVal.toFixed(1)}s`;
       textEl.className = 'font-mono text-amber-300';
     } else {
       fillEl.style.width = '0%';
       if (isPassive) {
-        const waitSec = CLASSES.archer.stealthWaitSec;
-        if (h.stealthMode === 'invisible') textEl.textContent = 'VÔ HÌNH!';
-        else if (h.stealthMode === 'stealth') textEl.textContent = 'TÀNG HÌNH';
-        else if (h.crouchStillTimer > 0.05) textEl.textContent = `Ngồi ${Math.max(0, waitSec - h.crouchStillTimer).toFixed(1)}s`;
-        else textEl.textContent = `Giữ S ${waitSec}s`;
-        textEl.className = 'font-mono text-cyan-300';
+        if (h.cls === 'cleric') {
+          textEl.textContent = `+${h.bonusMaxHp || 0} HP`;
+          textEl.className = 'font-mono text-emerald-300';
+        } else {
+          const waitSec = CLASSES.archer.stealthWaitSec;
+          if (h.stealthMode === 'invisible') textEl.textContent = 'VÔ HÌNH!';
+          else if (h.stealthMode === 'stealth') textEl.textContent = 'TÀNG HÌNH';
+          else if (h.crouchStillTimer > 0.05) textEl.textContent = `Ngồi ${Math.max(0, waitSec - h.crouchStillTimer).toFixed(1)}s`;
+          else textEl.textContent = `Giữ S ${waitSec}s`;
+          textEl.className = 'font-mono text-cyan-300';
+        }
       } else {
         textEl.textContent = 'SẴN SÀNG';
         textEl.className = 'font-mono text-emerald-300';
@@ -382,11 +385,11 @@ export function renderLobby() {
     const act = m.id === room.mapId;
     return `
       <button data-map="${m.id}" ${host ? '' : 'disabled'}
-        class="map-btn text-left p-2.5 rounded-xl border transition ${host ? 'cursor-pointer' : 'cursor-default'} ${act ? 'border-amber-400 ring-2 ring-amber-400/40' : 'border-slate-700 hover:border-slate-500'}"
-        style="background: ${m.previewGrad}">
-        <div class="bg-slate-950/75 rounded-lg px-2 py-1.5 backdrop-blur-[2px]">
-          <div class="font-black text-xs text-white">${m.icon} ${m.name}</div>
-          <div class="text-[10px] text-slate-300 truncate">${m.tag}</div>
+        class="map-btn text-left p-2 pt-9 rounded-xl border transition overflow-hidden ${host ? 'cursor-pointer hover:brightness-110' : 'cursor-default'} ${act ? 'border-amber-400 ring-2 ring-amber-400/50' : 'border-slate-700 hover:border-slate-500'}"
+        style="background: linear-gradient(to top, rgba(2,6,23,0.92) 0%, rgba(2,6,23,0.22) 70%), url('${m.img}') center/cover">
+        <div class="rounded-lg px-1.5 py-0.5">
+          <div class="font-black text-xs text-white drop-shadow">${m.icon} ${m.name}</div>
+          <div class="text-[10px] text-slate-200 truncate drop-shadow">${m.tag}</div>
         </div>
       </button>`;
   }).join('');
@@ -663,10 +666,9 @@ export function bindClientUI() {
     if (state.playMode !== 'practice') return;
     state.heroes.forEach(h => {
       if (!h.isBot) return;
-      h.downed = false; h.downedTimer = 0; h.hp = h.maxHp; h.res = h.maxRes;
+      h.downed = false; h.downedTimer = 0; h.hazardDead = false; h.hp = h.maxHp; h.res = h.maxRes;
       h.stun = 0; h.freeze = 0; h.slow = 0; h.burn = 0; h.poison = 0; h.antiHeal = 0; h.marked = 0;
     });
-    if (state.myHero) addText(state.myHero.x, state.myHero.y - 82, '↺ Đã hồi phục Bia Tập!', '#34d399', 12.5);
   };
   document.getElementById('pracMapSelect').onchange = (e) => {
     if (state.playMode !== 'practice') return;
@@ -677,7 +679,7 @@ export function bindClientUI() {
     const cls = b.dataset.pracClass;
     const def = CLASSES[cls];
     const h = state.myHero;
-    h.cls = cls; h.weaponIdx = 0;
+    h.cls = cls; h.weaponIdx = 0; h.bonusMaxHp = 0; h.hammerAway = false; h.onLadder = false;
     h.maxHp = def.maxHp; h.hp = def.maxHp;
     h.maxRes = def.maxRes; h.res = def.maxRes;
     h.cdQ = 0; h.cdR = 0; h.cdStealth = 0;

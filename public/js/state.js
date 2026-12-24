@@ -1,4 +1,4 @@
-// Centralized Client, Network, Match, Entity & FX State (v7 — Solid Maps, Hazards & Refined Skills)
+// Centralized Client, Network, Match, Entity & FX State (v8 — 2D Painted Maps, Ladders, Dropped Hammers, Permanent Cleric HP)
 
 import { CLASSES, SPAWN_PREP_TIME } from './constants.js';
 import { getMap } from './maps.js';
@@ -37,10 +37,10 @@ export const state = {
   matchOver: false,
   time: 0,
   screenShake: 0,
-  cam: { x: 600, y: 740, zoom: 1.0, targetZoom: 1.0 },
+  cam: { x: 1200, y: 740, zoom: 1.0, targetZoom: 1.0 },
 
   projectiles: [],
-  shieldWalls: [],
+  droppedHammers: [], // v8: Thrown Vanguard Q Hammers lying on ground waiting to be picked up for -50% CD!
   healCircles: [],
   blizzardZones: [],
   thunderStrikes: [],
@@ -55,10 +55,9 @@ export const state = {
   announcerBanner: null,
   outgoingNetEvents: [],
 
-  // Input state (NO double-tap S! Added rHeld & rRelease for Vanguard Spear Hold-R Ultimate!)
   keys: {},
   tabHeld: false,
-  mouse: { sx: 640, sy: 360, wx: 640, wy: 740, down: false, rightDown: false },
+  mouse: { sx: 640, sy: 360, wx: 1200, wy: 740, down: false, rightDown: false },
   pendingActions: {
     q: false, r: false, rRelease: false, f: false,
     tapAttack: false, bowRelease: false,
@@ -118,6 +117,8 @@ export function createHero(slot, mapId = state.activeMapId, withSpawnPrep = fals
     facing: slot.team === 'blue' ? 1 : -1,
     aimAngle: slot.team === 'blue' ? 0 : Math.PI,
     onGround: false,
+    onLadder: false,
+    climbPhase: 0,
     crouching: false,
     blocking: false,
 
@@ -126,6 +127,7 @@ export function createHero(slot, mapId = state.activeMapId, withSpawnPrep = fals
 
     hp: def.maxHp,
     maxHp: def.maxHp,
+    bonusMaxHp: 0, // v8 Cleric permanent +20 maxHp per kill!
     res: def.maxRes,
     maxRes: def.maxRes,
     killBoostTimer: 0,
@@ -134,7 +136,7 @@ export function createHero(slot, mapId = state.activeMapId, withSpawnPrep = fals
     deaths: 0,
     assists: 0,
     damageLog: {},
-    lastDamagedBy: null, // { id, t } for environmental Lava/Abyss kill credit!
+    lastDamagedBy: null,
     lastHealedBy: null,
     multiKillCount: 0,
     multiKillTimer: 0,
@@ -146,19 +148,20 @@ export function createHero(slot, mapId = state.activeMapId, withSpawnPrep = fals
     attackAnim: 0,
     attackAnimMax: 0.35,
 
-    // v7 Vanguard Weapon-Specific Q & R states:
-    qEmpowerTimer: 0,      // Spear Q: 2.0s weapon glow empowering next basic thrust
+    // v8 Vanguard Weapon States
+    qEmpowerTimer: 0,      // Spear Q: 2.0s weapon glow + speed boost!
     swordDashTimer: 0,     // Sword Q: short thrust dash
     swordDashDir: 1,
     swordDashHitIds: null,
-    swordSpinTimer: 0,     // Sword R: 3.0s mobile horizontal sword spin!
+    swordSpinTimer: 0,     // Sword R: 3.0s compact horizontal blade whirlwind!
     swordSpinElapsed: 0,
     swordSpinTick: 0,
-    spearUltAiming: false, // Spear R: hold R to raise spear & grow lock range -> release R to hurl guaranteed hit!
+    spearUltAiming: false, // Spear R: Hold R charge (240..540px) -> Release R guaranteed homing hit!
     spearUltCharge: 0,
-    spearThrowAnim: 0,     // Post-release spear throwing follow-through pose!
+    spearThrowAnim: 0,
+    hammerAway: false,     // Hammer Q: true while thrown Hammer is flying or sitting on the ground!
 
-    // Archer ammo & stealth ('none' | 'stealth' | 'invisible')
+    // Archer ammo & stealth
     chargingBow: false,
     bowCharge: 0,
     bowStaminaSpent: 0,
@@ -185,10 +188,10 @@ export function createHero(slot, mapId = state.activeMapId, withSpawnPrep = fals
     marked: 0, markedByTeam: null,
     antiHeal: 0,
 
-    // Downed & Hazard death state
+    // Downed & Hazard state
     downed: false,
     downedTimer: 0,
-    hazardDead: false, // If killed by Lava/Abyss, cannot be revived inside hazard!
+    hazardDead: false,
     runPhase: 0,
     hitFlash: 0,
     healFlash: 0,
@@ -213,7 +216,7 @@ export function resetMatchWorld(slots, mode, mapId, durationMin) {
   state.scoreRed = 0;
   state.desiredWeaponIdx = null;
   state.projectiles = [];
-  state.shieldWalls = [];
+  state.droppedHammers = [];
   state.healCircles = [];
   state.blizzardZones = [];
   state.thunderStrikes = [];
@@ -237,28 +240,33 @@ export function resetMatchWorld(slots, mode, mapId, durationMin) {
 
   if (mode === 'practice') {
     const map = getMap(state.activeMapId);
-    // Safe elevated practice coordinates that work cleanly on ALL 4 maps (even Liurnia abyss & Altus lava!)
+    // Clean, 100% solid floor Practice positions tailored to each of the 4 exact 2400x1350 paintings!
     if (map.id === 'liurnia') {
-      state.heroes[0].x = 880; state.heroes[0].y = 900;
-      if (state.heroes[1]) { state.heroes[1].x = 740; state.heroes[1].y = 900; }
-      if (state.heroes[2]) { state.heroes[2].x = 1580; state.heroes[2].y = 890; }
-      if (state.heroes[3]) { state.heroes[3].x = 1820; state.heroes[3].y = 890; }
+      state.heroes[0].x = 720; state.heroes[0].y = 815;
+      if (state.heroes[1]) { state.heroes[1].x = 560; state.heroes[1].y = 815; }
+      if (state.heroes[2]) { state.heroes[2].x = 1120; state.heroes[2].y = 1122; }
+      if (state.heroes[3]) { state.heroes[3].x = 1320; state.heroes[3].y = 1122; }
     } else if (map.id === 'altus') {
-      state.heroes[0].x = 840; state.heroes[0].y = 720;
-      if (state.heroes[1]) { state.heroes[1].x = 690; state.heroes[1].y = 720; }
-      if (state.heroes[2]) { state.heroes[2].x = 1640; state.heroes[2].y = 890; }
-      if (state.heroes[3]) { state.heroes[3].x = 1800; state.heroes[3].y = 890; }
+      state.heroes[0].x = 520; state.heroes[0].y = 1005;
+      if (state.heroes[1]) { state.heroes[1].x = 400; state.heroes[1].y = 1005; }
+      if (state.heroes[2]) { state.heroes[2].x = 1150; state.heroes[2].y = 1222; }
+      if (state.heroes[3]) { state.heroes[3].x = 1280; state.heroes[3].y = 1222; }
+    } else if (map.id === 'erdtree') {
+      state.heroes[0].x = 640; state.heroes[0].y = 1062;
+      if (state.heroes[1]) { state.heroes[1].x = 540; state.heroes[1].y = 1062; }
+      if (state.heroes[2]) { state.heroes[2].x = 1100; state.heroes[2].y = 955; }
+      if (state.heroes[3]) { state.heroes[3].x = 1300; state.heroes[3].y = 955; }
     } else {
-      state.heroes[0].x = 880; state.heroes[0].y = 720;
-      if (state.heroes[1]) { state.heroes[1].x = 730; state.heroes[1].y = 720; }
-      if (state.heroes[2]) { state.heroes[2].x = 1600; state.heroes[2].y = 820; }
-      if (state.heroes[3]) { state.heroes[3].x = 1810; state.heroes[3].y = 820; }
+      state.heroes[0].x = 540; state.heroes[0].y = 815;
+      if (state.heroes[1]) { state.heroes[1].x = 380; state.heroes[1].y = 850; }
+      if (state.heroes[2]) { state.heroes[2].x = 1080; state.heroes[2].y = 950; }
+      if (state.heroes[3]) { state.heroes[3].x = 1280; state.heroes[3].y = 975; }
     }
     state.heroes.forEach(h => { h.netTargetX = h.x; h.netTargetY = h.y; });
   }
 
   state.cam.x = state.myHero.x;
-  state.cam.y = state.myHero.y - 75;
+  state.cam.y = state.myHero.y - 60;
 
   if (state.uiHooks.onMapLoaded) state.uiHooks.onMapLoaded(state.activeMapId);
 }

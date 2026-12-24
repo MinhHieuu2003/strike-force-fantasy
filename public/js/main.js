@@ -1,14 +1,11 @@
-// Main Bootstrap — Three.js 3D Engine + Crisp 2D HUD Overlay + Hold-R Spear + NO Double-Tap S + 60/144fps Loop
+// Main Bootstrap — HiDPI 2D Painted SFH Map Engine + Crisp 2D HUD Overlay + Ladders + Hold-R Spear + 60/144fps Loop
 
 import { state, isRoomHost } from './state.js';
 import { audio } from './audio.js';
 import { updateHero, updateCombatSystems, stepVisualFX, buildLocalInput, finishMatch } from './combat.js';
 import { updateBotAI } from './ai.js';
 import { connectWebSocket, sendWS, buildWorldSnapshot, stepClientInterpolation } from './net.js';
-import { ThreeGameEngine } from './three/scene.js';
-import { Map3DBuilder } from './three/mapBuilder.js';
-import { Character3DManager } from './three/characters.js';
-import { Vfx3DManager } from './three/vfx.js';
+import { Arena2DEngine } from './renderer2d.js';
 import { renderHudOverlay } from './hudOverlay.js';
 import {
   bindClientUI, setResizeCallback, showScreen, renderLobby,
@@ -16,15 +13,11 @@ import {
   requestWeaponSelect, renderKdaOverlay,
 } from './ui.js';
 
-const webglCanvas = document.getElementById('webglCanvas');
+const worldCanvas = document.getElementById('worldCanvas');
 const hudCanvas = document.getElementById('hudCanvas');
 const hudCtx = hudCanvas.getContext('2d');
 
-// Initialize Three.js 3D Rendering Subsystems
-const engine = new ThreeGameEngine(webglCanvas);
-const mapBuilder = new Map3DBuilder(engine.scene);
-const charManager = new Character3DManager(engine.scene);
-const vfxManager = new Vfx3DManager(engine.scene);
+const engine = new Arena2DEngine(worldCanvas);
 
 function resizeCanvases() {
   const w = Math.max(560, window.innerWidth);
@@ -43,11 +36,8 @@ function resizeCanvases() {
 window.addEventListener('resize', resizeCanvases);
 setResizeCallback(resizeCanvases);
 
-// Wire Three.js Map Rebuilder whenever match/practice loads a map!
 state.uiHooks.onMapLoaded = (mapId) => {
-  engine.applyBiomeLighting(mapId);
-  mapBuilder.build(mapId);
-  charManager.clearAll();
+  engine.loadMap(mapId);
 };
 
 function syncMouseWorld() {
@@ -69,7 +59,6 @@ function updateWorld(dt) {
   state.time += dt;
   if (state.screenShake > 0) state.screenShake = Math.max(0, state.screenShake - dt * 28);
 
-  // Keep world mouse accurate as camera smoothly tracks
   syncMouseWorld();
 
   // Non-Host Online Client: 30Hz input stream + smooth 60/144fps interpolation!
@@ -111,7 +100,7 @@ function updateWorld(dt) {
   updatePlayerHUD();
 }
 
-// --- KEYBOARD & MOUSE INPUTS (NO Double-Tap S! Hold R for Vanguard Spear Ult! Hold Tab = KDA!) ---
+// --- KEYBOARD & MOUSE INPUTS ---
 window.addEventListener('keydown', (e) => {
   if (state.screen !== 'game') return;
 
@@ -210,10 +199,7 @@ function loop(ts) {
   updateWorld(dt);
 
   if (state.screen === 'game') {
-    mapBuilder.update(state.time);
-    charManager.syncHeroes(dt, state.time);
-    vfxManager.update(state.time);
-    engine.render();
+    engine.render(state.time);
     renderHudOverlay(hudCtx, engine);
   }
 

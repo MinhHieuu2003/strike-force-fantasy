@@ -1,12 +1,11 @@
-// Solid Sloped Platform Physics (NO clipping through walkways! NO Double-Tap S!)
-// Handles:
-// - Smooth slope ascent & descent + gentle step-up at ramp junctions
-// - Solid ceiling underside collision (cannot jump UP through solid beams!)
-// - Solid side-face collision (cannot walk horizontally through solid beams!)
-// - Instant-death Hazard detection for Liurnia Bottom Abyss & Altus Central Lava Pit!
+// v8 Solid 2D SFH Cross-Section Physics Engine:
+// - 1:1 pixel-accurate platforms, sloped ramps, vertical climbable ladders (with floor-hatch passthrough ONLY while climbing!)
+// - Waist-high tactical covers (block projectiles at crouch-height, fire cleanly over when standing!)
+// - Vanguard Hammer R (Xung Phong) CANNOT pass through floors, ceilings, or solid beams!
+// - Instant-death Environmental Hazards (Liurnia Abyss Void & Altus Volcanic Lava Caldera!)
 
 import {
-  WORLD_W, GROUND_Y, GRAVITY, HERO_HALF_W, HERO_STAND_H, HERO_CROUCH_H,
+  WORLD_W, GRAVITY, HERO_HALF_W, HERO_STAND_H, HERO_CROUCH_H,
   HERO_HEAD_STAND, HERO_HEAD_CROUCH, HERO_HEAD_R,
 } from './constants.js';
 import { getMap, getPlatformYAt } from './maps.js';
@@ -58,7 +57,7 @@ export function segmentIntersectsSlopedPlatform(x1, y1, x2, y2, p) {
   const dy = p.y2 - p.y1;
   const len = Math.hypot(dx, dy);
   if (len < 1) return false;
-  const th = p.thickness || 22;
+  const th = p.thickness || 24;
   const minX = Math.min(p.x1, p.x2) - 4, maxX = Math.max(p.x1, p.x2) + 4;
   const minY = Math.min(p.y1, p.y2) - 4, maxY = Math.max(p.y1, p.y2) + th + 4;
   if (Math.max(x1, x2) < minX || Math.min(x1, x2) > maxX || Math.max(y1, y2) < minY || Math.min(y1, y2) > maxY) {
@@ -76,51 +75,108 @@ export function segmentIntersectsSlopedPlatform(x1, y1, x2, y2, p) {
   return segmentIntersectsRect(lx1, ly1, lx2, ly2, { x: 0, y: 0, w: len, h: th });
 }
 
-export function hitTerrainSegment(x1, y1, x2, y2, mapId) {
+// Check solid terrain + optional waist-high cover blocks (pass checkCovers=true for projectiles!)
+export function hitTerrainSegment(x1, y1, x2, y2, mapId, checkCovers = false, ignoreCoverNear = null) {
   const map = getMap(mapId);
-  for (const w of map.spawnWalls) {
-    if (segmentIntersectsRect(x1, y1, x2, y2, w)) return w;
-  }
   for (const p of map.platforms) {
+    if (p.oneWay) continue;
     if (segmentIntersectsSlopedPlatform(x1, y1, x2, y2, p)) return p;
+  }
+  if (checkCovers && map.covers) {
+    for (const c of map.covers) {
+      if (ignoreCoverNear && Math.hypot(ignoreCoverNear.x - (c.x + c.w * 0.5), ignoreCoverNear.y - (c.y + c.h)) < 68) {
+        continue; // Owner standing right behind cover can fire cleanly over/out!
+      }
+      if (segmentIntersectsRect(x1, y1, x2, y2, c)) return c;
+    }
   }
   return null;
 }
 
-// Solid sloped-walkway physics (heroes NEVER pass through beams, ceilings, or walls!)
+// Find vertical ladder hero is currently touching
+export function findTouchingLadder(h, mapId) {
+  const map = getMap(mapId);
+  if (!map.ladders) return null;
+  for (const lad of map.ladders) {
+    if (Math.abs(h.x - lad.x) <= lad.w * 0.68 && h.y >= lad.topY - 14 && h.y <= lad.botY + 14) {
+      return lad;
+    }
+  }
+  return null;
+}
+
+// Find exact floor Y directly underneath a point (used for dropped Hammer & pickups!)
+export function findSupportYBelow(x, y, mapId) {
+  const map = getMap(mapId);
+  let best = map.hasBottomVoid ? 1400 : map.groundY;
+  if (map.lavaPit && x > map.lavaPit.x1 && x < map.lavaPit.x2) best = map.lavaPit.deathY + 40;
+  for (const p of map.platforms) {
+    if (x >= p.x1 && x <= p.x2) {
+      const sy = getPlatformYAt(p, x);
+      if (sy >= y - 10 && sy < best) best = sy;
+    }
+  }
+  return best;
+}
+
+// Solid sloped-walkway + vertical-ladder + hazard physics (ZERO clipping through floors or walls!)
 export function stepHeroPhysics(h, dt, mapId, heroes, onVanguardSlam, onJumpPad, onHazardDeath) {
   const map = getMap(mapId);
+  const minX = map.bounds ? map.bounds.minX : 55;
+  const maxX = map.bounds ? map.bounds.maxX : WORLD_W - 55;
+
   const wasOnGround = h.onGround;
   const prevX = h.x;
   const prevY = h.y;
   const heroH = h.crouching ? HERO_CROUCH_H : HERO_STAND_H;
 
-  // 1. Horizontal step + Solid Spawn Wall & Platform Side-Face Collision
-  const nextX = clamp(h.x + h.vx * dt, 70, WORLD_W - 70);
-  let blockedX = false;
-
-  // Spawn walls
-  for (const w of map.spawnWalls) {
-    const heroTop = h.y - heroH;
-    if (h.y > w.y + 8 && heroTop < w.y + w.h && nextX + HERO_HALF_W > w.x && nextX - HERO_HALF_W < w.x + w.w) {
-      blockedX = true;
-      break;
+  // --- LADDER CLIMBING MODE ---
+  if (h.onLadder) {
+    const lad = findTouchingLadder(h, mapId);
+    if (!lad || h.stun > 0 || h.freeze > 0 || h.downed || h.leapActive || h.swordDashTimer > 0) {
+      h.onLadder = false;
+    } else {
+      h.x = clamp(h.x + h.vx * dt, minX, maxX);
+      h.y += h.vy * dt;
+      h.onGround = false;
+      // Smoothly pull toward ladder rail when actively climbing vertically
+      if (Math.abs(h.vy) > 10) {
+        h.x += (lad.x - h.x) * Math.min(1, dt * 10);
+        h.climbPhase = (h.climbPhase || 0) + dt * 9;
+      }
+      // Reached top hatch -> step neatly onto top floor!
+      if (h.y <= lad.topY + 2 && h.vy < 0) {
+        h.y = lad.topY;
+        h.vy = 0;
+        h.onGround = true;
+        h.onLadder = false;
+      } else if (h.y >= lad.botY && h.vy > 0) {
+        h.y = lad.botY;
+        h.vy = 0;
+        h.onGround = true;
+        h.onLadder = false;
+      } else if (Math.abs(h.x - lad.x) > lad.w * 0.72) {
+        h.onLadder = false;
+      }
+      return;
     }
   }
 
-  // Solid platform side faces (allow seamless stepping up onto slopes <= 24px above feet, block running straight into the side of a thick beam!)
-  if (!blockedX) {
-    for (const p of map.platforms) {
-      if (nextX + HERO_HALF_W <= p.x1 || nextX - HERO_HALF_W >= p.x2) continue;
-      const clampedX = clamp(nextX, p.x1, p.x2);
-      const surfY = getPlatformYAt(p, clampedX);
-      const botY = surfY + (p.thickness || 22);
-      const heroTop = h.y - heroH;
-      // Only block horizontally if hero's body genuinely overlaps the slab's thickness AND feet are well below top (> 24px)
-      if (h.y > surfY + 24 && heroTop < botY - 4) {
-        blockedX = true;
-        break;
-      }
+  // 1. Horizontal step + Solid Platform Side-Face Collision
+  const nextX = clamp(h.x + h.vx * dt, minX, maxX);
+  let blockedX = false;
+
+  for (const p of map.platforms) {
+    if (p.oneWay) continue;
+    if (nextX + HERO_HALF_W <= p.x1 || nextX - HERO_HALF_W >= p.x2) continue;
+    const clampedX = clamp(nextX, p.x1, p.x2);
+    const surfY = getPlatformYAt(p, clampedX);
+    const botY = surfY + (p.thickness || 24);
+    const heroTop = h.y - heroH;
+    // Allow seamless step-up onto sloped ramps (<= 28px), block walking/leaping straight into the side face of a thick slab!
+    if (h.y > surfY + 28 && heroTop < botY - 4) {
+      blockedX = true;
+      break;
     }
   }
 
@@ -129,6 +185,11 @@ export function stepHeroPhysics(h, dt, mapId, heroes, onVanguardSlam, onJumpPad,
   } else {
     h.vx = 0;
     if (h.swordDashTimer > 0) h.swordDashTimer = 0;
+    if (h.leapActive) {
+      // Blocked cleanly by wall/beam face — cannot phase through!
+      h.leapActive = false;
+      h.leapTargetId = null;
+    }
   }
 
   if (Math.abs(h.vx) > 22 && h.onGround && h.rollTimer <= 0 && h.spawnPrepTimer <= 0 && h.swordDashTimer <= 0) {
@@ -147,13 +208,14 @@ export function stepHeroPhysics(h, dt, mapId, heroes, onVanguardSlam, onJumpPad,
   h.y += h.vy * dt;
   h.onGround = false;
 
-  // 3. Vanguard Hammer R (Xung phong) mid-air homing & contact trigger
+  // 3. Vanguard Hammer R (Xung Phong) mid-air homing — RESPECTS 100% SOLID FLOORS & CEILINGS!
   if (h.leapActive && h.leapTargetId) {
     const tgt = heroes.find(t => t.id === h.leapTargetId);
     if (tgt && !tgt.downed) {
       const dxT = tgt.x - h.x;
-      h.vx += clamp(dxT * 2.6 - h.vx, -760, 760) * Math.min(1, dt * 4.5);
-      if (h.vy > -70 && Math.hypot(h.x - tgt.x, h.y - tgt.y) < 58) {
+      h.vx += clamp(dxT * 2.5 - h.vx, -720, 720) * Math.min(1, dt * 4.5);
+      // Only trigger mid-air direct slam if clear line-of-sight (no floor/wall between!)
+      if (h.vy > -70 && Math.hypot(h.x - tgt.x, h.y - tgt.y) < 58 && !hitTerrainSegment(h.x, h.y - 32, tgt.x, tgt.y - 32, mapId)) {
         h.y = tgt.y;
         h.vy = 0;
         h.onGround = true;
@@ -163,15 +225,16 @@ export function stepHeroPhysics(h, dt, mapId, heroes, onVanguardSlam, onJumpPad,
     }
   }
 
-  // 4. SOLID UNDERSIDE / CEILING COLLISION when moving UP (prevents jumping through beams!)
-  if (h.vy < 0 && !h.leapActive) {
+  // 4. SOLID UNDERSIDE / CEILING COLLISION when moving UP (applies to ALL heroes including Vanguard Hammer Ult!)
+  if (h.vy < 0) {
     const prevHead = prevY - heroH;
     const nextHead = h.y - heroH;
     for (const p of map.platforms) {
-      if (h.x + HERO_HALF_W * 0.75 < p.x1 || h.x - HERO_HALF_W * 0.75 > p.x2) continue;
+      if (p.oneWay) continue;
+      if (h.x + HERO_HALF_W * 0.72 < p.x1 || h.x - HERO_HALF_W * 0.72 > p.x2) continue;
       const surfY = getPlatformYAt(p, clamp(h.x, p.x1, p.x2));
-      const botY = surfY + (p.thickness || 22);
-      if (prevHead >= botY - 8 && nextHead <= botY) {
+      const botY = surfY + (p.thickness || 24);
+      if (prevHead >= botY - 10 && nextHead <= botY) {
         h.y = botY + heroH + 1;
         h.vy = 0;
         break;
@@ -179,7 +242,7 @@ export function stepHeroPhysics(h, dt, mapId, heroes, onVanguardSlam, onJumpPad,
     }
   }
 
-  // 5. SOLID TOP SURFACE LANDING & SMOOTH SLOPE WALKING (NO drop-through!)
+  // 5. SOLID TOP SURFACE LANDING & SMOOTH SLOPE WALKING (NO phasing down through bridges!)
   if (h.vy >= 0) {
     let bestPlat = null;
     let bestSurfY = Infinity;
@@ -190,14 +253,8 @@ export function stepHeroPhysics(h, dt, mapId, heroes, onVanguardSlam, onJumpPad,
       const prevSurfY = getPlatformYAt(p, clamp(prevX, p.x1, p.x2));
       const nextSurfY = getPlatformYAt(p, clamp(h.x, p.x1, p.x2));
 
-      // Skip upper bridge ONLY if Vanguard Hammer Ult is leaping down onto a lower enemy
-      if (h.leapActive && h.leapTargetId) {
-        const tgt = heroes.find(t => t.id === h.leapTargetId);
-        if (tgt && tgt.y > nextSurfY + 48) continue;
-      }
-
-      const crossedDown = prevY <= prevSurfY + 24 && h.y >= nextSurfY - 2;
-      const slopeGlue = wasOnGround && h.vy < 210 && Math.abs(prevY - prevSurfY) <= 14 && Math.abs(nextSurfY - prevY) <= 28;
+      const crossedDown = prevY <= prevSurfY + 26 && h.y >= nextSurfY - 2;
+      const slopeGlue = wasOnGround && h.vy < 230 && Math.abs(prevY - prevSurfY) <= 16 && Math.abs(nextSurfY - prevY) <= 32;
 
       if ((crossedDown || slopeGlue) && nextSurfY < bestSurfY) {
         bestSurfY = nextSurfY;
@@ -212,34 +269,19 @@ export function stepHeroPhysics(h, dt, mapId, heroes, onVanguardSlam, onJumpPad,
     }
   }
 
-  // 6. Standing on top of Spawn Walls
-  if (h.vy >= 0 && !h.onGround) {
-    for (const w of map.spawnWalls) {
-      if (h.x + 12 >= w.x && h.x - 12 <= w.x + w.w && prevY <= w.y + 14 && h.y >= w.y) {
-        h.y = w.y;
-        h.vy = 0;
-        h.onGround = true;
-        break;
-      }
-    }
-  }
-
-  // 7. BOTTOM FLOOR vs ENVIRONMENTAL INSTANT-DEATH HAZARDS!
+  // 6. BOTTOM FLOOR vs ENVIRONMENTAL INSTANT-DEATH HAZARDS (Liurnia Abyss & Altus Lava Caldera!)
   if (map.hasBottomVoid) {
-    // Liurnia: ENTIRE bottom is a lethal misty abyss!
-    if (h.y >= GROUND_Y + 45) {
+    if (h.y >= map.groundY) {
       if (onHazardDeath) onHazardDeath(h, 'abyss');
       return;
     }
   } else if (map.lavaPit && h.x > map.lavaPit.x1 + 8 && h.x < map.lavaPit.x2 - 8) {
-    // Altus: Center bottom is an active volcanic lava pit!
-    if (h.y >= GROUND_Y - 6) {
+    if (h.y >= map.lavaPit.deathY) {
       if (onHazardDeath) onHazardDeath(h, 'lava');
       return;
     }
-  } else if (h.y >= GROUND_Y) {
-    // Normal safe solid ground
-    h.y = GROUND_Y;
+  } else if (h.y >= map.groundY) {
+    h.y = map.groundY;
     h.vy = 0;
     h.onGround = true;
   }
@@ -248,10 +290,10 @@ export function stepHeroPhysics(h, dt, mapId, heroes, onVanguardSlam, onJumpPad,
     onVanguardSlam(h);
   }
 
-  // 8. Wind-Rune Jump Pads (works on ground OR elevated stone decks like Liurnia & Altus!)
-  if (h.onGround && h.spawnPrepTimer <= 0) {
+  // 7. Wind-Rune Jump Pads (Village)
+  if (h.onGround && h.spawnPrepTimer <= 0 && map.jumpPads) {
     for (const jp of map.jumpPads) {
-      if (Math.abs(h.x - jp.x) < 36 && Math.abs(h.y - jp.y) < 12) {
+      if (Math.abs(h.x - jp.x) < 36 && Math.abs(h.y - jp.y) < 14) {
         h.vy = jp.vy;
         h.onGround = false;
         if (onJumpPad) onJumpPad(jp, h);
