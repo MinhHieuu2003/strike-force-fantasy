@@ -11,14 +11,14 @@
 
 import {
   WORLD_W, WIN_KILLS, CLASSES, SPAWN_PREP_TIME, PICKUP_HEAL_AMOUNT,
-  HERO_SHOULDER_STAND, HERO_SHOULDER_CROUCH, JUMP_VEL,
+  HERO_STAND_H, HERO_CROUCH_H, HERO_SHOULDER_STAND, HERO_SHOULDER_CROUCH, JUMP_VEL,
 } from './constants.js';
 import { getMap } from './maps.js';
 import { audio } from './audio.js';
 import { state, pushNetEvent, spawnPickupOnSide } from './state.js';
 import {
   clamp, rectHitPoint, getHeadPos, getBodyBox,
-  hitTerrainSegment, findTouchingLadder, findBranchStairToEnter, findSupportYBelow, stepHeroPhysics,
+  hitTerrainSegment, findTouchingLadder, findBranchStairToEnter, findSupportYBelow, resolveSolidBlinkPos, stepHeroPhysics,
 } from './physics.js';
 
 export function isPracticeInfiniteRes(h) {
@@ -832,8 +832,11 @@ export function triggerSkillQ(h, inputDirs = null) {
     const len = Math.hypot(dx, dy) || 1;
     const minX = map.bounds ? map.bounds.minX : 60;
     const maxX = map.bounds ? map.bounds.maxX : WORLD_W - 60;
-    h.x = clamp(h.x + (dx / len) * 210, minX, maxX);
-    h.y = clamp(h.y + (dy / len) * 210, 140, map.groundY - 12);
+    const wantX = clamp(h.x + (dx / len) * 210, minX, maxX);
+    const wantY = clamp(h.y + (dy / len) * 210, 140, map.groundY - 12);
+    const safePos = resolveSolidBlinkPos(h.x, h.y, wantX, wantY, h.crouching ? HERO_CROUCH_H : HERO_STAND_H, state.activeMapId);
+    h.x = safePos.x;
+    h.y = safePos.y;
     h.vy = Math.min(h.vy, -80);
     playSfx('blink');
     spawnParticles(h.x, h.y - 38, 16, '#38bdf8', 175, 3.8, 0);

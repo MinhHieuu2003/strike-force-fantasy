@@ -82,6 +82,15 @@ export function updateBotAI(h, dt) {
     }
   }
 
+  // Smart Vertical Ladder Seeking: if target is on a higher/lower floor, walk toward the nearest reachable painted ladder!
+  const map = getMap(state.activeMapId);
+  if (Math.abs(dy) > 125 && map.ladders && map.ladders.length > 0 && Math.abs(moveTargetX - nearestEnemy.x) <= 40) {
+    const usableLad = map.ladders
+      .filter(l => (dy < -125 && Math.abs(h.y - l.botY) < 95) || (dy > 125 && Math.abs(h.y - l.topY) < 95))
+      .sort((a, b) => Math.abs(a.x - h.x) - Math.abs(b.x - h.x))[0];
+    if (usableLad) moveTargetX = usableLad.x;
+  }
+
   // Handle Vanguard Spear Hold-R Charging
   if (h.cls === 'vanguard' && h.spearUltAiming) {
     h.spearUltCharge = Math.min(1.0, h.spearUltCharge + dt * 0.9);

@@ -14,6 +14,12 @@ export function clamp(v, a, b) {
   return Math.max(a, Math.min(b, v));
 }
 
+// Solid underside Y of any platform or roof (respects flat/vaulted roof soffit `ceilY` so heads never poke into roof attics!)
+export function getPlatformBottomY(p, surfY) {
+  const minBot = surfY + (p.thickness || 24);
+  return p.ceilY !== undefined ? Math.max(minBot, p.ceilY) : minBot;
+}
+
 export function rectHitPoint(r, x, y, pad = 0) {
   return x >= r.x - pad && x <= r.x + r.w + pad && y >= r.y - pad && y <= r.y + r.h + pad;
 }
@@ -125,6 +131,36 @@ export function findBranchStairToEnter(h, mapId, mode) {
   return null;
 }
 
+// Safe blink destination solver (prevents Mage Blink Q from teleporting straight UP through solid roofs/ceilings or getting stuck inside attics!)
+export function resolveSolidBlinkPos(startX, startY, endX, endY, heroH, mapId) {
+  const map = getMap(mapId);
+  const steps = 16;
+  let lastX = startX;
+  let lastY = startY;
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps;
+    const cx = startX + (endX - startX) * t;
+    const cy = startY + (endY - startY) * t;
+    const cTop = cy - heroH;
+    let blocked = false;
+    for (const p of map.platforms) {
+      if (p.oneWay) continue;
+      const padX = HERO_HALF_W * (p.roof ? 0.65 : 0.72);
+      if (cx + padX < p.x1 || cx - padX > p.x2) continue;
+      const surfY = getPlatformYAt(p, clamp(cx, p.x1, p.x2));
+      const botY = getPlatformBottomY(p, surfY);
+      if (cy > surfY + 18 && cTop < botY - 2) {
+        blocked = true;
+        break;
+      }
+    }
+    if (blocked) break;
+    lastX = cx;
+    lastY = cy;
+  }
+  return { x: lastX, y: lastY };
+}
+
 // Find exact floor Y directly underneath a point (used for dropped Hammer & pickups!)
 export function findSupportYBelow(x, y, mapId) {
   const map = getMap(mapId);
@@ -182,21 +218,43 @@ export function stepHeroPhysics(h, dt, mapId, heroes, onVanguardSlam, onJumpPad,
     }
   }
 
-  // 1. Horizontal step + Solid Platform Side-Face Collision
+  // 1. Horizontal step + 100% Solid Platform & Roof Body Side-Face Collision
   const nextX = clamp(h.x + h.vx * dt, minX, maxX);
   let blockedX = false;
 
   for (const p of map.platforms) {
     if (p.oneWay) continue;
+    // Allow seamless ascent/descent onto & off Erdtree branching stairs without snagging on the landing edge
+    if (h.activeStair && Math.abs(Math.min(p.y1, p.y2) - Math.min(h.activeStair.y1, h.activeStair.y2)) < 18) {
+      continue;
+    }
     if (nextX + HERO_HALF_W <= p.x1 || nextX - HERO_HALF_W >= p.x2) continue;
     const clampedX = clamp(nextX, p.x1, p.x2);
     const surfY = getPlatformYAt(p, clampedX);
-    const botY = surfY + (p.thickness || 24);
+    const botY = getPlatformBottomY(p, surfY);
     const heroTop = h.y - heroH;
-    // Allow seamless step-up onto sloped ramps (<= 28px), block walking/leaping straight into the side face of a thick slab!
-    if (h.y > surfY + 28 && heroTop < botY - 4) {
-      blockedX = true;
-      break;
+
+    // Never snag on a sloped ramp or steep roof that the hero is ALREADY walking on!
+    if (wasOnGround && prevX + HERO_HALF_W >= p.x1 - 4 && prevX - HERO_HALF_W <= p.x2 + 4) {
+      const prevSurf = getPlatformYAt(p, clamp(prevX, p.x1, p.x2));
+      if (Math.abs(prevY - prevSurf) <= (p.roof ? 30 : 22)) continue;
+    }
+
+    if (p.roof) {
+      // Roof side-face / cornice:
+      // - Jumping from OUTSIDE a roof corner high enough so head clears above eave (heroTop < surfY - 6) arcs smoothly onto the roof!
+      // - Slamming too low directly into the roof cornice/attic stops cleanly!
+      if (h.y > surfY + 30 && heroTop >= surfY - 6 && heroTop < botY - 4) {
+        blockedX = true;
+        break;
+      }
+    } else {
+      // Solid floors, bridges & stone arches:
+      // Allow seamless step-up onto sloped ramps (<= 28px), block walking/leaping straight into a thick solid slab face!
+      if (h.y > surfY + 28 && heroTop < botY - 4) {
+        blockedX = true;
+        break;
+      }
     }
   }
 
@@ -206,7 +264,7 @@ export function stepHeroPhysics(h, dt, mapId, heroes, onVanguardSlam, onJumpPad,
     h.vx = 0;
     if (h.swordDashTimer > 0) h.swordDashTimer = 0;
     if (h.leapActive) {
-      // Blocked cleanly by wall/beam face — cannot phase through!
+      // Blocked cleanly by wall/beam/roof face — cannot phase through!
       h.leapActive = false;
       h.leapTargetId = null;
     }
@@ -228,13 +286,13 @@ export function stepHeroPhysics(h, dt, mapId, heroes, onVanguardSlam, onJumpPad,
   h.y += h.vy * dt;
   h.onGround = false;
 
-  // 3. Vanguard Hammer R (Xung Phong) mid-air homing — RESPECTS 100% SOLID FLOORS & CEILINGS!
+  // 3. Vanguard Hammer R (Xung Phong) mid-air homing — RESPECTS 100% SOLID FLOORS, ARCHES & ROOFS!
   if (h.leapActive && h.leapTargetId) {
     const tgt = heroes.find(t => t.id === h.leapTargetId);
     if (tgt && !tgt.downed) {
       const dxT = tgt.x - h.x;
       h.vx += clamp(dxT * 2.5 - h.vx, -720, 720) * Math.min(1, dt * 4.5);
-      // Only trigger mid-air direct slam if clear line-of-sight (no floor/wall between!)
+      // Only trigger mid-air direct slam if clear line-of-sight (no floor/wall/roof between!)
       if (h.vy > -70 && Math.hypot(h.x - tgt.x, h.y - tgt.y) < 58 && !hitTerrainSegment(h.x, h.y - 32, tgt.x, tgt.y - 32, mapId)) {
         h.y = tgt.y;
         h.vy = 0;
@@ -245,20 +303,29 @@ export function stepHeroPhysics(h, dt, mapId, heroes, onVanguardSlam, onJumpPad,
     }
   }
 
-  // 4. SOLID UNDERSIDE / CEILING COLLISION when moving UP (applies to ALL heroes including Vanguard Hammer Ult!)
+  // 4. 100% SOLID UNDERSIDE / CEILING & ROOF SOFFIT COLLISION when moving UP
+  //    NO jumping straight up through roofs, stone arches, or solid upper floors!
+  //    To climb onto a roof, player MUST jump up outside the 2 outer side corners/edges and arc inward!
   if (h.vy < 0) {
     const prevHead = prevY - heroH;
     const nextHead = h.y - heroH;
+    let bestBotY = -Infinity;
     for (const p of map.platforms) {
       if (p.oneWay) continue;
-      if (h.x + HERO_HALF_W * 0.72 < p.x1 || h.x - HERO_HALF_W * 0.72 > p.x2) continue;
+      const padX = HERO_HALF_W * (p.roof ? 0.65 : 0.72);
+      if (h.x + padX < p.x1 || h.x - padX > p.x2) continue;
       const surfY = getPlatformYAt(p, clamp(h.x, p.x1, p.x2));
-      const botY = surfY + (p.thickness || 24);
-      if (prevHead >= botY - 10 && nextHead <= botY) {
-        h.y = botY + heroH + 1;
-        h.vy = 0;
-        break;
+      const botY = getPlatformBottomY(p, surfY);
+      // Full slab sweep from below (zero upward tunneling at any framerate!),
+      // while heroes jumping off the top (prevY <= surfY + 18) or clearing OVER an outer roof corner (prevHead < surfY - 6) pass cleanly!
+      if (prevY > surfY + 18 && prevHead >= surfY - 6 && nextHead <= botY) {
+        if (botY > bestBotY) bestBotY = botY;
       }
+    }
+    if (bestBotY > -Infinity) {
+      h.y = bestBotY + heroH + 1;
+      h.vy = 0;
+      if (h.leapActive) h.vx *= 0.35;
     }
   }
 
