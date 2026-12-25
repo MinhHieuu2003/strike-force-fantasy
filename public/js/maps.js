@@ -1,4 +1,4 @@
-// 4 Hand-Inked 2D SFH Cross-Section Maps (2400 x 1350 — Exact 16:9 1:1 Pixel Sync with public/assets/maps/*.jpg!)
+// 5 Hand-Inked 2D SFH Cross-Section Maps (2400 x 1350 — Exact 16:9 1:1 Pixel Sync with public/assets/maps/*.jpg!)
 // - NO Spawn Walls (removed per v8 request; spawn invulnerability + weapon picker kept!)
 // - Exact platforms, sloped ramps, vertical climbable ladders, waist-high tactical covers, abyss/lava hazards & living light points!
 
@@ -34,6 +34,22 @@ export const MAP_LIST = [
     tag: 'Pháo đài dung nham • Boong-ke & Hố lửa chết',
     img: './assets/maps/altus.jpg',
     previewGrad: 'linear-gradient(135deg, #7c2d12 0%, #ea580c 52%, #fde047 100%)',
+  },
+  {
+    id: 'mountaintop',
+    name: 'Đỉnh Băng Cự Nhân',
+    icon: '❄️',
+    tag: 'Cầu cổ vực băng • Bão tuyết ngẫu nhiên & Vực chết',
+    img: './assets/maps/mountaintop.jpg',
+    previewGrad: 'linear-gradient(135deg, #0f172a 0%, #3b556b 50%, #bae6fd 100%)',
+  },
+  {
+    id: 'farum',
+    name: 'Farum Azula',
+    icon: '🌪️',
+    tag: 'Đảo đá lơ lửng giữa trời • Vực không trung & Sấm sét cổ long',
+    img: './assets/maps/farum.jpg',
+    previewGrad: 'linear-gradient(135deg, #451a03 0%, #b45309 50%, #fde68a 100%)',
   },
 ];
 
@@ -363,6 +379,139 @@ export const MAPS = {
     ],
     pickupLeft:  [{ x: 520, y: 686 }, { x: 970, y: 862 }, { x: 460, y: 972 }, { x: 1120, y: 562 }],
     pickupRight: [{ x: 1880, y: 686 }, { x: 1430, y: 862 }, { x: 1940, y: 972 }, { x: 1280, y: 562 }],
+  },
+
+  // =========================================================================
+  // MAP 5: Đỉnh Băng Cự Nhân (mountaintop.jpg — Blender 3D->2D Ortho 1:1 Exact Sync!)
+  // =========================================================================
+  mountaintop: {
+    id: 'mountaintop',
+    name: 'Đỉnh Băng Cự Nhân',
+    biome: 'mountaintop',
+    img: './assets/maps/mountaintop.jpg',
+    bounds: { minX: 45, maxX: 2355 },
+    groundY: 1295, // Lethal frozen chasm abyss floor!
+    hasBottomVoid: true,
+    lavaPit: null,
+    spawnWalls: [],
+    spawnBlue: { xMin: 110,  xMax: 290,  y: 1095 },
+    spawnRed:  { xMin: 2110, xMax: 2290, y: 1095 },
+    platforms: [
+      // TIER 1: Lower Broken Ancient Snow Causeway over Glacial Abyss (2 symmetrical 110px jump gaps: 615..725 & 1675..1785)
+      { x1: 20,   y1: 1095, x2: 615,  y2: 1095, thickness: 38 },
+      { x1: 725,  y1: 1095, x2: 890,  y2: 1035, thickness: 34 },
+      { x1: 890,  y1: 1035, x2: 1510, y2: 1035, thickness: 38 },
+      { x1: 1510, y1: 1035, x2: 1675, y2: 1095, thickness: 34 },
+      { x1: 1785, y1: 1095, x2: 2380, y2: 1095, thickness: 38 },
+
+      // One-Way Carved Snow Outcrop Steps on Outer Cliffs (fluid parkour bypass alongside outer ladders!)
+      { x1: 335,  y1: 955,  x2: 465,  y2: 955,  thickness: 22, oneWay: true },
+      { x1: 1935, y1: 955,  x2: 2065, y2: 955,  thickness: 22, oneWay: true },
+
+      // TIER 2: Mid-Level Snow-Draped Ruined Galleries & Center Frozen Keystone Arch (open air shafts 865..1015 & 1385..1535!)
+      { x1: 20,   y1: 815,  x2: 310,  y2: 815,  thickness: 30 },
+      { x1: 310,  y1: 815,  x2: 495,  y2: 755,  thickness: 30 },
+      { x1: 495,  y1: 755,  x2: 865,  y2: 755,  thickness: 32 },
+      { x1: 1015, y1: 760,  x2: 1385, y2: 760,  thickness: 32 },
+      { x1: 1535, y1: 755,  x2: 1905, y2: 755,  thickness: 32 },
+      { x1: 1905, y1: 755,  x2: 2090, y2: 815,  thickness: 30 },
+      { x1: 2090, y1: 815,  x2: 2380, y2: 815,  thickness: 30 },
+
+      // TIER 3: High Giant's Summit Crown Viaduct & Flanking Gothic Belfry Watch-Decks
+      { x1: 560,  y1: 525,  x2: 790,  y2: 525,  thickness: 30 },
+      { x1: 790,  y1: 525,  x2: 965,  y2: 468,  thickness: 30 },
+      { x1: 965,  y1: 468,  x2: 1435, y2: 468,  thickness: 34 },
+      { x1: 1435, y1: 468,  x2: 1610, y2: 525,  thickness: 30 },
+      { x1: 1610, y1: 525,  x2: 1840, y2: 525,  thickness: 30 },
+    ],
+    // 5 Exact 1:1 Modeled Iron-Bound Frost-Timber Ladders
+    ladders: [
+      { x: 240,  w: 50, topY: 815, botY: 1095, style: 'painted' },
+      { x: 680,  w: 50, topY: 525, botY: 755,  style: 'painted' },
+      { x: 1200, w: 52, topY: 760, botY: 1035, style: 'painted' },
+      { x: 1720, w: 50, topY: 525, botY: 755,  style: 'painted' },
+      { x: 2160, w: 50, topY: 815, botY: 1095, style: 'painted' },
+    ],
+    // 5 Exact 1:1 Waist-High Snow-Capped Carved Stone Parapets
+    covers: [
+      { x: 995,  y: 997, w: 100, h: 38 },
+      { x: 1305, y: 997, w: 100, h: 38 },
+      { x: 755,  y: 717, w: 88,  h: 38 },
+      { x: 1557, y: 717, w: 88,  h: 38 },
+      { x: 1138, y: 430, w: 124, h: 38 },
+    ],
+    // 2 Glacial Wind-Rune Updraft Jump Pads aligned directly under the open mid-air shafts!
+    jumpPads: [
+      { x: 938,  y: 1035, vy: -930 },
+      { x: 1462, y: 1035, vy: -930 },
+    ],
+    // 4 Sculpted Braziers (Warm Golden Summit Fire + Icy Center Frostflame) & 6 Grounded Gothic Lanterns
+    lights: [
+      { x: 1008, y: 412,  color: '#fbbf24', r: 112, kind: 'brazier' },
+      { x: 1392, y: 412,  color: '#fbbf24', r: 112, kind: 'brazier' },
+      { x: 1048, y: 706,  color: '#38bdf8', r: 96,  kind: 'brazier' },
+      { x: 1352, y: 706,  color: '#38bdf8', r: 96,  kind: 'brazier' },
+      { x: 155,  y: 1015, color: '#7dd3fc', r: 82,  kind: 'lantern' },
+      { x: 540,  y: 675,  color: '#fde68a', r: 78,  kind: 'lantern' },
+      { x: 1860, y: 675,  color: '#fde68a', r: 78,  kind: 'lantern' },
+      { x: 2245, y: 1015, color: '#7dd3fc', r: 82,  kind: 'lantern' },
+      { x: 615,  y: 462,  color: '#7dd3fc', r: 74,  kind: 'lantern' },
+      { x: 1785, y: 462,  color: '#7dd3fc', r: 74,  kind: 'lantern' },
+    ],
+    pickupLeft:  [{ x: 400, y: 922 }, { x: 600, y: 720 }, { x: 1090, y: 1000 }, { x: 1085, y: 434 }],
+    pickupRight: [{ x: 2000, y: 922 }, { x: 1800, y: 720 }, { x: 1310, y: 1000 }, { x: 1315, y: 434 }],
+  },
+
+  // =========================================================================
+  // MAP 6: Farum Azula (farum.jpg — Floating Sky Islands over Eternal Storm Abyss + Random Dragon Lightning!)
+  // =========================================================================
+  farum: {
+    id: 'farum',
+    name: 'Farum Azula',
+    biome: 'farum',
+    img: './assets/maps/farum.jpg',
+    bounds: { minX: 48, maxX: 2352 },
+    groundY: 1315, // Open bottomless sky storm abyss — falling off ANY floating island = INSTANT DEATH!
+    hasBottomVoid: true,
+    lavaPit: null,
+    spawnWalls: [],
+    spawnBlue: { xMin: 230,  xMax: 520,  y: 1000 },
+    spawnRed:  { xMin: 1880, xMax: 2170, y: 1000 },
+    platforms: [
+      // TIER 1: Three Symmetrical Floating Crumbled Temple Islands (150px jump chasms between islands!)
+      { x1: 162,  y1: 1000, x2: 762,  y2: 1000, thickness: 38 },
+      { x1: 912,  y1: 1000, x2: 1488, y2: 1000, thickness: 38 },
+      { x1: 1638, y1: 1000, x2: 2238, y2: 1000, thickness: 38 },
+
+      // Outer Floating Stone Stepping Slabs (effortless 196px vertical hop from Lower Islands -> Mid Slabs!)
+      { x1: 158,  y1: 804,  x2: 356,  y2: 804,  thickness: 26, oneWay: true },
+      { x1: 2044, y1: 804,  x2: 2242, y2: 804,  thickness: 26, oneWay: true },
+
+      // TIER 2: Symmetrical Floating Carved Marble Bridges hovering above the sky chasms (jump up OR double-tap S down!)
+      { x1: 464,  y1: 698,  x2: 906,  y2: 698,  thickness: 32, oneWay: true },
+      { x1: 1494, y1: 698,  x2: 1936, y2: 698,  thickness: 32, oneWay: true },
+
+      // TIER 3: High Floating Ancient Dragon Shrine Bridge floating in the center of the Eternal Tornado!
+      { x1: 808,  y1: 418,  x2: 1592, y2: 418,  thickness: 34, oneWay: true },
+    ],
+    ladders: [],
+    // Exact Painted Waist-High Carved Stone Parapets on Center Floating Altar
+    covers: [
+      { x: 948,  y: 958, w: 186, h: 42 },
+      { x: 1266, y: 958, w: 186, h: 42 },
+    ],
+    // 2 Swirling Golden Storm-Wind Updraft Pads launching heroes up from Mid Floating Slabs onto the Upper Dragon Shrine!
+    jumpPads: [
+      { x: 848,  y: 698, vy: -960 },
+      { x: 1552, y: 698, vy: -960 },
+    ],
+    // 2 Blazing Ancient Dragon Storm Braziers pinned 1:1 to painting!
+    lights: [
+      { x: 885,  y: 342, color: '#fb923c', r: 122, kind: 'brazier' },
+      { x: 1515, y: 342, color: '#fb923c', r: 122, kind: 'brazier' },
+    ],
+    pickupLeft:  [{ x: 680, y: 662 }, { x: 460, y: 964 }, { x: 1090, y: 964 }, { x: 1105, y: 382 }],
+    pickupRight: [{ x: 1720, y: 662 }, { x: 1940, y: 964 }, { x: 1310, y: 964 }, { x: 1295, y: 382 }],
   },
 };
 

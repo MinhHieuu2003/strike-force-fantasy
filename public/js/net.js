@@ -77,6 +77,7 @@ export function connectWebSocket(onMatchStart, onReturnLobby) {
         inp.tapAttack = inp.tapAttack || prev.tapAttack;
         inp.bowRelease = inp.bowRelease || prev.bowRelease;
         inp.jumpTap = inp.jumpTap || prev.jumpTap;
+        inp.dropTap = inp.dropTap || prev.dropTap;
         state.remoteInputs.set(msg.fromId, inp);
       } else if (msg.type === 'world_snapshot' && !isRoomHost() && state.screen === 'game') {
         applyWorldSnapshot(msg.snap);
@@ -186,6 +187,7 @@ export function buildWorldSnapshot() {
       if (s.isCommandFlying) o.cf = 1;
       if (s.iceBreathTimer > 0) { o.ibt = +(s.iceBreathTimer.toFixed(2)); o.iba = +(s.iceBreathAngle || 0).toFixed(2); }
       if (s.lastElement) o.le = s.lastElement;
+      if (s.descending) o.dsc = 1;
       if (s.ascending) o.asc = 1;
       return o;
     });
@@ -193,7 +195,7 @@ export function buildWorldSnapshot() {
   if (state.golemDrops?.length) snap.gd = state.golemDrops.map(g => ({ t: g.team, x: Math.round(g.x), y: Math.round(g.y), d: +(g.delay.toFixed(2)), md: g.maxDelay }));
   if (state.healCircles.length) snap.hc = state.healCircles.map(c => ({ team: c.team, x: Math.round(c.x), y: Math.round(c.y), r: c.r, life: +(c.life.toFixed(1)) }));
   if (state.blizzardZones.length) snap.bz = state.blizzardZones.map(b => ({ team: b.team, x: Math.round(b.x), halfW: b.halfW, cloudY: b.cloudY || 220, life: +(b.life.toFixed(2)) }));
-  if (state.thunderStrikes.length) snap.ts = state.thunderStrikes.map(t => ({ x: Math.round(t.x), cloudY: t.cloudY || 180, cloudW: t.cloudW || 560, groupId: t.groupId || 0, delay: +(t.delay.toFixed(2)), struck: t.struck, flashLife: +(t.flashLife.toFixed(2)) }));
+  if (state.thunderStrikes.length) snap.ts = state.thunderStrikes.map(t => ({ x: Math.round(t.x), cloudY: t.cloudY || 180, cloudW: t.cloudW || 560, groupId: t.groupId || 0, delay: +(t.delay.toFixed(2)), struck: t.struck, flashLife: +(t.flashLife.toFixed(2)), env: t.isEnvHazard ? 1 : 0 }));
   if (events.length) snap.ev = events;
 
   return snap;
@@ -329,7 +331,7 @@ export function applyWorldSnapshot(snap) {
       scale: s.sc, life: s.l, maxLife: s.ml, attackAnim: s.aa || 0, hitFlash: s.hf || 0,
       frenzyTimer: s.frz || 0, runPhase: s.rp || 0, isCommandFlying: !!s.cf,
       iceBreathTimer: s.ibt || 0, iceBreathAngle: s.iba || 0,
-      lastElement: s.le || 0, ascending: !!s.asc,
+      lastElement: s.le || 0, descending: !!s.dsc, ascending: !!s.asc,
     };
   });
   state.golemDrops = (snap.gd || []).map(g => ({
@@ -337,7 +339,7 @@ export function applyWorldSnapshot(snap) {
   }));
   state.necroPortals = [];
   state.healCircles = snap.hc || [];
-  state.thunderStrikes = snap.ts || [];
+  state.thunderStrikes = (snap.ts || []).map(t => ({ ...t, isEnvHazard: !!t.env }));
   state.healthPickups = snap.pk || state.healthPickups;
 
   const incomingBliz = snap.bz || [];

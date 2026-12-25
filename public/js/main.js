@@ -71,11 +71,11 @@ function updateWorld(dt) {
   if (state.onlineConnected && state.currentRoom && !isRoomHost()) {
     state.netSyncTimer += dt;
     const pa = state.pendingActions;
-    const hasInstantAction = pa.q || pa.r || pa.rRelease || pa.f || pa.tapAttack || pa.bowRelease || pa.jumpTap;
+    const hasInstantAction = pa.q || pa.r || pa.rRelease || pa.f || pa.tapAttack || pa.bowRelease || pa.jumpTap || pa.dropTap;
     if ((hasInstantAction || state.netSyncTimer >= 0.04) && state.myHero) {
       state.netSyncTimer = 0;
       sendWS({ type: 'player_input', input: buildLocalInput(state.myHero) });
-      state.pendingActions = { q: false, r: false, rRelease: false, f: false, tapAttack: false, bowRelease: false, jumpTap: false };
+      state.pendingActions = { q: false, r: false, rRelease: false, f: false, tapAttack: false, bowRelease: false, jumpTap: false, dropTap: false };
     }
     stepClientInterpolation(dt);
     stepVisualFX(dt);
@@ -110,6 +110,7 @@ function updateWorld(dt) {
 }
 
 // --- KEYBOARD & MOUSE INPUTS ---
+let lastDownTapTs = 0;
 window.addEventListener('keydown', (e) => {
   if (state.screen !== 'game') return;
 
@@ -137,6 +138,15 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyF' && !e.repeat) state.pendingActions.f = true;
   if ((e.code === 'Space' || e.code === 'KeyW' || e.code === 'ArrowUp') && !e.repeat) {
     state.pendingActions.jumpTap = true;
+  }
+  if ((e.code === 'KeyS' || e.code === 'ArrowDown') && !e.repeat) {
+    const now = performance.now();
+    if (now - lastDownTapTs <= 320) {
+      state.pendingActions.dropTap = true;
+      lastDownTapTs = 0;
+    } else {
+      lastDownTapTs = now;
+    }
   }
 });
 

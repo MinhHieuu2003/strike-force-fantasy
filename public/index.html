@@ -18,7 +18,7 @@
           <h1 class="text-sm sm:text-base font-black tracking-wide leading-tight bg-gradient-to-r from-white via-sky-200 to-amber-200 bg-clip-text text-transparent">
             STRIKE FORCE: REALMBREAKERS
           </h1>
-          <p class="text-[11px] muted-txt leading-tight">2D Ink Cel-Shaded Arena • 6 Class • 4 Bản Đồ SFH</p>
+          <p class="text-[11px] muted-txt leading-tight">2D Ink Cel-Shaded Arena • 6 Class • 6 Bản Đồ SFH</p>
         </div>
       </div>
 
@@ -59,7 +59,7 @@
             </div>
             <h2 class="text-xl font-black text-white">Đấu Đội 3v3</h2>
             <p class="text-xs muted-txt leading-relaxed">
-              Tạo phòng sinh <b>Mã Phòng 6 ký tự</b>, chọn đội Xanh/Đỏ, thêm BOT, chọn 4 bản đồ 3D lớn &amp; thời gian trận.
+              Tạo phòng sinh <b>Mã Phòng 6 ký tự</b>, chọn đội Xanh/Đỏ, thêm BOT, chọn 5 bản đồ đấu trường lớn &amp; thời gian trận.
             </p>
           </div>
           <div class="space-y-2">
@@ -83,7 +83,7 @@
             </div>
             <h2 class="text-xl font-black text-white">Phòng Tập</h2>
             <p class="text-xs muted-txt leading-relaxed">
-              Tạo phòng tập như <b>Đấu Đội</b>: tự do chọn 2 team Xanh/Đỏ, thêm/đổi class <b>BOT</b>, bật/tắt <b>Bất Tử</b>, <b>Vô Hạn Mana/TL</b>, <b>Không CD</b> &amp; thử 6 Class trên 4 Map SFH.
+              Tạo phòng tập như <b>Đấu Đội</b>: tự do chọn 2 team Xanh/Đỏ, thêm/đổi class <b>BOT</b>, bật/tắt <b>Bất Tử</b>, <b>Vô Hạn Mana/TL</b>, <b>Không CD</b> &amp; thử 6 Class trên 5 Map SFH.
             </p>
           </div>
           <button id="btnEnterPractice" class="w-full py-2.5 rounded-xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-500 text-white shadow-md transition cursor-pointer">
@@ -156,8 +156,8 @@
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
         <div class="lg:col-span-6 glass-card rounded-2xl p-3.5 space-y-3">
           <div class="space-y-1.5">
-            <div class="text-[11px] font-bold uppercase tracking-wider muted-txt">1. Chọn Bản Đồ Đấu Trường (4 Map SFH)</div>
-            <div id="lobbyMapGrid" class="grid grid-cols-2 gap-2"></div>
+            <div class="text-[11px] font-bold uppercase tracking-wider muted-txt">1. Chọn Bản Đồ Đấu Trường (6 Map SFH)</div>
+            <div id="lobbyMapGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-2"></div>
           </div>
           <div id="lobbyDurationBlock" class="space-y-1.5">
             <div class="text-[11px] font-bold uppercase tracking-wider muted-txt">2. Thời Gian Trận Đấu</div>
@@ -232,6 +232,8 @@
         <option value="liurnia">🏰 Học Viện</option>
         <option value="erdtree">🌳 Cây Thần</option>
         <option value="altus">🌋 Cao Nguyên</option>
+        <option value="mountaintop">❄️ Đỉnh Băng</option>
+        <option value="farum">🌪️ Farum Azula</option>
       </select>
       <div class="flex items-center gap-1">
         <button data-prac-class="vanguard" class="prac-class-btn text-xs font-bold px-1.5 py-0.5 rounded border cursor-pointer pill-active" title="Tiên Phong">🛡️</button>

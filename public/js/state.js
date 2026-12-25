@@ -60,13 +60,14 @@ export const state = {
 
   announcerBanner: null,
   outgoingNetEvents: [],
+  mapHazardTimer: 4.5,
 
   keys: {},
   tabHeld: false,
   mouse: { sx: 640, sy: 360, wx: 1200, wy: 740, down: false, rightDown: false },
   pendingActions: {
     q: false, r: false, rRelease: false, f: false,
-    tapAttack: false, bowRelease: false, jumpTap: false,
+    tapAttack: false, bowRelease: false, jumpTap: false, dropTap: false,
   },
 
   uiHooks: {
@@ -129,6 +130,8 @@ export function createHero(slot, mapId = state.activeMapId, withSpawnPrep = fals
     wantStairDown: false,
     climbPhase: 0,
     crouching: false,
+    dropThroughTimer: 0,
+    dropIgnoreY: 0,
     blocking: false,
 
     spawnPrepTimer: withSpawnPrep ? SPAWN_PREP_TIME : 0,
@@ -276,6 +279,7 @@ export function resetMatchWorld(slots, mode, mapId, durationMin) {
   state.killfeedItems = [];
   state.announcerBanner = null;
   state.outgoingNetEvents = [];
+  state.mapHazardTimer = mapId === 'farum' ? 3.8 : 5.0;
   state.remoteInputs.clear();
   state.healthPickups = [
     spawnPickupOnSide('left', state.activeMapId),
@@ -305,6 +309,14 @@ export function resetMatchWorld(slots, mode, mapId, durationMin) {
       village: {
         blue: [{ x: 480, y: 826 }, { x: 340, y: 855 }, { x: 640, y: 792 }],
         red:  [{ x: 1080, y: 951 }, { x: 1350, y: 983 }, { x: 1690, y: 718 }],
+      },
+      mountaintop: {
+        blue: [{ x: 650, y: 755 }, { x: 540, y: 755 }, { x: 760, y: 755 }],
+        red:  [{ x: 1120, y: 1035 }, { x: 1200, y: 1035 }, { x: 1280, y: 1035 }],
+      },
+      farum: {
+        blue: [{ x: 420, y: 1000 }, { x: 300, y: 1000 }, { x: 580, y: 1000 }],
+        red:  [{ x: 1140, y: 1000 }, { x: 1260, y: 1000 }, { x: 1850, y: 1000 }],
       },
     };
     const spots = presets[map.id] || presets.village;

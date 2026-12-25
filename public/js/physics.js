@@ -354,6 +354,8 @@ export function stepHeroPhysics(h, dt, mapId, heroes, onVanguardSlam, onJumpPad,
 
   for (const p of map.platforms) {
     if (p.oneWay) continue;
+    // Allow seamless drop-through (double-tap S) without snagging horizontally on the floor being dropped from!
+    if (h.dropThroughTimer > 0 && Math.min(p.y1, p.y2) <= h.dropIgnoreY) continue;
     // Allow seamless ascent/descent onto & off Erdtree branching stairs without snagging on the landing edge
     if (h.activeStair && Math.abs(Math.min(p.y1, p.y2) - Math.min(h.activeStair.y1, h.activeStair.y2)) < 18) {
       continue;
@@ -513,6 +515,9 @@ export function stepHeroPhysics(h, dt, mapId, heroes, onVanguardSlam, onJumpPad,
 
         const prevSurfY = getPlatformYAt(p, clamp(prevX, p.x1, p.x2));
         const nextSurfY = getPlatformYAt(p, clamp(h.x, p.x1, p.x2));
+
+        // Double-tap S drop-through: pass cleanly through the current tier while still catching any LOWER tier below!
+        if (h.dropThroughTimer > 0 && nextSurfY <= h.dropIgnoreY) continue;
 
         if (p.branchStair) {
           const topY = Math.min(p.y1, p.y2);

@@ -77,7 +77,7 @@ export const CLASSES = {
     cdQ: 6,
     cdR: 18,
     ultWidth: 460,
-    summary: '200 HP • 200 Mana • Nội tại: Hạ gục hoàn 30 MP & giảm 25% CD mọi chiêu • Q Dịch chuyển để lại Bóng nổ sau 1s • Lửa (Mưa Thiên Thạch) | Băng (Bão Tuyết ST tăng dần) | Sét (Sấm Sét giật lan).',
+    summary: '200 HP • 200 Mana • Nội tại: Hạ gục hoàn 30 MP & giảm 25% CD mọi chiêu • Q Dịch chuyển xuyên tường/địa hình & để lại Bóng nổ sau 1s • Lửa (Mưa Thiên Thạch) | Băng (Bão Tuyết ST tăng dần) | Sét (Sấm Sét giật lan).',
     weapons: [
       {
         id: 'staff_fire', name: 'Trượng Lửa', label: '1. Trượng Lửa',
@@ -96,7 +96,7 @@ export const CLASSES = {
       },
     ],
     skills: [
-      { slot: 'Q', name: 'Dịch chuyển (Bóng nổ 1s)', cost: '25 MP', cd: 6, color: '#6366f1' },
+      { slot: 'Q', name: 'Dịch chuyển xuyên tường', cost: '25 MP', cd: 6, color: '#6366f1' },
       { slot: 'R', name: 'Mưa Thiên Thạch', cost: '50 MP', cd: 18, color: '#ea580c' },
       { slot: 'P', name: 'Hạ địch: +30 MP & -25% CD', cost: 'Nội tại', cd: 0, color: '#8b5cf6', passive: true },
     ],
@@ -220,7 +220,7 @@ export const CLASSES = {
       },
       {
         id: 'beast_staff', name: 'Trượng Linh Thú', label: '3. Trượng Thú',
-        hint: '5 MP (0.5s): Trảo Quang + Ấn 3s • Q: Đàn Bồ Câu (Xanh) / Đàn Quạ (Đỏ) xuyên tường • R: Rồng 3 pha xuyên địa hình (Thiên Thạch Lửa → Hơi Thở Băng tăng dần & Đóng băng → Bay về trời thả Mây Sét nửa tầm)',
+        hint: '5 MP (0.5s): Trảo Quang + Ấn 3s • Q: Đàn Bồ Câu (Xanh) / Đàn Quạ (Đỏ) xuyên tường • R: Rồng lao từ trời xuống đánh địch gần nhất/có ấn (Thiên Thạch xuyên tường → Hơi Băng tăng dần & Đóng băng → Bay lên trời thả Mây Sét nửa tầm)',
         qName: 'Đàn Bồ Câu / Quạ', qColor: '#0d9488', qCd: 10, qCost: '30 MP',
         ultName: 'Cự Long Huyền Ảo', ultColor: '#d97706', ultCd: 20, ultCost: '55 MP',
       },

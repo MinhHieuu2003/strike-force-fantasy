@@ -27,7 +27,7 @@ const server = http.createServer(app);
 const wss = new WebSocketServer({ server, perMessageDeflate: false });
 
 const CLASS_LIST = ['vanguard', 'mage', 'archer', 'cleric', 'assassin', 'summoner'];
-const VALID_MAPS = ['village', 'liurnia', 'erdtree', 'altus'];
+const VALID_MAPS = ['village', 'liurnia', 'erdtree', 'altus', 'mountaintop', 'farum'];
 
 const rooms = new Map();      // code -> RoomState
 const endedRooms = new Map(); // code -> timestamp (ms)

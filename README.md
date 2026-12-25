@@ -1,6 +1,6 @@
 # ⚔️ Strike Force: Realmbreakers — 2D Hand-Inked Cel-Shaded Arena (v12)
 
-Game hành động đấu đội 2D **Ink Cel-Shaded** phong cách **Strike Force Heroes** với **6 Class Giả Tưởng** (*Tiên Phong • Pháp Sư • Cung Thủ • Tu Sĩ • Sát Thủ • Triệu Hồi Sư*), **4 Bản Đồ tranh vẽ tay độ phân giải cao (`2400×1350`)** khớp hitbox 1:1 từng pixel, **Phòng Tập tạo Room 2 Team tự do**, âm thanh SFX/BGM/Announcer (`Double Kill`, `Triple Kill`, `CLEAN!`), bảng **KDA (`Tab`)**, và hệ thống **Multiplayer Online tối ưu đa phòng** deploy 1 chạm lên Render.com.
+Game hành động đấu đội 2D **Ink Cel-Shaded** phong cách **Strike Force Heroes** với **6 Class Giả Tưởng** (*Tiên Phong • Pháp Sư • Cung Thủ • Tu Sĩ • Sát Thủ • Triệu Hồi Sư*), **5 Bản Đồ độ phân giải cao (`2400×1350`)** khớp hitbox 1:1 từng pixel (bao gồm bản đồ 3D→2D *Đỉnh Băng Cự Nhân* dựng bằng Blender), **Phòng Tập tạo Room 2 Team tự do**, âm thanh SFX/BGM/Announcer (`Double Kill`, `Triple Kill`, `CLEAN!`), bảng **KDA (`Tab`)**, và hệ thống **Multiplayer Online tối ưu đa phòng** deploy 1 chạm lên Render.com.
 
 ---
 
@@ -14,10 +14,10 @@ strike-force-fantasy/
 └── public/
     ├── index.html               # Client UI, Lobby 3v3 & Phòng Tập 2 Team, Fullscreen Dual-Canvas Arena
     ├── css/style.css            # Giao diện hiện đại gọn nhẹ
-    ├── assets/maps/             # 4 tranh map HD (village.jpg, liurnia.jpg, erdtree.jpg, altus.jpg)
+    ├── assets/maps/             # 5 tranh map HD (village.jpg, liurnia.jpg, erdtree.jpg, altus.jpg, mountaintop.jpg)
     └── js/
         ├── constants.js         # Thông số 6 Class, vũ khí, chiêu thức & cân bằng
-        ├── maps.js              # 4 Bản Đồ 1:1 (sàn, cầu dốc, mái nhà đặc, thang leo, cột ngồi S, vực/dung nham)
+        ├── maps.js              # 5 Bản Đồ 1:1 (sàn, cầu dốc, mái nhà đặc, thang leo, cột ngồi S, vực/dung nham/bão tuyết)
         ├── state.js             # Quản lý trạng thái trận đấu, KDA, linh thú, hiệu ứng
         ├── perf.js              # Quản lý hiệu suất đồ họa (Auto/Mượt/Cao, Adaptive DPR, FPS Meter, Dirty DOM)
         ├── audio.js             # Web Audio SFX (48 hiệu ứng), BGM & Announcer

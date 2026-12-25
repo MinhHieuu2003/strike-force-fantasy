@@ -102,8 +102,8 @@ export class Arena2DEngine {
       sz: 2.2 + (i % 4) * 1.1,
     }));
 
-    // Preload all 4 high-resolution SFH map artworks immediately!
-    ['village', 'liurnia', 'erdtree', 'altus'].forEach(id => this.preloadMapImage(id));
+    // Preload all 6 high-resolution SFH map artworks immediately!
+    ['village', 'liurnia', 'erdtree', 'altus', 'mountaintop', 'farum'].forEach(id => this.preloadMapImage(id));
   }
 
   preloadMapImage(id) {
@@ -540,6 +540,122 @@ export class Arena2DEngine {
         }
         ctx.restore();
       }
+    } else if (map.id === 'mountaintop') {
+      ctx.save();
+      // 1. Billowing glacial chasm snow-mist waves at bottom abyss (pre-cached gradients!)
+      if (!this._biomeGrads.mountMist) {
+        this._biomeGrads.mountMist = [0, 1, 2].map(b => {
+          const yBase = 1225 + b * 36;
+          const g = ctx.createLinearGradient(0, yBase - 95, 0, WORLD_H);
+          g.addColorStop(0, 'rgba(186, 230, 253, 0)');
+          g.addColorStop(0.50, `rgba(186, 230, 253, ${0.15 + b * 0.045})`);
+          g.addColorStop(1, 'rgba(20, 42, 62, 0.48)');
+          return g;
+        });
+      }
+      if (this._vMaxY >= 1110) {
+        const bandCount = perf.isSmooth() ? 2 : 3;
+        for (let b = 0; b < bandCount; b++) {
+          const scroll = ((time * (44 + b * 18) + b * 380) % WORLD_W);
+          const yBase = 1225 + b * 36;
+          ctx.fillStyle = this._biomeGrads.mountMist[b];
+          ctx.beginPath();
+          ctx.moveTo(this._vMinX, WORLD_H);
+          for (let x = Math.floor(this._vMinX / 120) * 120; x <= this._vMaxX + 120; x += 120) {
+            const wave = Math.sin((x - scroll) * 0.0075 + b * 1.4) * 20;
+            ctx.lineTo(x, yBase + wave);
+          }
+          ctx.lineTo(this._vMaxX + 120, WORLD_H);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+
+      // 2. Subtle breathing diagonal alpine blizzard moonbeam glow
+      if (!this._biomeGrads.mountRay) {
+        const mg = ctx.createLinearGradient(520, 0, 1650, 960);
+        mg.addColorStop(0, '#e0f2fe');
+        mg.addColorStop(1, 'rgba(224, 242, 254, 0)');
+        this._biomeGrads.mountRay = mg;
+      }
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.055 + Math.sin(time * 0.9) * 0.02;
+      ctx.fillStyle = this._biomeGrads.mountRay;
+      ctx.beginPath();
+      ctx.moveTo(420, 0); ctx.lineTo(940, 0); ctx.lineTo(1760, 980); ctx.lineTo(1160, 980);
+      ctx.closePath();
+      ctx.fill();
+
+      // 3. Howling multi-depth angled Mountaintops snowfall & icy wind-gust streaks!
+      ctx.globalCompositeOperation = 'source-over';
+      const flakeCount = Math.min(this.ambientSeeds.length, Math.round(48 * ambScale));
+      for (let i = 0; i < flakeCount; i++) {
+        const s = this.ambientSeeds[i];
+        const depth = (i % 3); // 0=far mist grain, 1=mid crisp flake, 2=near fast wind-flake
+        const windX = 105 + depth * 65;
+        const fallY = 85 + depth * 48;
+        const fx = ((s.x + time * windX * s.spd + Math.sin(time * 2.1 + s.phase) * 24) % WORLD_W + WORLD_W) % WORLD_W;
+        const fy = (s.y + time * fallY * s.spd) % WORLD_H;
+        if (!this.isInView(fx, fy, 26)) continue;
+        if (depth === 2 && !perf.isSmooth()) {
+          // Crisp angled wind-blown snow streak
+          ctx.globalAlpha = 0.42 + 0.28 * Math.abs(Math.sin(time * 3 + s.phase));
+          ctx.strokeStyle = '#e0f2fe';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(fx, fy);
+          ctx.lineTo(fx - 11, fy - 7);
+          ctx.stroke();
+        } else {
+          ctx.globalAlpha = depth === 1 ? 0.72 : 0.44;
+          ctx.fillStyle = depth === 1 ? '#f0f9ff' : '#bae6fd';
+          ctx.beginPath();
+          ctx.arc(fx, fy, depth === 1 ? (s.sz * 0.85) : (s.sz * 0.52), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    } else if (map.id === 'farum') {
+      // Farum Azula: Swirling Golden Eternal Tempest Wind-Streaks + Floating Storm Sparks + Bottom Sky Abyss Glow!
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      if (!this._biomeGrads.farumVoid) {
+        const fg = ctx.createLinearGradient(0, WORLD_H - 180, 0, WORLD_H);
+        fg.addColorStop(0, 'rgba(251, 191, 36, 0)');
+        fg.addColorStop(0.6, 'rgba(234, 88, 12, 0.14)');
+        fg.addColorStop(1, 'rgba(124, 45, 18, 0.36)');
+        this._biomeGrads.farumVoid = fg;
+      }
+      if (this._vMaxY >= WORLD_H - 220) {
+        ctx.fillStyle = this._biomeGrads.farumVoid;
+        ctx.fillRect(this._vMinX, WORLD_H - 180, this._vMaxX - this._vMinX, 180);
+      }
+      const streakN = Math.round(14 * ambScale);
+      ctx.strokeStyle = 'rgba(254, 240, 138, 0.22)';
+      ctx.lineWidth = 2.0;
+      ctx.lineCap = 'round';
+      for (let i = 0; i < streakN; i++) {
+        const s = this.ambientSeeds[i];
+        const gx = ((s.x + time * (170 + s.spd * 90)) % (WORLD_W + 240)) - 120;
+        const gy = 160 + ((s.y * 0.8 + Math.sin(time * 1.4 + s.phase) * 45) % 1020);
+        if (!this.isInView(gx, gy, 110)) continue;
+        ctx.globalAlpha = 0.18 + 0.22 * Math.abs(Math.sin(time * 2.1 + s.phase));
+        ctx.beginPath();
+        ctx.moveTo(gx - 55, gy + 12);
+        ctx.quadraticCurveTo(gx, gy - 8, gx + 65, gy - 16);
+        ctx.stroke();
+      }
+      const moteN = Math.round(28 * ambScale);
+      for (let i = 0; i < moteN; i++) {
+        const s = this.ambientSeeds[i];
+        const mx = (s.x + time * 42 * s.spd) % WORLD_W;
+        const my = 180 + ((s.y - time * 18 * s.spd + WORLD_H * 4) % 1040);
+        if (!this.isInView(mx, my, 18)) continue;
+        ctx.globalAlpha = 0.45 + 0.4 * Math.abs(Math.sin(time * 3.1 + s.phase));
+        ctx.fillStyle = i % 3 === 0 ? '#fca5a5' : '#fde68a';
+        ctx.beginPath(); ctx.arc(mx, my, s.sz * 0.72, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
     }
   }
 
@@ -894,13 +1010,17 @@ export class Arena2DEngine {
 
       for (const ts of strikes) {
         if (!ts.struck) {
-          const prog = 1 - clamp(ts.delay / 0.35, 0, 1);
+          const isEnv = !!ts.isEnvHazard;
+          const warnDur = ts.warnDuration || (isEnv ? 0.95 : 0.35);
+          const prog = 1 - clamp(ts.delay / warnDur, 0, 1);
           ctx.save();
           ctx.globalCompositeOperation = 'lighter';
-          ctx.fillStyle = `rgba(216,180,254,${0.12 + prog * 0.22})`;
-          ctx.fillRect(ts.x - 16, ts.cloudY || 180, 32, map.groundY - (ts.cloudY || 180));
-          ctx.strokeStyle = '#e879f9'; ctx.lineWidth = 2.4;
-          ctx.beginPath(); ctx.ellipse(ts.x, map.groundY - 4, 36 * (1 - prog * 0.4), 9, 0, 0, Math.PI * 2); ctx.stroke();
+          ctx.fillStyle = isEnv
+            ? `rgba(239,68,68,${0.14 + prog * 0.30})`
+            : `rgba(216,180,254,${0.12 + prog * 0.22})`;
+          ctx.fillRect(ts.x - (isEnv ? 22 : 16), ts.cloudY || 180, isEnv ? 44 : 32, map.groundY - (ts.cloudY || 180));
+          ctx.strokeStyle = isEnv ? '#fde047' : '#e879f9'; ctx.lineWidth = isEnv ? 3.0 : 2.4;
+          ctx.beginPath(); ctx.ellipse(ts.x, map.groundY - 4, (isEnv ? 56 : 36) * (1 - prog * 0.35), 11, 0, 0, Math.PI * 2); ctx.stroke();
           ctx.restore();
         }
       }

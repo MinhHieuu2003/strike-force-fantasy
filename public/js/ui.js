@@ -430,11 +430,12 @@ export function renderLobby() {
   renderTeamList(reds, 'redSlots');
 
   const mapGrid = document.getElementById('lobbyMapGrid');
-  mapGrid.innerHTML = MAP_LIST.map(m => {
+  mapGrid.innerHTML = MAP_LIST.map((m, idx) => {
     const act = m.id === room.mapId;
+    const spanFull = (MAP_LIST.length % 2 === 1 && idx === MAP_LIST.length - 1) ? 'col-span-2' : '';
     return `
       <button data-map="${m.id}" ${host ? '' : 'disabled'}
-        class="map-btn text-left p-2 pt-9 rounded-xl border transition overflow-hidden ${host ? 'cursor-pointer hover:brightness-110' : 'cursor-default'} ${act ? 'border-amber-400 ring-2 ring-amber-400/50' : 'border-slate-700 hover:border-slate-500'}"
+        class="map-btn ${spanFull} text-left p-2 pt-9 rounded-xl border transition overflow-hidden ${host ? 'cursor-pointer hover:brightness-110' : 'cursor-default'} ${act ? 'border-amber-400 ring-2 ring-amber-400/50' : 'border-slate-700 hover:border-slate-500'}"
         style="background: linear-gradient(to top, rgba(2,6,23,0.92) 0%, rgba(2,6,23,0.22) 70%), url('${m.img}') center/cover">
         <div class="rounded-lg px-1.5 py-0.5">
           <div class="font-black text-xs text-white drop-shadow">${m.icon} ${m.name}</div>

@@ -1268,7 +1268,8 @@ export function triggerSkillQ(h, inputDirs = null, aimWx = state.mouse.wx, aimWy
     const maxX = map.bounds ? map.bounds.maxX : WORLD_W - 60;
     const wantX = clamp(h.x + (dx / len) * 210, minX, maxX);
     const wantY = clamp(h.y + (dy / len) * 210, 140, map.groundY - 12);
-    const safePos = resolveSolidBlinkPos(h.x, h.y, wantX, wantY, h.crouching ? HERO_CROUCH_H : HERO_STAND_H, state.activeMapId);
+    // v13 Mage Q: Teleports straight THROUGH walls, floors, pillars & roofs (only ejecting final destination if inside a slab!)
+    const safePos = ejectFromSolidSlabs(wantX, wantY, h.crouching ? HERO_CROUCH_H : HERO_STAND_H, state.activeMapId);
     h.x = safePos.x;
     h.y = safePos.y;
     h.vy = Math.min(h.vy, -80);
@@ -1449,11 +1450,22 @@ export function triggerUltR(h, aimWx = state.mouse.wx, aimWy = state.mouse.wy) {
     } else if (wId === 'beast_staff') {
       if (!infRes) h.res -= 55;
       if (!noCd) h.cdR = 20;
-      const hoverY = clamp(aimWy - 145, 130, map.groundY - 145);
-      const drake = spawnSummon(h, 'drake', tx, hoverY, { flying: true, hoverX: tx, hoverY });
+      // v13 Dragon R: Swoops rapidly down from the sky onto Marked enemy (priority) or NEAREST visible enemy!
+      const visEnemies = state.heroes.filter(e =>
+        e.team !== h.team && !e.downed && e.spawnPrepTimer <= 0 &&
+        !(e.cls === 'archer' && e.stealthMode === 'invisible' && e.marked <= 0) &&
+        !(e.inSmokeInvis && e.marked <= 0)
+      );
+      const markedTgt = visEnemies.find(e => e.commandMark > 0 && e.commandMarkOwnerId === h.id) || null;
+      const nearTgt = markedTgt || visEnemies.sort((a, b) => Math.hypot(a.x - h.x, a.y - h.y) - Math.hypot(b.x - h.x, b.y - h.y))[0] || null;
+      const anchorX = nearTgt ? nearTgt.x : tx;
+      const anchorY = nearTgt ? clamp(nearTgt.y - 145, 145, map.groundY - 145) : clamp(aimWy - 145, 145, map.groundY - 145);
+      const diveSide = nearTgt ? (nearTgt.x >= h.x ? -1 : 1) : -h.facing;
+      const startX = clamp(anchorX + diveSide * 145, minX + 40, maxX - 40);
+      const drake = spawnSummon(h, 'drake', startX, -110, { flying: true, descending: true, hoverX: anchorX, hoverY: anchorY });
+      drake.facing = anchorX >= startX ? 1 : -1;
       playSfx('drake_breath');
-      addShockwave({ x: drake.x, y: drake.y - 18, r: 16, maxR: 118, color: h.team === 'blue' ? '#38bdf8' : '#f97316', life: 0.36, maxLife: 0.36 });
-      spawnParticles(drake.x, drake.y - 18, 22, h.team === 'blue' ? '#7dd3fc' : '#fbbf24', 195, 4.6, 20);
+      spawnParticles(h.x, h.y - 46, 12, h.team === 'blue' ? '#38bdf8' : '#f97316', 140, 3.8, -140);
       return;
     }
   }
@@ -1744,6 +1756,19 @@ export function applyPlayerControl(h, inp, dt) {
         }
       }
 
+      // Double-tap S: Jump/Drop cleanly down through elevated platform/roof onto the lower tier below!
+      if (inp.dropTap && h.onGround && !h.onLadder && h.katanaUltWindup <= 0 && (map.hasBottomVoid || h.y < map.groundY - 12)) {
+        h.dropIgnoreY = h.y + 42;
+        h.dropThroughTimer = 0.28;
+        h.activeStair = null;
+        h.crouching = false;
+        h.y += 10;
+        h.vy = Math.max(h.vy, 175);
+        h.onGround = false;
+        playSfx('jump');
+        spawnParticles(h.x, h.y - 6, 5, '#cbd5e1', 70, 2.8, 120);
+      }
+
       const forcedCrouch = h.onGround && hasLowCeilingAbove(h, state.activeMapId);
       h.crouching = forcedCrouch || (!!inp.crouch && h.onGround && !h.activeStair && h.swordSpinTimer <= 0 && h.katanaUltWindup <= 0);
       const spearBoost = (h.cls === 'vanguard' && wId === 'spear' && h.qEmpowerTimer > 0) ? 1.38 : 1.0;
@@ -1850,6 +1875,7 @@ export function buildLocalInput(h) {
     rRelease: state.pendingActions.rRelease,
     f: state.pendingActions.f,
     jumpTap: state.pendingActions.jumpTap,
+    dropTap: state.pendingActions.dropTap,
   };
 }
 
@@ -1873,6 +1899,7 @@ export function updateHero(h, dt, updateBotAI) {
   if (h.katanaCounterTimer > 0) h.katanaCounterTimer = Math.max(0, h.katanaCounterTimer - dt);
   if (h.summonRecastCd > 0) h.summonRecastCd = Math.max(0, h.summonRecastCd - dt);
   if (h.commandMark > 0) h.commandMark = Math.max(0, h.commandMark - dt);
+  if (h.dropThroughTimer > 0) h.dropThroughTimer = Math.max(0, h.dropThroughTimer - dt);
   if (h.onLadder) h.airJumpsLeft = 1;
 
   // v9 Assassin Dual Daggers: Automatic 2nd rapid strike!
@@ -2112,13 +2139,13 @@ export function updateHero(h, dt, updateBotAI) {
   if (h === state.myHero) {
     const localInp = buildLocalInput(h);
     applyPlayerControl(h, localInp, dt);
-    state.pendingActions = { q: false, r: false, rRelease: false, f: false, tapAttack: false, bowRelease: false, jumpTap: false };
+    state.pendingActions = { q: false, r: false, rRelease: false, f: false, tapAttack: false, bowRelease: false, jumpTap: false, dropTap: false };
   } else if (!h.isBot && h.clientId) {
     const rInp = state.remoteInputs.get(h.clientId);
     if (rInp) {
       applyPlayerControl(h, rInp, dt);
       rInp.q = false; rInp.r = false; rInp.rRelease = false; rInp.f = false;
-      rInp.tapAttack = false; rInp.bowRelease = false; rInp.jumpTap = false;
+      rInp.tapAttack = false; rInp.bowRelease = false; rInp.jumpTap = false; rInp.dropTap = false;
     }
   } else {
     updateBotAI(h, dt);
@@ -2362,7 +2389,62 @@ export function updateCombatSystems(dt) {
   });
   state.healCircles = state.healCircles.filter(c => c.life > 0);
 
-  // v8.2 Mage Ice Ult (Bão Tuyết): Continuous DoT ESCALATING over time (7 -> 22 dmg/tick) + Slow + 25% Freeze!
+  // v13 ENVIRONMENTAL MAP WEATHER & HAZARDS (Farum Azula Random Red-Gold Sky Lightning & Mountaintop Ice Bridge Random Snowstorm!)
+  if (!state.matchOver && (map.id === 'farum' || map.id === 'mountaintop')) {
+    state.mapHazardTimer = (state.mapHazardTimer ?? 4.5) - dt;
+    if (state.mapHazardTimer <= 0) {
+      if (map.id === 'farum') {
+        state.mapHazardTimer = 4.6 + Math.random() * 3.0;
+        const validPlats = map.platforms.filter(p => (p.x2 - p.x1) >= 110);
+        const pick = validPlats[Math.floor(Math.random() * validPlats.length)] || map.platforms[0];
+        const pad = Math.min(45, (pick.x2 - pick.x1) * 0.2);
+        const sx = clamp(pick.x1 + pad + Math.random() * Math.max(10, (pick.x2 - pick.x1) - pad * 2), 140, WORLD_W - 140);
+        playSfx('lightning');
+        state.thunderStrikes.push({
+          team: 'env',
+          owner: null,
+          x: sx,
+          cloudY: 118,
+          cloudW: 215,
+          groupId: Date.now() + Math.floor(Math.random() * 999),
+          delay: 0.95,
+          warnDuration: 0.95,
+          flashLife: 0,
+          struck: false,
+          dmg: 42,
+          chainDmg: 22,
+          hitRadius: 72,
+          isEnvHazard: true,
+        });
+      } else if (map.id === 'mountaintop') {
+        state.mapHazardTimer = 7.2 + Math.random() * 4.2;
+        const bx = clamp(340 + Math.random() * (WORLD_W - 680), 260, WORLD_W - 260);
+        const halfW = 215;
+        const cloudY = 165;
+        playSfx('blizzard');
+        state.blizzardZones.push({
+          team: 'env',
+          owner: null,
+          x: bx,
+          halfW,
+          cloudY,
+          life: 3.5,
+          maxLife: 3.5,
+          tick: 0.22,
+          noDamage: true, // Non-damaging environmental snowstorm: Slow + 25% Freeze only!
+          flakes: Array.from({ length: 58 }, () => ({
+            ox: (Math.random() - 0.5) * halfW * 2,
+            y: cloudY + Math.random() * (map.groundY - cloudY),
+            sp: 300 + Math.random() * 230,
+            sz: 3.8 + Math.random() * 4.2,
+            rot: Math.random() * Math.PI * 2,
+          })),
+        });
+      }
+    }
+  }
+
+  // v8.2 Mage Ice Ult (Bão Tuyết) + v13 Liurnia Environmental Snowstorm (noDamage: Slow + 25% Freeze!)
   state.blizzardZones.forEach(bz => {
     bz.life -= dt;
     bz.tick -= dt;
@@ -2375,12 +2457,12 @@ export function updateCombatSystems(dt) {
       if (fl.ox < -bz.halfW) fl.ox = bz.halfW;
     });
     if (bz.tick <= 0) {
-      bz.tick = 0.45; // Smooth continuous escalating DoT over 3.6s!
+      bz.tick = bz.noDamage ? 0.65 : 0.45;
       const prog = clamp(1 - bz.life / (bz.maxLife || 3.6), 0, 1);
-      const tickDmg = Math.round(7 + prog * 15);
+      const tickDmg = bz.noDamage ? 0 : Math.round(7 + prog * 15);
       state.heroes.forEach(en => {
         if (en.team !== bz.team && !en.downed && en.spawnPrepTimer <= 0 && Math.abs(en.x - bz.x) <= bz.halfW && en.y > cloudY) {
-          if (isRollingDodging(en)) { applyDamage(en, bz.owner, tickDmg); return; }
+          if (isRollingDodging(en)) { if (!bz.noDamage) applyDamage(en, bz.owner, tickDmg); return; }
           const wasSlow = en.slow > 0.3;
           en.slow = Math.max(en.slow, 2.2);
           const didFreeze = Math.random() < 0.25;
@@ -2389,24 +2471,32 @@ export function updateCombatSystems(dt) {
             playSfx('freeze');
             spawnParticles(en.x, en.y - 36, 10, '#bae6fd', 120, 3.8, 50);
           }
-          applyDamage(en, bz.owner, tickDmg, {
-            pierceShield: true,
-            statusTag: didFreeze ? 'ĐÓNG BĂNG' : (!wasSlow ? 'LÀM CHẬM' : ''),
-            color: prog > 0.6 ? '#38bdf8' : '#7dd3fc',
-          });
+          if (bz.noDamage) {
+            // Non-damaging environmental Ice Bridge blizzard: Slow + 25% Freeze ONLY (0 ST)!
+            if (didFreeze) addText(en.x, en.y - 88, 'ĐÓNG BĂNG', '#38bdf8', 12);
+            else if (!wasSlow) addText(en.x, en.y - 88, 'LÀM CHẬM', '#7dd3fc', 12);
+          } else {
+            applyDamage(en, bz.owner, tickDmg, {
+              pierceShield: true,
+              statusTag: didFreeze ? 'ĐÓNG BĂNG' : (!wasSlow ? 'LÀM CHẬM' : ''),
+              color: prog > 0.6 ? '#38bdf8' : '#7dd3fc',
+            });
+          }
         }
       });
-      // Blizzard also chills & clears enemy Summons!
-      state.summons.forEach(s => {
-        if (s.team !== bz.team && s.hp > 0 && Math.abs(s.x - bz.x) <= bz.halfW && s.y > cloudY) {
-          damageSummon(s, bz.owner, tickDmg + 6, getSummonApi());
-        }
-      });
+      // Damaging Mage Blizzard also chills & clears enemy Summons!
+      if (!bz.noDamage) {
+        state.summons.forEach(s => {
+          if (s.team !== bz.team && s.hp > 0 && Math.abs(s.x - bz.x) <= bz.halfW && s.y > cloudY) {
+            damageSummon(s, bz.owner, tickDmg + 6, getSummonApi());
+          }
+        });
+      }
     }
   });
   state.blizzardZones = state.blizzardZones.filter(bz => bz.life > 0);
 
-  // Mage Lightning Ult — SẤM SÉT
+  // Mage Lightning Ult (SẤM SÉT) + Dragon Sky Thundercloud + Farum Azula Ancient Dragon Sky Lightning!
   state.thunderStrikes.forEach(ts => {
     const cloudY = ts.cloudY || 180;
     if (!ts.struck) {
@@ -2414,17 +2504,21 @@ export function updateCombatSystems(dt) {
       if (ts.delay <= 0) {
         ts.struck = true;
         ts.flashLife = 0.42;
+        const isEnv = !!ts.isEnvHazard;
+        const boltCol = isEnv ? '#ef4444' : '#a855f7';
+        const boltCore = isEnv ? '#fef08a' : '#ffffff';
+        const chainCol = isEnv ? '#fb923c' : '#38bdf8';
         playSfx('thunder');
-        if (state.myHero && Math.abs(state.myHero.x - ts.x) < 750) state.screenShake = Math.max(state.screenShake, 8);
-        addShockwave({ x: ts.x, y: map.groundY - 8, r: 14, maxR: 110, color: '#c084fc', life: 0.34, maxLife: 0.34 });
-        spawnParticles(ts.x, map.groundY - 14, 18, '#e0f2fe', 230, 4.6, 220);
+        if (state.myHero && Math.abs(state.myHero.x - ts.x) < 750) state.screenShake = Math.max(state.screenShake, isEnv ? 6 : 8);
+        addShockwave({ x: ts.x, y: map.groundY - 8, r: 14, maxR: 110, color: boltCol, life: 0.34, maxLife: 0.34 });
+        spawnParticles(ts.x, map.groundY - 14, 18, boltCore, 230, 4.6, 220);
 
         const boltPts = [];
         for (let y = cloudY; y <= map.groundY; y += 85) {
           boltPts.push({ x: ts.x + (y === cloudY || y >= map.groundY ? 0 : (Math.random() - 0.5) * 44), y });
         }
         boltPts.push({ x: ts.x, y: map.groundY });
-        addLightningArc(boltPts, '#a855f7', '#ffffff', 13);
+        addLightningArc(boltPts, boltCol, boltCore, isEnv ? 14 : 13);
 
         const boltDmg = ts.dmg || 64;
         const chainDmg = ts.chainDmg || 34;
@@ -2434,7 +2528,7 @@ export function updateCombatSystems(dt) {
         state.heroes.forEach(en => {
           if (en.team !== ts.team && !en.downed && en.spawnPrepTimer <= 0 && Math.abs(en.x - ts.x) <= hitRad) {
             directHits.push(en);
-            applyDamage(en, ts.owner, boltDmg, { pierceShield: true, color: '#e879f9' });
+            applyDamage(en, ts.owner, boltDmg, { pierceShield: true, color: isEnv ? '#fb923c' : '#e879f9' });
           }
         });
         state.summons.forEach(s => {
@@ -2449,8 +2543,8 @@ export function updateCombatSystems(dt) {
             if (other.team !== ts.team && !other.downed && other.spawnPrepTimer <= 0 && !chainedIds.has(other.id)) {
               if (Math.hypot(other.x - src.x, other.y - src.y) <= 300) {
                 chainedIds.add(other.id);
-                addLightningArc([{ x: src.x, y: src.y - 38 }, { x: other.x, y: other.y - 38 }], '#38bdf8', '#ffffff', 8.5);
-                applyDamage(other, ts.owner, chainDmg, { pierceShield: true, color: '#7dd3fc' });
+                addLightningArc([{ x: src.x, y: src.y - 38 }, { x: other.x, y: other.y - 38 }], chainCol, '#ffffff', 8.5);
+                applyDamage(other, ts.owner, chainDmg, { pierceShield: true, color: isEnv ? '#fde047' : '#7dd3fc' });
               }
             }
           });

@@ -64,7 +64,7 @@ export function spawnSummon(owner, kind, x, y, opts = {}) {
   const minX = map.bounds ? map.bounds.minX + 16 : 60;
   const maxX = map.bounds ? map.bounds.maxX - 16 : WORLD_W - 60;
   const sx = clamp(x, minX, maxX);
-  const sy = opts.flying ? clamp(y, 130, map.groundY - 120) : findSupportYBelow(sx, y - 16, state.activeMapId);
+  const sy = opts.descending ? -110 : (opts.flying ? clamp(y, 130, map.groundY - 120) : findSupportYBelow(sx, y - 16, state.activeMapId));
 
   const presets = {
     golem:       { hp: 185, life: 16,   speed: 122, halfW: 23, height: 68, scale: 1.05, isUlt: false, flying: false, attackCd: 1.15 },
@@ -102,7 +102,7 @@ export function spawnSummon(owner, kind, x, y, opts = {}) {
     life,
     maxLife: life,
     onGround: !cfg.flying,
-    attackCd: kind === 'drake' ? 0.55 : 0.42,
+    attackCd: kind === 'drake' ? (opts.descending ? 0.22 : 0.55) : 0.42,
     baseAttackCd: cfg.attackCd,
     attackAnim: 0,
     hitFlash: 0,
@@ -115,6 +115,8 @@ export function spawnSummon(owner, kind, x, y, opts = {}) {
     iceBreathTick: 0,
     iceBreathAngle: 0,
     iceBreathFrozenIds: null,
+    descending: !!opts.descending,
+    descendTargetY: opts.hoverY || 360,
     ascending: false,
     ascendTimer: 0,
     hoverX: opts.hoverX || sx,
@@ -165,8 +167,8 @@ function stepSummonPhysics(s, dt, mapId, api) {
   const hH = (s.height || 50) * (s.scale || 1);
   const hW = (s.halfW || 14) * (s.scale || 1);
 
-  if (s.ascending) {
-    s.x += s.vx * dt;
+  if (s.ascending || s.descending) {
+    s.x = clamp(s.x + s.vx * dt, minX, maxX);
     s.y += s.vy * dt;
     s.onGround = false;
     return;
@@ -290,7 +292,7 @@ export function updateSummons(dt, api) {
       continue;
     }
 
-    // Target priority: ALWAYS focus enemy carrying owner's Ấn Chỉ Huy (3.0s), else nearest visible enemy!
+    // Target priority: ALWAYS focus enemy carrying owner's Ấn Chỉ Huy (3.0s), else NEAREST visible enemy!
     const enemies = state.heroes.filter(e =>
       e.team !== s.team && !e.downed && e.spawnPrepTimer <= 0 &&
       !(e.cls === 'archer' && e.stealthMode === 'invisible' && e.marked <= 0) &&
@@ -299,21 +301,43 @@ export function updateSummons(dt, api) {
     let target = enemies.find(e => e.commandMark > 0 && e.commandMarkOwnerId === s.ownerId) || null;
     const isMarkedTarget = !!target;
     if (!target && enemies.length > 0) {
-      if (s.kind === 'drake') {
-        const inR = enemies.filter(e => Math.hypot(e.x - s.x, e.y - s.y) <= 560);
-        target = (inR.length > 0 ? inR : enemies).sort((a, b) => a.hp - b.hp)[0];
-      } else {
-        target = enemies.sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y))[0];
-      }
+      target = enemies.sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y))[0];
     }
 
     const spdMult = s.frenzyTimer > 0 ? 1.2 : 1.0;
     const dmgMult = isMarkedTarget ? 1.15 : 1.0;
 
-    // --- v12 ELEMENTAL WINGED DRAGON 3-PHASE WALL-PIERCING AI ---
+    // --- v13 ELEMENTAL WINGED DRAGON 3-PHASE WALL-PIERCING AI ---
+    // 0. Rapid Sky Dive straight down onto Marked / Nearest enemy!
     // 1. Wall-Piercing Fire Meteor (100% Burn) -> 2. 2.0s Wall-Piercing Escalating Ice Breath (100% Freeze) -> 3. Ascend to Sky leaving Half-Width Wall-Piercing Thundercloud!
     if (s.kind === 'drake') {
       const dSc = s.scale || 1.28;
+
+      // Phase 0: Swoop rapidly down from the sky to engage target!
+      if (s.descending) {
+        const diveDir = target ? (target.x >= s.x ? 1 : -1) : s.facing;
+        s.facing = diveDir;
+        const goalX = target ? (target.x - diveDir * 125) : s.hoverX;
+        const goalY = target ? clamp(target.y - 145, 145, getMap(mapId).groundY - 145) : clamp(s.descendTargetY || 360, 150, getMap(mapId).groundY - 150);
+        s.vx = clamp((goalX - s.x) * 3.8, -460, 460);
+        s.vy = clamp((goalY - s.y) * 5.2, 460, 920);
+        s.runPhase += dt * 16;
+        if (Math.random() < 0.7) {
+          api.spawnParticles(s.x, s.y - 26, 1, s.team === 'blue' ? '#7dd3fc' : '#fb923c', 130, 3.8, -60);
+        }
+        stepSummonPhysics(s, dt, mapId, api);
+        if (s.y >= goalY - 18) {
+          s.y = goalY;
+          s.vx *= 0.25;
+          s.vy = 0;
+          s.descending = false;
+          s.attackCd = 0.16;
+          api.playSfx('drake_breath');
+          api.addShockwave({ x: s.x, y: s.y - 24, r: 16, maxR: 120, color: s.team === 'blue' ? '#38bdf8' : '#f97316', life: 0.34, maxLife: 0.34 });
+          api.spawnParticles(s.x, s.y - 24, 16, s.team === 'blue' ? '#7dd3fc' : '#fde047', 180, 4.2, 30);
+        }
+        continue;
+      }
       // If lifespan nearly over while still alive, gracefully ascend into the sky!
       if (!s.ascending && s.iceBreathTimer <= 0 && s.life <= 0.95) {
         s.ascending = true;
@@ -1009,7 +1033,7 @@ export function drawSummon2D(ctx, s, time, glows) {
   //    4 muscular clawed legs, long S-loop spiked whip tail & 2s Volumetric Ice Breath Cone!
   // -------------------------------------------------------------------------
   else if (s.kind === 'drake') {
-    const flapSpeed = s.ascending ? 18 : 10.5;
+    const flapSpeed = (s.ascending || s.descending) ? 17 : 10.5;
     const flap = Math.sin(time * flapSpeed + s.id) * 16;
     const bodyBob = Math.cos(time * flapSpeed + s.id) * 3.5;
     const tailWave = Math.sin(time * 8 + s.id) * 5;
@@ -1028,6 +1052,7 @@ export function drawSummon2D(ctx, s, time, glows) {
 
     ctx.save();
     if (s.ascending) ctx.rotate(-0.42);
+    else if (s.descending) ctx.rotate(0.42);
     ctx.translate(0, bodyBob);
 
     // Subtle radiant draconic aura behind wings
