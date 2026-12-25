@@ -1,6 +1,6 @@
 # ⚔️ Strike Force: Realmbreakers — 2D Hand-Inked Cel-Shaded Arena (v13)
 
-Game hành động đấu đội 2D **Ink Cel-Shaded** phong cách **Strike Force Heroes** với **6 Class Giả Tưởng** (*Tiên Phong • Pháp Sư • Cung Thủ • Tu Sĩ • Sát Thủ • Triệu Hồi Sư*), **6 Bản Đồ độ phân giải cao (`2400×1350`)** thiết kế bố cục 2D ngang sạch khớp hitbox 1:1 từng pixel (*Làng Cổ Thần Rừng, Học Viện Sương Mù, Thánh Địa Cây Thần, Cao Nguyên Hoàng Kim, Đỉnh Băng Cự Nhân, Đảo Thiên Không*), cơ chế **nhấn 2 lần phím `S`** để đáp tầng mượt, thời tiết động (Bão tuyết Đỉnh Băng & Sét rồng Đảo Thiên Không), **Phòng Tập tạo Room 2 Team tự do**, âm thanh SFX/BGM/Announcer (`Double Kill`, `Triple Kill`, `CLEAN!`), bảng **KDA (`Tab`)**, và hệ thống **Multiplayer Online tối ưu đa phòng** deploy 1 chạm lên Render.com.
+Game hành động đấu đội 2D **Ink Cel-Shaded** phong cách **Strike Force Heroes** với **6 Class Giả Tưởng** (*Tiên Phong • Pháp Sư • Cung Thủ • Tu Sĩ • Sát Thủ • Triệu Hồi Sư*), **6 Bản Đồ độ phân giải cao (`2400×1350`)** khớp hitbox 1:1 từng pixel (*Làng Cổ Thần Rừng, Học Viện Sương Mù, Thánh Địa Cây Thần, Cao Nguyên Hoàng Kim, Đỉnh Băng Cự Nhân, Đảo Thiên Không*), cơ chế **nhấn 2 lần phím `S`** để đáp tầng mượt, thời tiết động (Bão tuyết Đỉnh Băng & Sét rồng Đảo Thiên Không), **Phòng Tập tạo Room 2 Team tự do**, âm thanh SFX/BGM/Announcer (`Double Kill`, `Triple Kill`, `CLEAN!`), bảng **KDA (`Tab`)**, và hệ thống **Multiplayer Online tối ưu đa phòng** deploy 1 chạm lên Render.com.
 
 ---
 
