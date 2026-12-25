@@ -11,9 +11,9 @@
 
 import {
   WORLD_W, WIN_KILLS, CLASSES, SPAWN_PREP_TIME, PICKUP_HEAL_AMOUNT,
-  HERO_STAND_H, HERO_CROUCH_H, HERO_SHOULDER_STAND, HERO_SHOULDER_CROUCH, JUMP_VEL,
+  HERO_HALF_W, HERO_STAND_H, HERO_CROUCH_H, HERO_SHOULDER_STAND, HERO_SHOULDER_CROUCH, JUMP_VEL,
 } from './constants.js';
-import { getMap } from './maps.js';
+import { getMap, getPlatformYAt } from './maps.js';
 import { audio } from './audio.js';
 import { perf } from './perf.js';
 import { state, pushNetEvent, spawnPickupOnSide, createHero } from './state.js';
@@ -1658,8 +1658,9 @@ export function triggerVanguardSlam(h) {
   hitSummonsInRadius(h.team, h, h.x, h.y - 24, BLAST_R, 74, 0, -420);
 }
 
-// Apply Player Input (Full Ladder Climbing + Hold R Spear + Standing-Still 1s Stun!)
+// Apply Player Input (Full Ladder Climbing + Double-Tap S Drop-Through + Hold R Spear + Standing-Still 1s Stun!)
 export function applyPlayerControl(h, inp, dt) {
+  const map = getMap(state.activeMapId);
   if (h.spawnPrepTimer > 0) {
     if (typeof inp.weaponIdx === 'number' && !h.weaponLocked) {
       h.weaponIdx = clamp(inp.weaponIdx, 0, CLASSES[h.cls].weapons.length - 1);
@@ -1757,16 +1758,24 @@ export function applyPlayerControl(h, inp, dt) {
       }
 
       // Double-tap S: Jump/Drop cleanly down through elevated platform/roof onto the lower tier below!
-      if (inp.dropTap && h.onGround && !h.onLadder && h.katanaUltWindup <= 0 && (map.hasBottomVoid || h.y < map.groundY - 12)) {
-        h.dropIgnoreY = h.y + 42;
-        h.dropThroughTimer = 0.28;
-        h.activeStair = null;
-        h.crouching = false;
-        h.y += 10;
-        h.vy = Math.max(h.vy, 175);
-        h.onGround = false;
-        playSfx('jump');
-        spawnParticles(h.x, h.y - 6, 5, '#cbd5e1', 70, 2.8, 120);
+      if (inp.dropTap && h.onGround && !h.onLadder && h.katanaUltWindup <= 0) {
+        const hasLowerPlatform = map.platforms.some(p => {
+          if (h.x + 150 < p.x1 || h.x - 150 > p.x2) return false;
+          const sy = getPlatformYAt(p, clamp(h.x, p.x1, p.x2));
+          return sy > h.y + 48;
+        });
+        const hasSafeGroundBelow = !map.hasBottomVoid && h.y < map.groundY - 12;
+        if (hasLowerPlatform || hasSafeGroundBelow) {
+          h.dropIgnoreY = h.y + 42;
+          h.dropThroughTimer = 0.34;
+          h.activeStair = null;
+          h.crouching = false;
+          h.y += 10;
+          h.vy = Math.max(h.vy, 175);
+          h.onGround = false;
+          playSfx('jump');
+          spawnParticles(h.x, h.y - 6, 5, '#cbd5e1', 70, 2.8, 120);
+        }
       }
 
       const forcedCrouch = h.onGround && hasLowCeilingAbove(h, state.activeMapId);

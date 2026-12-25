@@ -219,18 +219,22 @@ function loop(ts) {
   const dt = Math.min(0.05, rawDt);
   lastTs = ts;
 
-  updateWorld(dt);
+  try {
+    updateWorld(dt);
 
-  if (state.screen === 'game') {
-    engine.render(state.time);
-    renderHudOverlay(hudCtx, engine);
-    if (perf.tickFrame(rawDt, resizeCanvases)) {
-      const badge = document.getElementById('hudPerfBadge');
-      const pingStr = state.onlineConnected ? ` • ${state.rttMs || 0}ms` : '';
-      setTextIfChanged(badge, `${perf.fps} FPS${pingStr}`);
-      const gBtn = document.getElementById('btnGamePerf');
-      setTextIfChanged(gBtn, perf.getShortLabel());
+    if (state.screen === 'game') {
+      engine.render(state.time);
+      renderHudOverlay(hudCtx, engine);
+      if (perf.tickFrame(rawDt, resizeCanvases)) {
+        const badge = document.getElementById('hudPerfBadge');
+        const pingStr = state.onlineConnected ? ` • ${state.rttMs || 0}ms` : '';
+        setTextIfChanged(badge, `${perf.fps} FPS${pingStr}`);
+        const gBtn = document.getElementById('btnGamePerf');
+        setTextIfChanged(gBtn, perf.getShortLabel());
+      }
     }
+  } catch (err) {
+    console.error('[GameLoop Error]', err);
   }
 
   requestAnimationFrame(loop);

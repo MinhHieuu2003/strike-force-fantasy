@@ -295,16 +295,16 @@ export function resetMatchWorld(slots, mode, mapId, durationMin) {
     // Clean, 100% solid floor Practice positions per team (supports any 0..3 Blue & 0..3 Red custom Practice lobby setup!)
     const presets = {
       liurnia: {
-        blue: [{ x: 720, y: 815 }, { x: 560, y: 815 }, { x: 880, y: 815 }],
-        red:  [{ x: 1120, y: 1122 }, { x: 1260, y: 1122 }, { x: 1380, y: 1122 }],
+        blue: [{ x: 460, y: 678 }, { x: 320, y: 678 }, { x: 640, y: 678 }],
+        red:  [{ x: 1120, y: 1002 }, { x: 1280, y: 1002 }, { x: 1780, y: 678 }],
       },
       altus: {
-        blue: [{ x: 520, y: 1005 }, { x: 400, y: 1005 }, { x: 600, y: 1005 }],
-        red:  [{ x: 1140, y: 1210 }, { x: 1220, y: 1210 }, { x: 1300, y: 1210 }],
+        blue: [{ x: 560, y: 842 }, { x: 380, y: 842 }, { x: 740, y: 842 }],
+        red:  [{ x: 1150, y: 1115 }, { x: 1250, y: 1115 }, { x: 1760, y: 842 }],
       },
       erdtree: {
-        blue: [{ x: 640, y: 1062 }, { x: 540, y: 1062 }, { x: 760, y: 1032 }],
-        red:  [{ x: 1080, y: 955 }, { x: 1200, y: 955 }, { x: 1320, y: 955 }],
+        blue: [{ x: 480, y: 932 }, { x: 320, y: 932 }, { x: 640, y: 932 }],
+        red:  [{ x: 1120, y: 932 }, { x: 1280, y: 932 }, { x: 1820, y: 932 }],
       },
       village: {
         blue: [{ x: 480, y: 826 }, { x: 340, y: 855 }, { x: 640, y: 792 }],
