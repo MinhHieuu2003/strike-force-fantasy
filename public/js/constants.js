@@ -1,8 +1,8 @@
-// v14 Core Game Constants & Balanced 6-Class Definitions (4800 x 2700 Double-Size Asymmetric Blender 3D->2D SFH Maps!)
+// v8 Core Game Constants & Balanced 4-Class Definitions (2400 x 1350 Exact 16:9 Painted SFH Maps!)
 
-export const WORLD_W = 4800;
-export const WORLD_H = 2700;
-export const GROUND_Y = 2480; // Fallback; each map defines its own exact 1:1 groundY!
+export const WORLD_W = 2400;
+export const WORLD_H = 1350;
+export const GROUND_Y = 1285; // Fallback; each map defines its own exact 1:1 groundY!
 export const INK = '#111520';
 export const WIN_KILLS = 25;
 

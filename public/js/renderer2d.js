@@ -8,9 +8,8 @@
 import { WORLD_W, WORLD_H, INK } from './constants.js';
 import { getMap, getPlatformYAt } from './maps.js';
 import { state } from './state.js';
-import { clamp, getMapLavaPits } from './physics.js';
+import { clamp } from './physics.js';
 import { perf } from './perf.js';
-import { assets2d } from './assets2d.js';
 import { drawHero2D } from './characters2d.js';
 import { drawSummon2D } from './summons.js';
 
@@ -59,8 +58,7 @@ export class Arena2DEngine {
     this.ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
     this.dpr = 1;
     this.mapImages = new Map();
-    this.bakedMaps = new Map(); // Pre-decoded GPU-ready fallback preview surfaces
-    this.mapLayers = new Map(); // v14 2-Layer Parallax BG + 2x2 Frustum-Culled Foreground RGBA Tiles!
+    this.bakedMaps = new Map(); // Pre-decoded GPU-ready offscreen surfaces for cropped viewport blitting!
     this.activeMapId = 'village';
 
     // Camera state & viewport frustum culling bounds (updated once per frame)
@@ -109,34 +107,18 @@ export class Arena2DEngine {
   }
 
   preloadMapImage(id) {
-    if (this.mapLayers.has(id)) return;
+    if (this.mapImages.has(id)) return;
     const map = getMap(id);
-    const layer = { bg: null, bgBmp: null, tiles: [null, null, null, null], tileBmps: [null, null, null, null] };
-    this.mapLayers.set(id, layer);
-
-    const loadSurface = (src, onImg, onBmp) => {
-      if (!src) return;
-      const im = new Image();
-      im.decoding = 'async';
-      im.onload = () => {
-        if (typeof createImageBitmap === 'function') {
-          createImageBitmap(im).then(bmp => onBmp(bmp)).catch(() => {});
-        }
-      };
-      im.src = src;
-      onImg(im);
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => {
+      // Pre-decode image into an exact offscreen canvas so Chrome blits cropped viewports at max GPU speed!
+      if (typeof createImageBitmap === 'function') {
+        createImageBitmap(img).then(bmp => this.bakedMaps.set(id, bmp)).catch(() => {});
+      }
     };
-
-    if (map.bgImg) {
-      loadSurface(map.bgImg, im => { layer.bg = im; }, bmp => { layer.bgBmp = bmp; });
-    }
-    if (Array.isArray(map.tiles)) {
-      map.tiles.forEach((tSrc, idx) => {
-        loadSurface(tSrc, im => { layer.tiles[idx] = im; }, bmp => { layer.tileBmps[idx] = bmp; });
-      });
-    }
-    // Lightweight preview fallback while 4 tiles finish decoding
-    loadSurface(map.img, im => { this.mapImages.set(id, im); }, bmp => { this.bakedMaps.set(id, bmp); });
+    img.src = map.img;
+    this.mapImages.set(id, img);
   }
 
   isInView(x, y, pad = 90) {
@@ -163,24 +145,21 @@ export class Arena2DEngine {
     this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
   }
 
-  // Smooth exponential camera follow for 4800x2700 arena + crisp SFH hero scale + Archer Vô Hình wide FOV!
+  // Smooth exponential camera follow + gentle SFH zoom + Archer Vô Hình wide FOV!
   updateCamera(dt) {
     const { myHero, mouse, VW, VH } = state;
     const coverScale = Math.max(VW / WORLD_W, VH / WORLD_H);
     const isArcherStealth = myHero && myHero.cls === 'archer' && myHero.stealthMode !== 'none';
-    // Maintain crisp SFH hero visibility (~1620px normal view width across 4800x2700; Archer stealth widens to ~2020px!)
-    const desiredZoom = isArcherStealth
-      ? Math.max(VW / 2020, VH / 1136)
-      : Math.max(VW / 1620, VH / 912);
-    const targetZoom = Math.max(coverScale, desiredZoom);
+    // Normal zoom shows ~72% of arena width for crisp character scale; Archer stealth zooms out to full wide view!
+    const targetZoom = coverScale * (isArcherStealth ? 1.02 : 1.24);
     const damp = 1 - Math.exp(-6.5 * dt);
     this.zoom += (targetZoom - this.zoom) * damp;
 
     if (myHero) {
-      const lookOffX = ((mouse.sx / Math.max(1, VW)) - 0.5) * 260;
-      const lookOffY = ((mouse.sy / Math.max(1, VH)) - 0.5) * 145;
+      const lookOffX = ((mouse.sx / Math.max(1, VW)) - 0.5) * 210;
+      const lookOffY = ((mouse.sy / Math.max(1, VH)) - 0.5) * 115;
       const tx = myHero.x + lookOffX;
-      const ty = myHero.y - 68 + lookOffY;
+      const ty = myHero.y - 52 + lookOffY;
       const follow = 1 - Math.exp(-8.5 * dt);
       this.camX += (tx - this.camX) * follow;
       this.camY += (ty - this.camY) * follow;
@@ -254,63 +233,21 @@ export class Arena2DEngine {
     this._vMaxY = Math.min(WORLD_H, this.camY + halfVisH);
 
     // =========================================================================
-    // LAYER 1A: PARALLAX BACKGROUND (bg.jpg scrolling smoothly at 0.35x -> cinematic depth, ZERO black edges!)
-    // LAYER 1B: 2x2 FRUSTUM-CULLED FOREGROUND TERRAIN TILES (4 x 1600x900 RGBA -> 4800x2700 1:1 exact, GPU-safe!)
+    // LAYER 1: CROPPED VIEWPORT BLIT OF HIGH-RES PAINTED MAP (Exact 2400x1350 1:1!)
     // =========================================================================
-    const layer = this.mapLayers.get(map.id);
-    const bgSurf = layer ? (layer.bgBmp || (layer.bg && layer.bg.complete && layer.bg.naturalWidth > 0 ? layer.bg : null)) : null;
-    let drewTiles = false;
-
-    if (bgSurf) {
-      // Smooth 0.35x parallax offset while guaranteeing full coverage of [vMinX..vMaxX, vMinY..vMaxY]!
-      const visW = this._vMaxX - this._vMinX;
-      const visH = this._vMaxY - this._vMinY;
-      const parW = Math.max(visW * 1.45, WORLD_W * 0.62);
-      const parH = parW * (WORLD_H / WORLD_W);
-      const normX = clamp((this.camX - WORLD_W * 0.5) / (WORLD_W * 0.5), -1, 1);
-      const normY = clamp((this.camY - WORLD_H * 0.5) / (WORLD_H * 0.5), -1, 1);
-      const bgX = this.camX - parW * 0.5 - normX * (parW - visW) * 0.32;
-      const bgY = this.camY - parH * 0.5 - normY * (parH - visH) * 0.25;
-      ctx.drawImage(bgSurf, bgX, bgY, parW, parH);
-    }
-
-    if (layer && layer.tiles) {
-      const halfW = WORLD_W * 0.5; // 2400
-      const halfH = WORLD_H * 0.5; // 1350
-      const tileBoxes = [
-        [0, 0, halfW, halfH],
-        [halfW, 0, halfW, halfH],
-        [0, halfH, halfW, halfH],
-        [halfW, halfH, halfW, halfH],
-      ];
-      let readyCount = 0;
-      for (let i = 0; i < 4; i++) {
-        const ts = layer.tileBmps[i] || (layer.tiles[i] && layer.tiles[i].complete && layer.tiles[i].naturalWidth > 0 ? layer.tiles[i] : null);
-        if (!ts) continue;
-        readyCount++;
-        const [tx, ty, tw, th] = tileBoxes[i];
-        // Frustum cull: skip offscreen quadrants completely!
-        if (tx + tw < this._vMinX || tx > this._vMaxX || ty + th < this._vMinY || ty > this._vMaxY) continue;
-        ctx.drawImage(ts, tx, ty, tw, th);
-      }
-      drewTiles = readyCount === 4;
-    }
-
-    if (!drewTiles && !bgSurf) {
-      const bmp = this.bakedMaps.get(map.id);
-      const img = bmp || this.mapImages.get(map.id);
-      const imgW = bmp ? bmp.width : (img && img.complete ? img.naturalWidth : 0);
-      const imgH = bmp ? bmp.height : (img && img.complete ? img.naturalHeight : 0);
-      if (img && imgW > 0 && imgH > 0) {
-        const sx = (this._vMinX / WORLD_W) * imgW;
-        const sy = (this._vMinY / WORLD_H) * imgH;
-        const sw = ((this._vMaxX - this._vMinX) / WORLD_W) * imgW;
-        const sh = ((this._vMaxY - this._vMinY) / WORLD_H) * imgH;
-        ctx.drawImage(img, sx, sy, sw, sh, this._vMinX, this._vMinY, this._vMaxX - this._vMinX, this._vMaxY - this._vMinY);
-      } else {
-        ctx.fillStyle = '#0f172a';
-        ctx.fillRect(this._vMinX, this._vMinY, this._vMaxX - this._vMinX, this._vMaxY - this._vMinY);
-      }
+    const bmp = this.bakedMaps.get(map.id);
+    const img = bmp || this.mapImages.get(map.id);
+    const imgW = bmp ? bmp.width : (img && img.complete ? img.naturalWidth : 0);
+    const imgH = bmp ? bmp.height : (img && img.complete ? img.naturalHeight : 0);
+    if (img && imgW > 0 && imgH > 0) {
+      const sx = (this._vMinX / WORLD_W) * imgW;
+      const sy = (this._vMinY / WORLD_H) * imgH;
+      const sw = ((this._vMaxX - this._vMinX) / WORLD_W) * imgW;
+      const sh = ((this._vMaxY - this._vMinY) / WORLD_H) * imgH;
+      ctx.drawImage(img, sx, sy, sw, sh, this._vMinX, this._vMinY, this._vMaxX - this._vMinX, this._vMaxY - this._vMinY);
+    } else {
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(this._vMinX, this._vMinY, this._vMaxX - this._vMinX, this._vMaxY - this._vMinY);
     }
 
     // Subtle vine-rope rungs for Village climbable posts + Jump pads
@@ -377,73 +314,6 @@ export class Arena2DEngine {
     this.drawShockwaves(ctx);
     this.drawParticles(ctx);
 
-    // =========================================================================
-    // LAYER 6 (DEBUG F3): 1:1 EXACT HITBOX PARITY OVERLAY!
-    // =========================================================================
-    if (state.showHitboxDebug) {
-      this.drawHitboxDebugOverlay(ctx, map);
-    }
-
-    ctx.restore();
-  }
-
-  drawHitboxDebugOverlay(ctx, map) {
-    ctx.save();
-    ctx.lineWidth = 3.5;
-    // Ground / Abyss Void line
-    ctx.strokeStyle = map.hasBottomVoid ? 'rgba(239, 68, 68, 0.92)' : 'rgba(34, 197, 94, 0.92)';
-    ctx.setLineDash([14, 8]);
-    ctx.beginPath(); ctx.moveTo(0, map.groundY); ctx.lineTo(WORLD_W, map.groundY); ctx.stroke();
-    ctx.setLineDash([]);
-
-    // Lava Pits
-    const pits = getMapLavaPits(map);
-    for (const pit of pits) {
-      ctx.fillStyle = 'rgba(239, 68, 68, 0.25)';
-      ctx.strokeStyle = '#ef4444';
-      ctx.fillRect(pit.x1, pit.deathY - 90, pit.x2 - pit.x1, WORLD_H - (pit.deathY - 90));
-      ctx.beginPath(); ctx.moveTo(pit.x1, pit.deathY); ctx.lineTo(pit.x2, pit.deathY); ctx.stroke();
-    }
-
-    // Platforms
-    for (const p of map.platforms) {
-      ctx.strokeStyle = p.oneWay ? '#38bdf8' : '#4ade80';
-      ctx.fillStyle = p.oneWay ? 'rgba(56, 189, 248, 0.16)' : 'rgba(74, 222, 128, 0.18)';
-      const th = p.thickness || 36;
-      ctx.beginPath();
-      ctx.moveTo(p.x1, p.y1); ctx.lineTo(p.x2, p.y2);
-      ctx.lineTo(p.x2, p.y2 + th); ctx.lineTo(p.x1, p.y1 + th);
-      ctx.closePath(); ctx.fill(); ctx.stroke();
-    }
-
-    // Solid Hanging Walls
-    if (map.walls) {
-      ctx.fillStyle = 'rgba(217, 119, 6, 0.34)'; ctx.strokeStyle = '#f59e0b';
-      for (const w of map.walls) { ctx.fillRect(w.x, w.y, w.w, w.h); ctx.strokeRect(w.x, w.y, w.w, w.h); }
-    }
-
-    // Ladders
-    if (map.ladders) {
-      ctx.fillStyle = 'rgba(59, 130, 246, 0.24)'; ctx.strokeStyle = '#60a5fa';
-      for (const l of map.ladders) {
-        ctx.fillRect(l.x - l.w * 0.5, l.topY, l.w, l.botY - l.topY);
-        ctx.strokeRect(l.x - l.w * 0.5, l.topY, l.w, l.botY - l.topY);
-      }
-    }
-
-    // Covers
-    if (map.covers) {
-      ctx.fillStyle = 'rgba(249, 115, 22, 0.30)'; ctx.strokeStyle = '#fb923c';
-      for (const c of map.covers) { ctx.fillRect(c.x, c.y, c.w, c.h); ctx.strokeRect(c.x, c.y, c.w, c.h); }
-    }
-
-    // Jump Pads
-    if (map.jumpPads) {
-      ctx.strokeStyle = '#e879f9';
-      for (const jp of map.jumpPads) {
-        ctx.beginPath(); ctx.ellipse(jp.x, jp.y, 32, 10, 0, 0, Math.PI * 2); ctx.stroke();
-      }
-    }
     ctx.restore();
   }
 
@@ -526,191 +396,264 @@ export class Arena2DEngine {
       ctx.restore();
     }
 
-    // 2. Biome-Specific Living Effects scaled to 4800x2700 (Pre-cached gradients + frustum culling!)
+    // 2. Biome-Specific Living Effects (Pre-cached gradients + frustum culling!)
     if (map.id === 'village') {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      const flyCount = Math.round(44 * ambScale);
+      if (!this._biomeGrads.villageSun) {
+        const sg = ctx.createLinearGradient(750, 0, 1450, 820);
+        sg.addColorStop(0, '#fef9c3');
+        sg.addColorStop(1, 'rgba(254,249,195,0)');
+        this._biomeGrads.villageSun = sg;
+      }
+      ctx.globalAlpha = 0.07 + Math.sin(time * 0.8) * 0.025;
+      ctx.fillStyle = this._biomeGrads.villageSun;
+      ctx.beginPath();
+      ctx.moveTo(640, 0); ctx.lineTo(1060, 0); ctx.lineTo(1560, 820); ctx.lineTo(1080, 820);
+      ctx.closePath();
+      ctx.fill();
+
+      const flyCount = Math.round(32 * ambScale);
       for (let i = 0; i < flyCount; i++) {
-        const s = this.ambientSeeds[i % this.ambientSeeds.length];
-        const fx = (s.x + (i * 101) + Math.sin(time * s.spd + s.phase) * 58 + WORLD_W) % WORLD_W;
-        const fy = 450 + ((s.y * 0.85 + Math.cos(time * s.spd * 0.9 + s.phase) * 45) % (WORLD_H - 650));
-        if (!this.isInView(fx, fy, 26)) continue;
+        const s = this.ambientSeeds[i];
+        const fx = (s.x + Math.sin(time * s.spd + s.phase) * 48 + WORLD_W) % WORLD_W;
+        const fy = 260 + ((s.y * 0.7 + Math.cos(time * s.spd * 0.9 + s.phase) * 35) % 950);
+        if (!this.isInView(fx, fy, 24)) continue;
         const pulse = 0.4 + 0.6 * Math.abs(Math.sin(time * 2.4 + s.phase));
-        ctx.globalAlpha = pulse * 0.78;
+        ctx.globalAlpha = pulse * 0.75;
         ctx.drawImage(this.glows.amber, fx - 12, fy - 12, 24, 24);
         ctx.fillStyle = '#fef9c3';
-        ctx.beginPath(); ctx.arc(fx, fy, s.sz * 0.72, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(fx, fy, s.sz * 0.7, 0, Math.PI * 2); ctx.fill();
       }
       ctx.restore();
     } else if (map.id === 'liurnia') {
       ctx.save();
       if (!this._biomeGrads.liurniaFog) {
         this._biomeGrads.liurniaFog = [0, 1, 2].map(b => {
-          const yBase = WORLD_H - 220 + b * 62;
-          const g = ctx.createLinearGradient(0, yBase - 140, 0, WORLD_H);
+          const yBase = 1235 + b * 35;
+          const g = ctx.createLinearGradient(0, yBase - 85, 0, WORLD_H);
           g.addColorStop(0, 'rgba(147, 197, 253, 0)');
-          g.addColorStop(0.55, `rgba(147, 197, 253, ${0.15 + b * 0.045})`);
-          g.addColorStop(1, 'rgba(30, 41, 78, 0.45)');
+          g.addColorStop(0.55, `rgba(147, 197, 253, ${0.14 + b * 0.04})`);
+          g.addColorStop(1, 'rgba(30, 41, 78, 0.42)');
           return g;
         });
       }
-      if (this._vMaxY >= WORLD_H - 390) {
+      if (this._vMaxY >= 1120) {
         const bandCount = perf.isSmooth() ? 2 : 3;
         for (let b = 0; b < bandCount; b++) {
           const scroll = ((time * (28 + b * 14) + b * 420) % WORLD_W);
-          const yBase = WORLD_H - 220 + b * 62;
+          const yBase = 1235 + b * 35;
           ctx.fillStyle = this._biomeGrads.liurniaFog[b];
           ctx.beginPath();
           ctx.moveTo(this._vMinX, WORLD_H);
-          for (let x = Math.floor(this._vMinX / 140) * 140; x <= this._vMaxX + 140; x += 140) {
-            const wave = Math.sin((x + scroll) * 0.006 + b) * 24;
+          for (let x = Math.floor(this._vMinX / 120) * 120; x <= this._vMaxX + 120; x += 120) {
+            const wave = Math.sin((x + scroll) * 0.008 + b) * 18;
             ctx.lineTo(x, yBase + wave);
           }
-          ctx.lineTo(this._vMaxX + 140, WORLD_H);
+          ctx.lineTo(this._vMaxX + 120, WORLD_H);
           ctx.closePath();
           ctx.fill();
         }
       }
       ctx.globalCompositeOperation = 'lighter';
-      const moteCount = Math.round(38 * ambScale);
+      const moteCount = Math.round(26 * ambScale);
       for (let i = 0; i < moteCount; i++) {
-        const s = this.ambientSeeds[i % this.ambientSeeds.length];
-        const mx = (s.x + i * 97 + time * 18 * s.spd) % WORLD_W;
-        const my = 480 + ((s.y + Math.sin(time + s.phase) * 32) % (WORLD_H - 680));
-        if (!this.isInView(mx, my, 14)) continue;
-        ctx.globalAlpha = 0.28 + 0.36 * Math.abs(Math.sin(time * 2 + s.phase));
+        const s = this.ambientSeeds[i];
+        const mx = (s.x + time * 16 * s.spd) % WORLD_W;
+        const my = 320 + ((s.y + Math.sin(time + s.phase) * 24) % 860);
+        if (!this.isInView(mx, my, 12)) continue;
+        ctx.globalAlpha = 0.25 + 0.35 * Math.abs(Math.sin(time * 2 + s.phase));
         ctx.fillStyle = '#93c5fd';
-        ctx.beginPath(); ctx.arc(mx, my, 2.4, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(mx, my, 2.2, 0, Math.PI * 2); ctx.fill();
       }
       ctx.restore();
     } else if (map.id === 'erdtree') {
       ctx.save();
-      const leafCount = Math.round(48 * ambScale);
+      ctx.globalCompositeOperation = 'lighter';
+      if (!this._biomeGrads.erdtreeRay) {
+        const rg = ctx.createLinearGradient(1200, 120, 1200, 1180);
+        rg.addColorStop(0, '#fef9c3');
+        rg.addColorStop(1, 'rgba(254,249,195,0)');
+        this._biomeGrads.erdtreeRay = rg;
+      }
+      ctx.fillStyle = this._biomeGrads.erdtreeRay;
+      ctx.globalAlpha = 0.065 + Math.sin(time * 1.4) * 0.025;
+      const stepR = perf.isSmooth() ? 2 : 1;
+      for (let r = -3; r <= 3; r += stepR) {
+        const rx = 1200 + r * 140;
+        ctx.beginPath();
+        ctx.moveTo(1160 + r * 32, 120);
+        ctx.lineTo(1240 + r * 32, 120);
+        ctx.lineTo(rx + r * 220 + 90, 1180);
+        ctx.lineTo(rx + r * 220 - 50, 1180);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.globalCompositeOperation = 'source-over';
+      const leafCount = Math.round(34 * ambScale);
       for (let i = 0; i < leafCount; i++) {
-        const s = this.ambientSeeds[i % this.ambientSeeds.length];
-        const lx = (s.x + i * 103 + time * 28 * s.spd + Math.sin(time * 1.8 + s.phase) * 38) % WORLD_W;
-        const ly = (s.y + i * 57 + time * 48 * s.spd) % (WORLD_H - 180);
-        if (!this.isInView(lx, ly, 18)) continue;
+        const s = this.ambientSeeds[i];
+        const lx = (s.x + time * 24 * s.spd + Math.sin(time * 1.8 + s.phase) * 32) % WORLD_W;
+        const ly = (s.y + time * 42 * s.spd) % (WORLD_H - 90);
+        if (!this.isInView(lx, ly, 16)) continue;
         ctx.save();
         ctx.translate(lx, ly);
         ctx.rotate(time * 2.2 + s.phase);
         ctx.fillStyle = i % 2 === 0 ? '#fde047' : '#fbbf24';
-        ctx.globalAlpha = 0.85;
+        ctx.globalAlpha = 0.82;
         ctx.beginPath();
-        ctx.ellipse(0, 0, 5.5, 2.5, 0, 0, Math.PI * 2);
+        ctx.ellipse(0, 0, 5.2, 2.4, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
       ctx.restore();
-    } else if (map.id === 'altus') {
-      const pits = getMapLavaPits(map);
-      if (pits.length > 0 && this._vMaxY >= WORLD_H - 650) {
+    } else if (map.id === 'altus' && map.lavaPit) {
+      const { x1, x2 } = map.lavaPit;
+      if (this._vMaxX >= x1 - 50 && this._vMinX <= x2 + 50 && this._vMaxY >= 950) {
+        const cx = (x1 + x2) * 0.5;
         const pulse = 0.72 + Math.sin(time * 4.2) * 0.22;
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
         if (!this._biomeGrads.altusLava) {
-          const lg = ctx.createLinearGradient(0, WORLD_H, 0, WORLD_H - 420);
-          lg.addColorStop(0, 'rgba(251, 146, 60, 0.54)');
-          lg.addColorStop(0.45, 'rgba(234, 88, 12, 0.26)');
+          const lg = ctx.createLinearGradient(cx, 1350, cx, 1080);
+          lg.addColorStop(0, 'rgba(251, 146, 60, 0.52)');
+          lg.addColorStop(0.45, 'rgba(234, 88, 12, 0.24)');
           lg.addColorStop(1, 'rgba(234, 88, 12, 0)');
           this._biomeGrads.altusLava = lg;
         }
-        for (const pit of pits) {
-          if (this._vMaxX < pit.x1 - 60 || this._vMinX > pit.x2 + 60) continue;
-          ctx.globalAlpha = pulse;
-          ctx.fillStyle = this._biomeGrads.altusLava;
-          ctx.fillRect(pit.x1 - 40, WORLD_H - 420, (pit.x2 - pit.x1) + 80, 420);
-          const emberCount = Math.max(8, Math.round(28 * ambScale * ((pit.x2 - pit.x1) / 1400)));
-          for (let i = 0; i < emberCount; i++) {
-            const s = this.ambientSeeds[i % this.ambientSeeds.length];
-            const prog = ((time * (0.28 + s.spd * 0.2) + s.phase) % 1.0);
-            const ex = pit.x1 + 20 + ((s.x * 0.67 + i * 47) % Math.max(40, pit.x2 - pit.x1 - 40)) + Math.sin(time * 3 + s.phase) * 28;
-            const ey = (WORLD_H - 30) - prog * 520;
-            if (!this.isInView(ex, ey, 22)) continue;
-            const a = Math.sin(prog * Math.PI);
-            ctx.globalAlpha = a * 0.9;
-            ctx.drawImage(this.glows.orange, ex - 10, ey - 10, 20, 20);
-            ctx.fillStyle = '#fef08a';
-            ctx.beginPath(); ctx.arc(ex, ey, 2.5 * a + 0.9, 0, Math.PI * 2); ctx.fill();
-          }
+        ctx.globalAlpha = pulse;
+        ctx.fillStyle = this._biomeGrads.altusLava;
+        ctx.fillRect(x1 - 40, 1080, (x2 - x1) + 80, 270);
+
+        const emberCount = Math.round(30 * ambScale);
+        for (let i = 0; i < emberCount; i++) {
+          const s = this.ambientSeeds[i];
+          const prog = ((time * (0.28 + s.spd * 0.2) + s.phase) % 1.0);
+          const ex = x1 + 20 + ((s.x * 0.67) % (x2 - x1 - 40)) + Math.sin(time * 3 + s.phase) * 26;
+          const ey = 1335 - prog * 360;
+          if (!this.isInView(ex, ey, 20)) continue;
+          const a = Math.sin(prog * Math.PI);
+          ctx.globalAlpha = a * 0.9;
+          ctx.drawImage(this.glows.orange, ex - 10, ey - 10, 20, 20);
+          ctx.fillStyle = '#fef08a';
+          ctx.beginPath(); ctx.arc(ex, ey, 2.4 * a + 0.8, 0, Math.PI * 2); ctx.fill();
         }
         ctx.restore();
       }
     } else if (map.id === 'mountaintop') {
       ctx.save();
+      // 1. Billowing glacial chasm snow-mist waves at bottom abyss (pre-cached gradients!)
       if (!this._biomeGrads.mountMist) {
         this._biomeGrads.mountMist = [0, 1, 2].map(b => {
-          const yBase = WORLD_H - 220 + b * 62;
-          const g = ctx.createLinearGradient(0, yBase - 140, 0, WORLD_H);
+          const yBase = 1225 + b * 36;
+          const g = ctx.createLinearGradient(0, yBase - 95, 0, WORLD_H);
           g.addColorStop(0, 'rgba(186, 230, 253, 0)');
           g.addColorStop(0.50, `rgba(186, 230, 253, ${0.15 + b * 0.045})`);
           g.addColorStop(1, 'rgba(20, 42, 62, 0.48)');
           return g;
         });
       }
-      if (this._vMaxY >= WORLD_H - 400) {
+      if (this._vMaxY >= 1110) {
         const bandCount = perf.isSmooth() ? 2 : 3;
         for (let b = 0; b < bandCount; b++) {
           const scroll = ((time * (44 + b * 18) + b * 380) % WORLD_W);
-          const yBase = WORLD_H - 220 + b * 62;
+          const yBase = 1225 + b * 36;
           ctx.fillStyle = this._biomeGrads.mountMist[b];
           ctx.beginPath();
           ctx.moveTo(this._vMinX, WORLD_H);
-          for (let x = Math.floor(this._vMinX / 140) * 140; x <= this._vMaxX + 140; x += 140) {
-            const wave = Math.sin((x - scroll) * 0.006 + b * 1.4) * 26;
+          for (let x = Math.floor(this._vMinX / 120) * 120; x <= this._vMaxX + 120; x += 120) {
+            const wave = Math.sin((x - scroll) * 0.0075 + b * 1.4) * 20;
             ctx.lineTo(x, yBase + wave);
           }
-          ctx.lineTo(this._vMaxX + 140, WORLD_H);
+          ctx.lineTo(this._vMaxX + 120, WORLD_H);
           ctx.closePath();
           ctx.fill();
         }
       }
-      const flakeCount = Math.round(64 * ambScale);
+
+      // 2. Subtle breathing diagonal alpine blizzard moonbeam glow
+      if (!this._biomeGrads.mountRay) {
+        const mg = ctx.createLinearGradient(520, 0, 1650, 960);
+        mg.addColorStop(0, '#e0f2fe');
+        mg.addColorStop(1, 'rgba(224, 242, 254, 0)');
+        this._biomeGrads.mountRay = mg;
+      }
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.055 + Math.sin(time * 0.9) * 0.02;
+      ctx.fillStyle = this._biomeGrads.mountRay;
+      ctx.beginPath();
+      ctx.moveTo(420, 0); ctx.lineTo(940, 0); ctx.lineTo(1760, 980); ctx.lineTo(1160, 980);
+      ctx.closePath();
+      ctx.fill();
+
+      // 3. Howling multi-depth angled Mountaintops snowfall & icy wind-gust streaks!
+      ctx.globalCompositeOperation = 'source-over';
+      const flakeCount = Math.min(this.ambientSeeds.length, Math.round(48 * ambScale));
       for (let i = 0; i < flakeCount; i++) {
-        const s = this.ambientSeeds[i % this.ambientSeeds.length];
-        const depth = (i % 3);
-        const windX = 110 + depth * 65;
-        const fallY = 90 + depth * 50;
-        const fx = ((s.x + i * 83 + time * windX * s.spd + Math.sin(time * 2.1 + s.phase) * 26) % WORLD_W + WORLD_W) % WORLD_W;
-        const fy = (s.y + i * 47 + time * fallY * s.spd) % WORLD_H;
+        const s = this.ambientSeeds[i];
+        const depth = (i % 3); // 0=far mist grain, 1=mid crisp flake, 2=near fast wind-flake
+        const windX = 105 + depth * 65;
+        const fallY = 85 + depth * 48;
+        const fx = ((s.x + time * windX * s.spd + Math.sin(time * 2.1 + s.phase) * 24) % WORLD_W + WORLD_W) % WORLD_W;
+        const fy = (s.y + time * fallY * s.spd) % WORLD_H;
         if (!this.isInView(fx, fy, 26)) continue;
         if (depth === 2 && !perf.isSmooth()) {
-          ctx.globalAlpha = 0.44 + 0.28 * Math.abs(Math.sin(time * 3 + s.phase));
-          ctx.strokeStyle = '#e0f2fe'; ctx.lineWidth = 1.8;
-          ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(fx - 12, fy - 7); ctx.stroke();
+          // Crisp angled wind-blown snow streak
+          ctx.globalAlpha = 0.42 + 0.28 * Math.abs(Math.sin(time * 3 + s.phase));
+          ctx.strokeStyle = '#e0f2fe';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(fx, fy);
+          ctx.lineTo(fx - 11, fy - 7);
+          ctx.stroke();
         } else {
-          ctx.globalAlpha = depth === 1 ? 0.74 : 0.45;
+          ctx.globalAlpha = depth === 1 ? 0.72 : 0.44;
           ctx.fillStyle = depth === 1 ? '#f0f9ff' : '#bae6fd';
-          ctx.beginPath(); ctx.arc(fx, fy, depth === 1 ? (s.sz * 0.85) : (s.sz * 0.55), 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath();
+          ctx.arc(fx, fy, depth === 1 ? (s.sz * 0.85) : (s.sz * 0.52), 0, Math.PI * 2);
+          ctx.fill();
         }
       }
       ctx.restore();
     } else if (map.id === 'farum') {
+      // Farum Azula: Swirling Golden Eternal Tempest Wind-Streaks + Floating Storm Sparks + Bottom Sky Abyss Glow!
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      const streakN = Math.round(22 * ambScale);
-      ctx.strokeStyle = 'rgba(254, 240, 138, 0.24)'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+      if (!this._biomeGrads.farumVoid) {
+        const fg = ctx.createLinearGradient(0, WORLD_H - 180, 0, WORLD_H);
+        fg.addColorStop(0, 'rgba(251, 191, 36, 0)');
+        fg.addColorStop(0.6, 'rgba(234, 88, 12, 0.14)');
+        fg.addColorStop(1, 'rgba(124, 45, 18, 0.36)');
+        this._biomeGrads.farumVoid = fg;
+      }
+      if (this._vMaxY >= WORLD_H - 220) {
+        ctx.fillStyle = this._biomeGrads.farumVoid;
+        ctx.fillRect(this._vMinX, WORLD_H - 180, this._vMaxX - this._vMinX, 180);
+      }
+      const streakN = Math.round(14 * ambScale);
+      ctx.strokeStyle = 'rgba(254, 240, 138, 0.22)';
+      ctx.lineWidth = 2.0;
+      ctx.lineCap = 'round';
       for (let i = 0; i < streakN; i++) {
-        const s = this.ambientSeeds[i % this.ambientSeeds.length];
-        const gx = ((s.x + i * 193 + time * (190 + s.spd * 90)) % (WORLD_W + 240)) - 120;
-        const gy = 260 + ((s.y + i * 71 + Math.sin(time * 1.4 + s.phase) * 55) % (WORLD_H - 520));
+        const s = this.ambientSeeds[i];
+        const gx = ((s.x + time * (170 + s.spd * 90)) % (WORLD_W + 240)) - 120;
+        const gy = 160 + ((s.y * 0.8 + Math.sin(time * 1.4 + s.phase) * 45) % 1020);
         if (!this.isInView(gx, gy, 110)) continue;
-        ctx.globalAlpha = 0.18 + 0.24 * Math.abs(Math.sin(time * 2.1 + s.phase));
+        ctx.globalAlpha = 0.18 + 0.22 * Math.abs(Math.sin(time * 2.1 + s.phase));
         ctx.beginPath();
-        ctx.moveTo(gx - 64, gy + 14);
-        ctx.quadraticCurveTo(gx, gy - 10, gx + 76, gy - 18);
+        ctx.moveTo(gx - 55, gy + 12);
+        ctx.quadraticCurveTo(gx, gy - 8, gx + 65, gy - 16);
         ctx.stroke();
       }
-      const moteN = Math.round(40 * ambScale);
+      const moteN = Math.round(28 * ambScale);
       for (let i = 0; i < moteN; i++) {
-        const s = this.ambientSeeds[i % this.ambientSeeds.length];
-        const mx = (s.x + i * 113 + time * 46 * s.spd) % WORLD_W;
-        const my = 220 + ((s.y + i * 61 - time * 20 * s.spd + WORLD_H * 4) % (WORLD_H - 420));
+        const s = this.ambientSeeds[i];
+        const mx = (s.x + time * 42 * s.spd) % WORLD_W;
+        const my = 180 + ((s.y - time * 18 * s.spd + WORLD_H * 4) % 1040);
         if (!this.isInView(mx, my, 18)) continue;
         ctx.globalAlpha = 0.45 + 0.4 * Math.abs(Math.sin(time * 3.1 + s.phase));
         ctx.fillStyle = i % 3 === 0 ? '#fca5a5' : '#fde68a';
-        ctx.beginPath(); ctx.arc(mx, my, s.sz * 0.75, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(mx, my, s.sz * 0.72, 0, Math.PI * 2); ctx.fill();
       }
       ctx.restore();
     }
@@ -725,17 +668,8 @@ export class Arena2DEngine {
       const cy = c.y - 10;
       ctx.save();
 
-      // 1. Gentle low-opacity Blender Sacred Rune Circle + sanctuary dome!
+      // 1. Gentle low-opacity sanctuary dome (reduced opacity so arena stays crisp & readable!)
       ctx.globalCompositeOperation = 'lighter';
-      const runeImg = assets2d.getVfx('cleric_rune_circle');
-      if (runeImg) {
-        ctx.save();
-        ctx.translate(c.x, cy);
-        ctx.rotate(time * 0.35);
-        ctx.globalAlpha = 0.34 * fade;
-        ctx.drawImage(runeImg, -rad, -rad, rad * 2, rad * 2);
-        ctx.restore();
-      }
       const dome = ctx.createRadialGradient(c.x, cy, 18, c.x, cy, rad);
       dome.addColorStop(0, `rgba(110, 231, 183, ${0.10 * fade})`);
       dome.addColorStop(0.65, `rgba(52, 211, 153, ${0.06 * fade})`);
@@ -848,18 +782,16 @@ export class Arena2DEngine {
       ctx.setLineDash([8, 6]);
       ctx.beginPath(); ctx.arc(sz.x, sz.y, sz.r, 0, Math.PI * 2); ctx.stroke();
       ctx.setLineDash([]);
-      // Swirling dense volumetric ninja smoke puffs (Blender stylized smoke_cloud + soft clouds!)
+      // Swirling dense volumetric ninja smoke puffs (translucent for allies, thicker ominous shroud for enemies!)
       const baseAlpha = (isFriendly ? 0.52 : 0.86) * fade;
-      const bSmoke = assets2d.getVfx('smoke_cloud');
       for (let i = 0; i < 9; i++) {
         const a = (i / 9) * Math.PI * 2 + time * (i % 2 === 0 ? 0.45 : -0.35);
         const dist = (i === 0 ? 0 : sz.r * (0.36 + (i % 3) * 0.16));
         const px = sz.x + Math.cos(a) * dist;
         const py = sz.y + Math.sin(a) * dist * 0.72;
-        const rad = sz.r * (i === 0 ? 1.12 : 0.74);
+        const rad = sz.r * (i === 0 ? 1.15 : 0.78);
         ctx.globalAlpha = baseAlpha * (i === 0 ? 0.92 : 0.78);
-        const spr = (bSmoke && i % 3 === 0) ? bSmoke : (i % 2 === 0 ? this.clouds.smokeDark : this.clouds.smokeMid);
-        ctx.drawImage(spr, px - rad, py - rad, rad * 2, rad * 2);
+        ctx.drawImage(i % 2 === 0 ? this.clouds.smokeDark : this.clouds.smokeMid, px - rad, py - rad, rad * 2, rad * 2);
       }
       ctx.restore();
     }
@@ -942,20 +874,21 @@ export class Arena2DEngine {
       ctx.ellipse(dh.x, dh.y - 2, 24 * pulse, 7, 0, 0, Math.PI * 2);
       ctx.stroke();
 
-      // Exact Blender War Hammer embedded upright at an angle on the ground!
+      // Exact Inked Steel-and-Gold War Hammer embedded upright at an angle on the ground!
       ctx.globalCompositeOperation = 'source-over';
       ctx.globalAlpha = 1.0;
-      ctx.translate(dh.x, dh.y - 16);
-      ctx.rotate((dh.angle || -0.35) - Math.PI * 0.5);
-      const hmImg = assets2d.getWeapon('vg_hammer');
-      if (hmImg) {
-        ctx.drawImage(hmImg, -28, -18, 56, 36);
-      } else {
-        ctx.strokeStyle = INK; ctx.lineWidth = 7; ctx.lineCap = 'round';
-        ctx.beginPath(); ctx.moveTo(-14, 0); ctx.lineTo(22, 0); ctx.stroke();
-        ctx.fillStyle = '#cbd5e1'; ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
-        ctx.beginPath(); ctx.roundRect(14, -14, 17, 28, 3); ctx.fill(); ctx.stroke();
-      }
+      ctx.translate(dh.x, dh.y - 12);
+      ctx.rotate(dh.angle || -0.35);
+      // Shaft
+      ctx.strokeStyle = INK; ctx.lineWidth = 7; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(0, 12); ctx.lineTo(0, -24); ctx.stroke();
+      ctx.strokeStyle = '#6b3e1f'; ctx.lineWidth = 3.8;
+      ctx.beginPath(); ctx.moveTo(0, 12); ctx.lineTo(0, -24); ctx.stroke();
+      // Massive hammer head
+      ctx.fillStyle = '#cbd5e1'; ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.roundRect(-14, -30, 28, 17, 3); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#f5b324';
+      ctx.fillRect(-3, -30, 6, 17); ctx.strokeRect(-3, -30, 6, 17);
       ctx.restore();
     }
   }
@@ -1155,30 +1088,46 @@ export class Arena2DEngine {
         const sc = p.kind === 'meteor' ? 1.85 : (p.kind === 'drake_meteor' ? 1.65 : 1.05);
         ctx.rotate(ang);
         ctx.scale(sc, sc);
+        // Blazing additive aura
         ctx.globalCompositeOperation = 'lighter';
         ctx.drawImage(this.glows.orange, -30, -30, 60, 60);
-        const fmImg = assets2d.getVfx('fire_meteor');
-        if (fmImg) {
-          ctx.globalCompositeOperation = 'source-over';
-          ctx.drawImage(fmImg, -40, -20, 56, 38);
-        } else {
-          ctx.fillStyle = '#ea580c';
-          ctx.beginPath(); ctx.arc(0, 0, 10, 0, Math.PI * 2); ctx.fill();
-        }
+        // Waving fiery outer & inner flame tail cones!
+        const tailLen = 36 + Math.sin(time * 32 + p.x) * 8;
+        ctx.fillStyle = '#ea580c';
+        ctx.beginPath();
+        ctx.moveTo(4, -10); ctx.quadraticCurveTo(-tailLen * 0.5, -13, -tailLen, 0);
+        ctx.quadraticCurveTo(-tailLen * 0.5, 13, 4, 10); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.moveTo(4, -6); ctx.quadraticCurveTo(-tailLen * 0.35, -7, -tailLen * 0.65, 0);
+        ctx.quadraticCurveTo(-tailLen * 0.35, 7, 4, 6); ctx.closePath(); ctx.fill();
+        // Hot molten core
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.fillStyle = (p.kind === 'meteor' || p.kind === 'drake_meteor') ? '#7c2d12' : '#fb923c';
+        ctx.strokeStyle = INK; ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.arc(0, 0, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#fef9c3';
+        ctx.beginPath(); ctx.arc(2, -1, 5.5, 0, Math.PI * 2); ctx.fill();
       } else if (p.kind === 'icebolt') {
+        // FACETED SPINNING ICE CRYSTAL ORB (NOT an arrow!)
         ctx.globalCompositeOperation = 'lighter';
         ctx.drawImage(this.glows.cyan, -26, -26, 52, 52);
-        const iceImg = assets2d.getVfx('ice_shards');
         ctx.globalCompositeOperation = 'source-over';
-        if (iceImg) {
-          ctx.rotate(ang);
-          ctx.drawImage(iceImg, -22, -16, 44, 32);
-        } else {
-          ctx.rotate(time * 9 + p.x * 0.05);
-          ctx.fillStyle = '#38bdf8'; ctx.strokeStyle = INK; ctx.lineWidth = 2.2;
-          ctx.beginPath(); ctx.arc(0, 0, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.rotate(time * 9 + p.x * 0.05);
+        // Faceted 6-point crystal diamond cluster
+        ctx.fillStyle = '#38bdf8'; ctx.strokeStyle = INK; ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        for (let k = 0; k < 6; k++) {
+          const a = (k / 6) * Math.PI * 2;
+          const r = k % 2 === 0 ? 12 : 7;
+          if (k === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+          else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
         }
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#e0f2fe';
+        ctx.beginPath(); ctx.arc(0, 0, 4.8, 0, Math.PI * 2); ctx.fill();
       } else if (p.kind === 'holy_beam') {
+        // Classic Fast Radiant Golden Capsule Beam!
         ctx.rotate(ang);
         ctx.globalCompositeOperation = 'lighter';
         ctx.drawImage(this.glows.amber, -26, -20, 52, 40);
@@ -1187,43 +1136,50 @@ export class Arena2DEngine {
         ctx.fillStyle = '#ffffff';
         ctx.beginPath(); ctx.roundRect(-16, -3, 32, 6, 3); ctx.fill();
       } else if (p.kind === 'cleric_orb') {
+        // v8 PURPLE GLASS POTION BOTTLE (rotates cleanly in flight, splashes on impact!)
         ctx.globalCompositeOperation = 'lighter';
         ctx.drawImage(this.glows.violet, -24, -24, 48, 48);
         ctx.globalCompositeOperation = 'source-over';
         ctx.rotate(time * 10 + p.x * 0.04);
-        const potImg = assets2d.getVfx('potion_purple');
-        if (potImg) {
-          ctx.drawImage(potImg, -15, -18, 30, 36);
-        } else {
-          ctx.fillStyle = '#a855f7'; ctx.strokeStyle = INK; ctx.lineWidth = 2.4;
-          ctx.beginPath(); ctx.arc(0, 3, 9.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        }
+        // Round glass potion bulb filled with glowing purple elixir!
+        ctx.fillStyle = '#a855f7'; ctx.strokeStyle = INK; ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.arc(0, 3, 9.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        // Bright purple liquid highlight
+        ctx.fillStyle = '#e9d5ff';
+        ctx.beginPath(); ctx.arc(-3, 0, 3.2, 0, Math.PI * 2); ctx.fill();
+        // Bottle neck & cork stopper
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(-3.5, -10, 7, 5); ctx.strokeRect(-3.5, -10, 7, 5);
+        ctx.fillStyle = '#b45309';
+        ctx.fillRect(-3, -14, 6, 4.5); ctx.strokeRect(-3, -14, 6, 4.5);
       } else if (p.kind === 'hammer_q') {
+        // v8 VANGUARD THROWN SPINNING WAR HAMMER!
         ctx.globalCompositeOperation = 'lighter';
         ctx.drawImage(this.glows.amber, -32, -32, 64, 64);
         ctx.globalCompositeOperation = 'source-over';
         ctx.rotate(time * 22 * Math.sign(p.vx || 1));
-        const hmImg = assets2d.getWeapon('vg_hammer');
-        if (hmImg) {
-          ctx.drawImage(hmImg, -26, -16, 52, 32);
-        } else {
-          ctx.fillStyle = '#cbd5e1'; ctx.strokeStyle = INK; ctx.lineWidth = 2.4;
-          ctx.beginPath(); ctx.roundRect(-14, -12, 28, 16, 3); ctx.fill(); ctx.stroke();
-        }
+        ctx.strokeStyle = INK; ctx.lineWidth = 7; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(0, 14); ctx.lineTo(0, -18); ctx.stroke();
+        ctx.strokeStyle = '#6b3e1f'; ctx.lineWidth = 3.6;
+        ctx.beginPath(); ctx.moveTo(0, 14); ctx.lineTo(0, -18); ctx.stroke();
+        ctx.fillStyle = '#cbd5e1'; ctx.strokeStyle = INK; ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.roundRect(-14, -25, 28, 16, 3); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#f5b324';
+        ctx.fillRect(-3, -25, 6, 16); ctx.strokeRect(-3, -25, 6, 16);
       } else if (p.kind === 'spear_ult') {
+        // Vanguard Hurled Blazing War Spear!
         ctx.rotate(ang);
         ctx.globalCompositeOperation = 'lighter';
         ctx.drawImage(this.glows.crimson, -44, -24, 96, 48);
         ctx.globalCompositeOperation = 'source-over';
-        const spImg = assets2d.getWeapon('vg_spear');
-        if (spImg) {
-          ctx.drawImage(spImg, -52, -16, 104, 32);
-        } else {
-          ctx.strokeStyle = '#fde047'; ctx.lineWidth = 4;
-          ctx.beginPath(); ctx.moveTo(-42, 0); ctx.lineTo(36, 0); ctx.stroke();
-        }
+        ctx.strokeStyle = INK; ctx.lineWidth = 7; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(-42, 0); ctx.lineTo(28, 0); ctx.stroke();
+        ctx.strokeStyle = '#fde047'; ctx.lineWidth = 3.5;
+        ctx.beginPath(); ctx.moveTo(-42, 0); ctx.lineTo(28, 0); ctx.stroke();
+        ctx.fillStyle = '#fb7185'; ctx.strokeStyle = INK; ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.moveTo(46, 0); ctx.lineTo(24, -9); ctx.lineTo(24, 9); ctx.closePath(); ctx.fill(); ctx.stroke();
       } else if (p.kind === 'mark_arrow') {
-        // Archer R (Xạ Tiễn) — Crimson-Gold Arrow + Blender Target Eye Icon!
+        // Archer R (Xạ Tiễn) — LARGER & WIDER CRIMSON-GOLD PIERCING ARROW!
         ctx.rotate(ang);
         ctx.globalCompositeOperation = 'lighter';
         ctx.drawImage(this.glows.crimson, -38, -22, 80, 44);
@@ -1234,13 +1190,10 @@ export class Arena2DEngine {
         ctx.beginPath(); ctx.moveTo(-32, 0); ctx.lineTo(24, 0); ctx.stroke();
         ctx.strokeStyle = '#fde047'; ctx.lineWidth = 3.5;
         ctx.beginPath(); ctx.moveTo(-32, 0); ctx.lineTo(24, 0); ctx.stroke();
+        // Broad crimson arrowhead & wide energy fletching fins!
         ctx.fillStyle = '#f43f5e'; ctx.strokeStyle = INK; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.moveTo(38, 0); ctx.lineTo(20, -9.5); ctx.lineTo(20, 9.5); ctx.closePath(); ctx.fill(); ctx.stroke();
-        const eyeImg = assets2d.getVfx(p.team === 'blue' ? 'mark_eye_blue' : 'mark_eye_red');
-        if (eyeImg) {
-          ctx.globalCompositeOperation = 'lighter';
-          ctx.drawImage(eyeImg, -36, -15, 30, 30);
-        }
+        ctx.beginPath(); ctx.moveTo(-34, 0); ctx.lineTo(-42, -10); ctx.lineTo(-24, -4); ctx.moveTo(-34, 0); ctx.lineTo(-42, 10); ctx.lineTo(-24, 4); ctx.fill();
       } else if (p.kind === 'arrow' || p.kind === 'xbow_bolt' || p.kind === 'bone_arrow') {
         ctx.rotate(ang);
         const len = p.kind === 'xbow_bolt' ? 22 : (p.kind === 'bone_arrow' ? 18 : 20);
@@ -1251,6 +1204,7 @@ export class Arena2DEngine {
         ctx.fillStyle = p.color || '#fde047';
         ctx.beginPath(); ctx.moveTo(len * 0.7 + 7, 0); ctx.lineTo(len * 0.7 - 2, -4); ctx.lineTo(len * 0.7 - 2, 4); ctx.closePath(); ctx.fill();
       } else if (p.kind === 'shuriken' || p.kind === 'shuriken_ult') {
+        // Spinning 4-Blade Crescent Shuriken (+ Glowing Recall Tether Beam during R recall!)
         if (p.kind === 'shuriken_ult' && p.recalling) {
           const ox = p.owner ? p.owner.x : p.ownerX;
           const oy = p.owner ? (p.owner.y - 34) : p.ownerY;
@@ -1266,25 +1220,26 @@ export class Arena2DEngine {
         ctx.drawImage(this.pickGlow(p.color), -20, -20, 40, 40);
         ctx.globalCompositeOperation = 'source-over';
         ctx.rotate(p.stuck ? 0.5 : (time * 26 + p.x * 0.08));
-        const shImg = assets2d.getWeapon(p.team === 'blue' ? 'as_shuriken_blue' : 'as_shuriken_red');
-        const sz = p.kind === 'shuriken_ult' ? 28 : 22;
-        if (shImg) {
-          ctx.drawImage(shImg, -sz * 0.5, -sz * 0.5, sz, sz);
-        } else {
-          ctx.fillStyle = '#e2e8f0'; ctx.strokeStyle = INK; ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.arc(0, 0, sz * 0.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        const rad = p.kind === 'shuriken_ult' ? 12 : 9.5;
+        ctx.fillStyle = '#e2e8f0'; ctx.strokeStyle = INK; ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let k = 0; k < 4; k++) {
+          const a = k * Math.PI * 0.5;
+          ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+          ctx.lineTo(Math.cos(a + 0.45) * (rad * 0.38), Math.sin(a + 0.45) * (rad * 0.38));
         }
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = p.recalling ? '#fde047' : (p.color || '#38bdf8');
+        ctx.beginPath(); ctx.arc(0, 0, 3.2, 0, Math.PI * 2); ctx.fill();
       } else if (p.kind === 'katana_wave') {
+        // Sleek Anime Kiếm Khí Crescent Blade Wave!
         ctx.rotate(ang);
         ctx.globalCompositeOperation = 'lighter';
         ctx.drawImage(this.pickGlow(p.color), -28, -28, 56, 56);
-        const slImg = assets2d.getVfx(p.team === 'blue' ? 'slash_arc_cyan' : 'slash_arc_red');
-        if (slImg) {
-          ctx.drawImage(slImg, -26, -32, 56, 64);
-        } else {
-          ctx.strokeStyle = p.color || '#38bdf8'; ctx.lineWidth = 8; ctx.lineCap = 'round';
-          ctx.beginPath(); ctx.arc(-10, 0, 22, -Math.PI * 0.38, Math.PI * 0.38); ctx.stroke();
-        }
+        ctx.strokeStyle = p.color || '#38bdf8'; ctx.lineWidth = 8; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.arc(-10, 0, 22, -Math.PI * 0.38, Math.PI * 0.38); ctx.stroke();
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3.2;
+        ctx.beginPath(); ctx.arc(-8, 0, 22, -Math.PI * 0.32, Math.PI * 0.32); ctx.stroke();
       } else if (p.kind === 'rune_stone') {
         ctx.globalCompositeOperation = 'lighter';
         ctx.drawImage(this.pickGlow(p.color), -22, -22, 44, 44);
@@ -1412,44 +1367,27 @@ export class Arena2DEngine {
   }
 
   drawReviveBeams(ctx) {
-    const featherImg = assets2d.getVfx('holy_feather');
     for (const b of state.reviveBeams) {
       const a = clamp(b.life / b.maxLife, 0, 1);
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       ctx.globalAlpha = a * 0.72;
-      const g = ctx.createLinearGradient(b.x - 46, 0, b.x + 46, 0);
+      const g = ctx.createLinearGradient(b.x - 42, 0, b.x + 42, 0);
       g.addColorStop(0, 'rgba(254,240,138,0)');
       g.addColorStop(0.5, 'rgba(254,240,138,0.95)');
       g.addColorStop(1, 'rgba(254,240,138,0)');
       ctx.fillStyle = g;
-      ctx.fillRect(b.x - 46, 0, 92, b.y + 10);
-      if (featherImg) {
-        for (let f = 0; f < 4; f++) {
-          const fy = b.y - 30 - ((1 - a) * 180 + f * 52);
-          const fx = b.x + Math.sin(a * 9 + f * 1.9) * 32;
-          ctx.save();
-          ctx.translate(fx, fy);
-          ctx.rotate(Math.sin(a * 6 + f) * 0.6);
-          ctx.globalAlpha = a * 0.85;
-          ctx.drawImage(featherImg, -14, -9, 28, 18);
-          ctx.restore();
-        }
-      }
+      ctx.fillRect(b.x - 42, 0, 84, b.y + 10);
       ctx.restore();
     }
   }
 
   drawShockwaves(ctx) {
-    const ringImg = assets2d.getVfx('shockwave_ring');
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     for (const s of state.shockwaves) {
       const a = clamp(s.life / s.maxLife, 0, 1);
       ctx.globalAlpha = a * 0.82;
-      if (ringImg && !s.flat && s.r > 12) {
-        ctx.drawImage(ringImg, s.x - s.r, s.y - s.r, s.r * 2, s.r * 2);
-      }
       ctx.strokeStyle = s.color || '#ffffff';
       ctx.lineWidth = 4.5 * a + 1.5;
       ctx.beginPath();

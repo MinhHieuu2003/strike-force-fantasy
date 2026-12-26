@@ -9,8 +9,7 @@ import {
 } from './constants.js';
 import { getMap } from './maps.js';
 import { state } from './state.js';
-import { assets2d } from './assets2d.js';
-import { clamp, findNearestSafePlatformSpot, getMapLavaPits } from './physics.js';
+import { clamp, findNearestSafePlatformSpot } from './physics.js';
 import { findVanguardUltTarget, findClericCursorTarget, findAssassinShadowTarget, findSummonerSoulTarget } from './combat.js';
 
 // Pre-baked static Mini-Map offscreen cache (draws static platforms, ladders, walls & floor ONCE per map -> 1 single drawImage/frame!)
@@ -30,19 +29,17 @@ function getBakedMiniMap(map, mw, mh) {
   g.beginPath(); g.roundRect(0.75, 0.75, mw - 1.5, mh - 1.5, 9); g.fill(); g.stroke();
 
   const gRowY = (map.groundY / WORLD_H) * mh;
-  const pits = getMapLavaPits(map);
   if (map.hasBottomVoid) {
     g.fillStyle = 'rgba(99, 102, 241, 0.42)';
     g.fillRect(2, gRowY - 2, mw - 4, mh - gRowY);
-  } else if (pits.length > 0) {
-    g.fillStyle = 'rgba(148, 163, 184, 0.52)';
-    g.fillRect(2, gRowY, mw - 4, 2.5);
+  } else if (map.lavaPit) {
+    const lx1 = (map.lavaPit.x1 / WORLD_W) * mw;
+    const lx2 = (map.lavaPit.x2 / WORLD_W) * mw;
+    g.fillStyle = 'rgba(148, 163, 184, 0.5)';
+    g.fillRect(2, gRowY, lx1 - 2, 2.5);
+    g.fillRect(lx2, gRowY, (mw - 2) - lx2, 2.5);
     g.fillStyle = '#f97316';
-    for (const pit of pits) {
-      const lx1 = (pit.x1 / WORLD_W) * mw;
-      const lx2 = (pit.x2 / WORLD_W) * mw;
-      g.fillRect(lx1, gRowY - 1, lx2 - lx1, 6);
-    }
+    g.fillRect(lx1, gRowY, lx2 - lx1, 5);
   } else {
     g.fillStyle = 'rgba(148, 163, 184, 0.5)';
     g.fillRect(2, gRowY, mw - 4, 2.5);
@@ -314,18 +311,13 @@ export function renderHudOverlay(ctx, engine) {
       ctx.fillStyle = rc; ctx.fillRect(sx - 22, sy - 21, 44 * clamp(rp, 0, 1), 3);
     }
 
-    // Blender Target Mark Eye (Archer R)
+    // Crimson Mark Eye (Archer R)
     if (h.marked > 0) {
       const pulse = 1 + Math.sin(state.time * 10) * 0.14;
-      const eyeImg = assets2d.getVfx(h.markedByTeam === 'blue' ? 'mark_eye_blue' : 'mark_eye_red');
-      ctx.save(); ctx.translate(sx, sy - 28); ctx.scale(pulse, pulse);
-      if (eyeImg) {
-        ctx.drawImage(eyeImg, -14, -14, 28, 28);
-      } else {
-        ctx.strokeStyle = '#f43f5e'; ctx.lineWidth = 2.4;
-        ctx.beginPath(); ctx.ellipse(0, 0, 12, 7, 0, 0, Math.PI * 2); ctx.stroke();
-        ctx.fillStyle = '#f43f5e'; ctx.beginPath(); ctx.arc(0, 0, 3.6, 0, Math.PI * 2); ctx.fill();
-      }
+      ctx.save(); ctx.translate(sx, sy - 26); ctx.scale(pulse, pulse);
+      ctx.strokeStyle = '#f43f5e'; ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.ellipse(0, 0, 12, 7, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = '#f43f5e'; ctx.beginPath(); ctx.arc(0, 0, 3.6, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
     }
     // Summoner Command Mark Diamond Sigil (Ấn Chỉ Huy!)
@@ -389,19 +381,11 @@ export function renderHudOverlay(ctx, engine) {
     ctx.restore();
   }
 
-  // 5. Exact 4800x2700 (16:9) Pre-Baked Tactical Mini-map — TOP-RIGHT CORNER (with live Camera Viewport Frame!)
+  // 5. Exact 2400x1350 (16:9) Pre-Baked Tactical Mini-map — TOP-RIGHT CORNER (1 drawImage + moving dots!)
   const map = getMap(state.activeMapId);
-  const mw = 236, mh = 133, mx = VW - mw - 12, my = 44;
+  const mw = 196, mh = 110, mx = VW - mw - 12, my = 44;
   ctx.save();
   ctx.drawImage(getBakedMiniMap(map, mw, mh), mx, my);
-
-  // Subtle Camera Viewport Box on Mini-Map so players know their exact region on the 4800x2700 arena!
-  const camW = (VW / Math.max(0.1, engine.zoom) / WORLD_W) * mw;
-  const camH = (VH / Math.max(0.1, engine.zoom) / WORLD_H) * mh;
-  const camX = mx + (engine.camX / WORLD_W) * mw - camW * 0.5;
-  const camY = my + (engine.camY / WORLD_H) * mh - camH * 0.5;
-  ctx.strokeStyle = 'rgba(255,255,255,0.34)'; ctx.lineWidth = 1.1;
-  ctx.strokeRect(camX, camY, camW, camH);
 
   // Health Pickups
   state.healthPickups.forEach(pk => {
@@ -435,15 +419,6 @@ export function renderHudOverlay(ctx, engine) {
     ctx.fillStyle = h === myHero ? '#fde047' : (h.team === 'blue' ? '#38bdf8' : '#fb7185');
     ctx.beginPath(); ctx.arc(mx + (h.x / WORLD_W) * mw, my + (h.y / WORLD_H) * mh, h === myHero ? 3.8 : 2.8, 0, Math.PI * 2); ctx.fill();
   });
-
-  // Optional F3 Hitbox Parity Debug Badge
-  if (state.showHitboxDebug) {
-    ctx.fillStyle = 'rgba(15,23,42,0.85)';
-    ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.4;
-    ctx.beginPath(); ctx.roundRect(mx, my + mh + 6, 152, 22, 6); ctx.fill(); ctx.stroke();
-    ctx.font = 'bold 10.5px sans-serif'; ctx.textAlign = 'left'; ctx.fillStyle = '#7dd3fc';
-    ctx.fillText('🎯 HITBOX 1:1 ON (F3)', mx + 8, my + mh + 20);
-  }
   ctx.restore();
 
   // 6. SFH Crosshair at Mouse

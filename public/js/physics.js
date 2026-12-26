@@ -14,19 +14,6 @@ export function clamp(v, a, b) {
   return Math.max(a, Math.min(b, v));
 }
 
-export function getMapLavaPits(map) {
-  if (map.lavaPits && map.lavaPits.length > 0) return map.lavaPits;
-  return map.lavaPit ? [map.lavaPit] : [];
-}
-
-export function getLavaPitAtX(map, x, pad = 0) {
-  const pits = getMapLavaPits(map);
-  for (const pit of pits) {
-    if (x > pit.x1 + pad && x < pit.x2 - pad) return pit;
-  }
-  return null;
-}
-
 // Solid underside Y of any platform or roof (respects flat/vaulted roof soffit `ceilY` so heads never poke into roof attics!)
 export function getPlatformBottomY(p, surfY) {
   const minBot = surfY + (p.thickness || 24);
@@ -211,18 +198,12 @@ export function findNearestSafePlatformSpot(x, y, mapId) {
 
   // 1. Check safe non-void, non-lava ground floor segments
   if (!map.hasBottomVoid) {
-    const pits = getMapLavaPits(map);
-    if (pits.length === 0) {
+    if (!map.lavaPit) {
       bestDist = Math.hypot(bestX - x, map.groundY - y);
     } else {
-      const candidates = [];
-      if (!getLavaPitAtX(map, bestX, -24)) candidates.push(bestX);
-      for (const pit of pits) {
-        candidates.push(clamp(pit.x1 - 36, minX, maxX));
-        candidates.push(clamp(pit.x2 + 36, minX, maxX));
-      }
-      for (const gx of candidates) {
-        if (getLavaPitAtX(map, gx, -12)) continue;
+      const leftX = clamp(x, minX, map.lavaPit.x1 - 28);
+      const rightX = clamp(x, map.lavaPit.x2 + 28, maxX);
+      for (const gx of [leftX, rightX]) {
         const d = Math.hypot(gx - x, map.groundY - y);
         if (d < bestDist) { bestDist = d; bestX = gx; bestY = map.groundY; }
       }
@@ -285,9 +266,8 @@ export function ejectFromSolidSlabs(x, y, heroH, mapId) {
 // Find exact floor Y directly underneath a point (used for dropped Hammer & pickups!)
 export function findSupportYBelow(x, y, mapId) {
   const map = getMap(mapId);
-  let best = map.hasBottomVoid ? (map.groundY + 120) : map.groundY;
-  const pit = getLavaPitAtX(map, x, 0);
-  if (pit) best = pit.deathY + 40;
+  let best = map.hasBottomVoid ? 1400 : map.groundY;
+  if (map.lavaPit && x > map.lavaPit.x1 && x < map.lavaPit.x2) best = map.lavaPit.deathY + 40;
   for (const p of map.platforms) {
     if (x >= p.x1 && x <= p.x2) {
       const sy = getPlatformYAt(p, x);
@@ -572,15 +552,14 @@ export function stepHeroPhysics(h, dt, mapId, heroes, onVanguardSlam, onJumpPad,
     h.activeStair = null;
   }
 
-  // 6. BOTTOM FLOOR vs ENVIRONMENTAL INSTANT-DEATH HAZARDS (Abyss Void & Multi-Pit Volcanic Lava Caldera!)
-  const hitPit = !map.hasBottomVoid ? getLavaPitAtX(map, h.x, 8) : null;
+  // 6. BOTTOM FLOOR vs ENVIRONMENTAL INSTANT-DEATH HAZARDS (Liurnia Abyss & Altus Lava Caldera!)
   if (map.hasBottomVoid) {
     if (h.y >= map.groundY) {
       if (onHazardDeath) onHazardDeath(h, 'abyss');
       return;
     }
-  } else if (hitPit) {
-    if (h.y >= hitPit.deathY) {
+  } else if (map.lavaPit && h.x > map.lavaPit.x1 + 8 && h.x < map.lavaPit.x2 - 8) {
+    if (h.y >= map.lavaPit.deathY) {
       if (onHazardDeath) onHazardDeath(h, 'lava');
       return;
     }
