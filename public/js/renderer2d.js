@@ -6,10 +6,11 @@
 //   dark thunder clouds & thick jagged lightning, purple potion bottles w/ AoE splash, spinning thrown hammer & ground hammer pickup!
 
 import { WORLD_W, WORLD_H, INK } from './constants.js';
-import { getMap, getPlatformYAt } from './maps.js';
+import { getMap, getPlatformYAt, getRideDragonState } from './maps.js';
 import { state } from './state.js';
 import { clamp } from './physics.js';
 import { perf } from './perf.js';
+import { preloadVfxAssets, getVfx } from './assets2d.js';
 import { drawHero2D } from './characters2d.js';
 import { drawSummon2D } from './summons.js';
 
@@ -58,8 +59,13 @@ export class Arena2DEngine {
     this.ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
     this.dpr = 1;
     this.mapImages = new Map();
-    this.bakedMaps = new Map(); // Pre-decoded GPU-ready offscreen surfaces for cropped viewport blitting!
+    this.bakedMaps = new Map(); // Fallback preview bitmaps
+    this.bgImages = new Map();
+    this.bakedBgs = new Map();
+    this.tileImages = new Map();  // mapId -> [img0, img1, img2]
+    this.bakedTiles = new Map();  // mapId -> [bmp0, bmp1, bmp2]
     this.activeMapId = 'village';
+    preloadVfxAssets();
 
     // Camera state & viewport frustum culling bounds (updated once per frame)
     this.camX = WORLD_W * 0.5;
@@ -93,32 +99,65 @@ export class Arena2DEngine {
       smokeMid: createCloudPuffSprite('rgba(100,116,139,0.72)', 'rgba(51,65,85,0.80)', 'rgba(30,41,59,0.82)'),
     };
 
-    // Deterministic ambient particle seeds per biome (zero per-frame allocations!)
-    this.ambientSeeds = Array.from({ length: 48 }, (_, i) => ({
-      x: ((i * 197 + 73) % WORLD_W),
+    // Deterministic ambient particle seeds scaled evenly across 4800 x 1350 (zero per-frame allocations!)
+    this.ambientSeeds = Array.from({ length: 76 }, (_, i) => ({
+      x: ((i * 257 + 73) % WORLD_W),
       y: ((i * 131 + 91) % WORLD_H),
       phase: i * 0.77,
       spd: 0.45 + (i % 5) * 0.16,
       sz: 2.2 + (i % 4) * 1.1,
     }));
 
-    // Preload all 6 high-resolution SFH map artworks immediately!
+    // Preload all 6 high-resolution 4800x1350 parallax backdrops & 3-strip foreground tiles!
     ['village', 'liurnia', 'erdtree', 'altus', 'mountaintop', 'farum'].forEach(id => this.preloadMapImage(id));
   }
 
   preloadMapImage(id) {
     if (this.mapImages.has(id)) return;
     const map = getMap(id);
+
+    // 1. Preview fallback image
     const img = new Image();
     img.decoding = 'async';
     img.onload = () => {
-      // Pre-decode image into an exact offscreen canvas so Chrome blits cropped viewports at max GPU speed!
       if (typeof createImageBitmap === 'function') {
         createImageBitmap(img).then(bmp => this.bakedMaps.set(id, bmp)).catch(() => {});
       }
     };
     img.src = map.img;
     this.mapImages.set(id, img);
+
+    // 2. Panoramic Scenic Parallax Backdrop (bg.jpg)
+    if (map.bgImg) {
+      const bg = new Image();
+      bg.decoding = 'async';
+      bg.onload = () => {
+        if (typeof createImageBitmap === 'function') {
+          createImageBitmap(bg).then(bmp => this.bakedBgs.set(id, bmp)).catch(() => {});
+        }
+      };
+      bg.src = map.bgImg;
+      this.bgImages.set(id, bg);
+    }
+
+    // 3. 3 GPU-Safe 1600x1350 Transparent Foreground Strips (tile_0..tile_2.png)
+    if (map.tiles && map.tiles.length > 0) {
+      const arr = new Array(map.tiles.length).fill(null);
+      const bmpArr = new Array(map.tiles.length).fill(null);
+      this.tileImages.set(id, arr);
+      this.bakedTiles.set(id, bmpArr);
+      map.tiles.forEach((url, idx) => {
+        const ti = new Image();
+        ti.decoding = 'async';
+        ti.onload = () => {
+          arr[idx] = ti;
+          if (typeof createImageBitmap === 'function') {
+            createImageBitmap(ti).then(bmp => { bmpArr[idx] = bmp; }).catch(() => {});
+          }
+        };
+        ti.src = url;
+      });
+    }
   }
 
   isInView(x, y, pad = 90) {
@@ -145,20 +184,25 @@ export class Arena2DEngine {
     this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
   }
 
-  // Smooth exponential camera follow + gentle SFH zoom + Archer Vô Hình wide FOV!
+  // Smooth exponential camera follow + crisp SFH scale + Archer Vô Hình & Crouch Extended Forward Sightline!
   updateCamera(dt) {
     const { myHero, mouse, VW, VH } = state;
-    const coverScale = Math.max(VW / WORLD_W, VH / WORLD_H);
-    const isArcherStealth = myHero && myHero.cls === 'archer' && myHero.stealthMode !== 'none';
-    // Normal zoom shows ~72% of arena width for crisp character scale; Archer stealth zooms out to full wide view!
-    const targetZoom = coverScale * (isArcherStealth ? 1.02 : 1.24);
+    // Scale relative to classic 2400x1350 framing so heroes stay crisp & readable on the double-length 4800x1350 arena!
+    const baseScale = Math.max(VH / WORLD_H, VW / 2400);
+    const isArcherInvis = myHero && myHero.cls === 'archer' && myHero.stealthMode === 'invisible';
+    const isArcherCrouchStealth = myHero && myHero.cls === 'archer' && (myHero.stealthMode !== 'none' || (myHero.crouching && myHero.crouchStillTimer > 0.35));
+    const targetZoom = baseScale * (isArcherInvis ? 0.96 : (isArcherCrouchStealth ? 1.04 : 1.18));
     const damp = 1 - Math.exp(-6.5 * dt);
     this.zoom += (targetZoom - this.zoom) * damp;
 
     if (myHero) {
-      const lookOffX = ((mouse.sx / Math.max(1, VW)) - 0.5) * 210;
+      const lookOffX = ((mouse.sx / Math.max(1, VW)) - 0.5) * (isArcherCrouchStealth ? 290 : 210);
       const lookOffY = ((mouse.sy / Math.max(1, VH)) - 0.5) * 115;
-      const tx = myHero.x + lookOffX;
+      // Extended forward sniper sightline ahead of Archer when Vô Hình / Crouched!
+      const archerForwardPan = isArcherInvis
+        ? Math.cos(myHero.aimAngle) * 350
+        : (isArcherCrouchStealth ? Math.cos(myHero.aimAngle) * 210 : 0);
+      const tx = myHero.x + lookOffX + archerForwardPan;
       const ty = myHero.y - 52 + lookOffY;
       const follow = 1 - Math.exp(-8.5 * dt);
       this.camX += (tx - this.camX) * follow;
@@ -220,37 +264,71 @@ export class Arena2DEngine {
     // Apply Camera + Damped Trauma Screen Shake
     const shakeX = state.screenShake > 0 ? (Math.random() - 0.5) * state.screenShake * 1.45 : 0;
     const shakeY = state.screenShake > 0 ? (Math.random() - 0.5) * state.screenShake * 1.45 : 0;
+    // =========================================================================
+    // LAYER 0: SCENIC PARALLAX PANORAMIC BACKDROP (Glides smoothly behind 4800px world!)
+    // =========================================================================
+    const bgBmp = this.bakedBgs.get(map.id);
+    const bgImg = bgBmp || this.bgImages.get(map.id);
+    const bgW = bgBmp ? bgBmp.width : (bgImg && bgImg.complete ? bgImg.naturalWidth : 0);
+    const bgH = bgBmp ? bgBmp.height : (bgImg && bgImg.complete ? bgImg.naturalHeight : 0);
+    if (bgImg && bgW > 0 && bgH > 0) {
+      // Scale backdrop so its height comfortably covers screen + gentle vertical parallax while panning horizontally!
+      const drawH = Math.max(VH * 1.06, (VH / WORLD_H) * WORLD_H * 1.05);
+      const drawW = Math.max(VW * 1.38, drawH * (bgW / bgH));
+      const panFracX = clamp(this.camX / WORLD_W, 0, 1);
+      const panFracY = clamp(this.camY / WORLD_H, 0, 1);
+      const bx = -(drawW - VW) * panFracX + shakeX * 0.25;
+      const by = -(drawH - VH) * panFracY + shakeY * 0.25;
+      ctx.drawImage(bgImg, bx, by, drawW, drawH);
+    }
+
     ctx.translate(VW * 0.5 + shakeX, VH * 0.5 + shakeY);
     ctx.scale(this.zoom, this.zoom);
     ctx.translate(-this.camX, -this.camY);
 
-    // Compute exact world-space visible frustum for cropped map blit & entity culling!
-    const halfVisW = (VW * 0.5) / this.zoom + 32;
-    const halfVisH = (VH * 0.5) / this.zoom + 32;
+    // Compute exact world-space visible frustum for frustum-culled 3-tile blit & entity culling!
+    const halfVisW = (VW * 0.5) / this.zoom + 36;
+    const halfVisH = (VH * 0.5) / this.zoom + 36;
     this._vMinX = Math.max(0, this.camX - halfVisW);
     this._vMaxX = Math.min(WORLD_W, this.camX + halfVisW);
     this._vMinY = Math.max(0, this.camY - halfVisH);
     this._vMaxY = Math.min(WORLD_H, this.camY + halfVisH);
 
     // =========================================================================
-    // LAYER 1: CROPPED VIEWPORT BLIT OF HIGH-RES PAINTED MAP (Exact 2400x1350 1:1!)
+    // LAYER 1: FRUSTUM-CULLED 3-TILE BLENDER FOREGROUND (3 x 1600x1350 RGBA -> 4800x1350 1:1!)
     // =========================================================================
-    const bmp = this.bakedMaps.get(map.id);
-    const img = bmp || this.mapImages.get(map.id);
-    const imgW = bmp ? bmp.width : (img && img.complete ? img.naturalWidth : 0);
-    const imgH = bmp ? bmp.height : (img && img.complete ? img.naturalHeight : 0);
-    if (img && imgW > 0 && imgH > 0) {
-      const sx = (this._vMinX / WORLD_W) * imgW;
-      const sy = (this._vMinY / WORLD_H) * imgH;
-      const sw = ((this._vMaxX - this._vMinX) / WORLD_W) * imgW;
-      const sh = ((this._vMaxY - this._vMinY) / WORLD_H) * imgH;
-      ctx.drawImage(img, sx, sy, sw, sh, this._vMinX, this._vMinY, this._vMaxX - this._vMinX, this._vMaxY - this._vMinY);
-    } else {
-      ctx.fillStyle = '#0f172a';
-      ctx.fillRect(this._vMinX, this._vMinY, this._vMaxX - this._vMinX, this._vMaxY - this._vMinY);
+    const tileBmps = this.bakedTiles.get(map.id);
+    const tileImgs = this.tileImages.get(map.id);
+    let drewAnyTile = false;
+    if (tileImgs && tileImgs.length > 0) {
+      const stripW = WORLD_W / tileImgs.length; // 1600px exact!
+      for (let k = 0; k < tileImgs.length; k++) {
+        const tx0 = k * stripW;
+        const tx1 = tx0 + stripW;
+        if (tx1 < this._vMinX || tx0 > this._vMaxX) continue; // Frustum culled!
+        const src = (tileBmps && tileBmps[k]) || tileImgs[k];
+        if (!src) continue;
+        const sw = src.width || src.naturalWidth || 0;
+        const sh = src.height || src.naturalHeight || 0;
+        if (sw > 0 && sh > 0) {
+          ctx.drawImage(src, tx0, 0, stripW, WORLD_H);
+          drewAnyTile = true;
+        }
+      }
+    }
+    if (!drewAnyTile) {
+      const bmp = this.bakedMaps.get(map.id);
+      const img = bmp || this.mapImages.get(map.id);
+      const imgW = bmp ? bmp.width : (img && img.complete ? img.naturalWidth : 0);
+      const imgH = bmp ? bmp.height : (img && img.complete ? img.naturalHeight : 0);
+      if (img && imgW > 0 && imgH > 0) {
+        ctx.drawImage(img, 0, 0, WORLD_W, WORLD_H);
+      }
     }
 
-    // Subtle vine-rope rungs for Village climbable posts + Jump pads
+    // Wind Updraft Columns, Rideable Sky Dragons & Interactive Props!
+    this.drawWindCurrents(ctx, map, time);
+    this.drawRideDragons(ctx, map, time);
     this.drawMapInteractiveProps(ctx, map, time);
 
     // =========================================================================
@@ -314,6 +392,136 @@ export class Arena2DEngine {
     this.drawShockwaves(ctx);
     this.drawParticles(ctx);
 
+    // Optional F3 1:1 Hitbox Verification Overlay
+    if (state.showHitboxDebug) this.drawHitboxDebug(ctx, map, time);
+
+    ctx.restore();
+  }
+
+  // Animated Swirling Wind Updraft Columns (Natural non-ladder vertical traversal!)
+  drawWindCurrents(ctx, map, time) {
+    if (!map.windCurrents || map.windCurrents.length === 0) return;
+    const windTex = getVfx('wind_stream');
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const wc of map.windCurrents) {
+      const h = wc.botY - wc.topY;
+      if (!this.isInView(wc.x, wc.topY + h * 0.5, Math.max(wc.w, h * 0.55) + 40)) continue;
+      const col = wc.color || '#5eead4';
+
+      // Soft translucent vertical breeze column
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(wc.x - wc.w * 0.55, wc.topY - 12, wc.w * 1.1, h + 24);
+      ctx.clip();
+
+      if (windTex) {
+        const segH = 260;
+        const scroll = (time * 320) % segH;
+        ctx.globalAlpha = 0.56;
+        for (let y = wc.botY - scroll + segH; y > wc.topY - segH; y -= segH) {
+          ctx.drawImage(windTex, wc.x - wc.w * 0.55, y - segH, wc.w * 1.1, segH);
+        }
+      }
+      // Rising directional wind chevrons & sparkling updraft motes
+      for (let k = 0; k < 5; k++) {
+        const prog = ((time * 0.72 + k * 0.2) % 1.0);
+        const yy = wc.botY - prog * h;
+        const a = Math.sin(prog * Math.PI) * 0.75;
+        ctx.globalAlpha = a;
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 2.6;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(wc.x - wc.w * 0.28, yy + 10);
+        ctx.lineTo(wc.x, yy - 3);
+        ctx.lineTo(wc.x + wc.w * 0.28, yy + 10);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  // Animated 4-Frame Flapping Rideable Ancient Sky Dragons on Đảo Thiên Không!
+  drawRideDragons(ctx, map, time) {
+    if (!map.rideDragons || map.rideDragons.length === 0) return;
+    const frameIdx = Math.floor(time * 6.5) % 4;
+    const drgTex = getVfx(`sky_dragon_${frameIdx}`) || getVfx('sky_dragon_0');
+
+    for (const drg of map.rideDragons) {
+      const ds = getRideDragonState(drg, time);
+      if (!this.isInView(ds.x, ds.y, 220)) continue;
+
+      ctx.save();
+      ctx.translate(ds.x, ds.topY);
+
+      // Subtle glowing wind aura beneath flapping wings
+      if (this.glows?.amber) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = 0.32;
+        ctx.drawImage(this.glows.amber, -125, -45, 250, 110);
+        ctx.restore();
+      }
+
+      // Draw crisp Blender-rendered 4-frame Sky Dragon aligned so dorsal stone-gold saddle top = y = 0 (exact ds.topY!)
+      ctx.save();
+      ctx.scale(ds.facing, 1);
+      if (drgTex) {
+        const drawW = 310;
+        const drawH = 155;
+        // Saddle Z=+0.39 sits cleanly near 54% from top of the 512x256 frame -> anchor at -78 so hero feet touch saddle 1:1!
+        ctx.drawImage(drgTex, -drawW * 0.5, -drawH * 0.52, drawW, drawH);
+      } else {
+        // Fallback crisp inked silhouette while loading
+        ctx.fillStyle = '#d98a2b'; ctx.strokeStyle = INK; ctx.lineWidth = 2.8;
+        ctx.beginPath(); ctx.roundRect(-ds.halfW, 0, ds.halfW * 2, 26, 8); ctx.fill(); ctx.stroke();
+      }
+      ctx.restore();
+
+      // Subtle turquoise foothold shimmer ticks along the walkable saddle edges
+      ctx.strokeStyle = 'rgba(125, 211, 252, 0.55)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-ds.halfW + 14, 0);
+      ctx.lineTo(ds.halfW - 14, 0);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+  }
+
+  // F3 Live 1:1 Hitbox Inspection Overlay (platforms, roofs, walls, covers, ladders, wind currents, sky dragons, lava!)
+  drawHitboxDebug(ctx, map, time) {
+    ctx.save();
+    // Platforms & roofs
+    for (const p of map.platforms) {
+      ctx.strokeStyle = p.roof ? '#fde047' : (p.oneWay ? '#38bdf8' : '#22c55e');
+      ctx.lineWidth = 3.5;
+      ctx.beginPath(); ctx.moveTo(p.x1, p.y1); ctx.lineTo(p.x2, p.y2); ctx.stroke();
+    }
+    // Walls & covers
+    if (map.walls) {
+      ctx.strokeStyle = '#ef4444'; ctx.fillStyle = 'rgba(239,68,68,0.22)'; ctx.lineWidth = 2.5;
+      map.walls.forEach(w => { ctx.fillRect(w.x, w.y, w.w, w.h); ctx.strokeRect(w.x, w.y, w.w, w.h); });
+    }
+    if (map.covers) {
+      ctx.strokeStyle = '#fb923c'; ctx.fillStyle = 'rgba(251,146,60,0.20)'; ctx.lineWidth = 2;
+      map.covers.forEach(c => { ctx.fillRect(c.x, c.y, c.w, c.h); ctx.strokeRect(c.x, c.y, c.w, c.h); });
+    }
+    if (map.windCurrents) {
+      ctx.strokeStyle = '#2dd4bf'; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
+      map.windCurrents.forEach(wc => ctx.strokeRect(wc.x - wc.w * 0.5, wc.topY, wc.w, wc.botY - wc.topY));
+      ctx.setLineDash([]);
+    }
+    if (map.rideDragons) {
+      ctx.strokeStyle = '#e879f9'; ctx.lineWidth = 4;
+      map.rideDragons.forEach(d => {
+        const ds = getRideDragonState(d, time);
+        ctx.beginPath(); ctx.moveTo(ds.x - ds.halfW, ds.topY); ctx.lineTo(ds.x + ds.halfW, ds.topY); ctx.stroke();
+      });
+    }
     ctx.restore();
   }
 
@@ -507,30 +715,31 @@ export class Arena2DEngine {
         ctx.restore();
       }
       ctx.restore();
-    } else if (map.id === 'altus' && map.lavaPit) {
-      const { x1, x2 } = map.lavaPit;
-      if (this._vMaxX >= x1 - 50 && this._vMinX <= x2 + 50 && this._vMaxY >= 950) {
-        const cx = (x1 + x2) * 0.5;
-        const pulse = 0.72 + Math.sin(time * 4.2) * 0.22;
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        if (!this._biomeGrads.altusLava) {
-          const lg = ctx.createLinearGradient(cx, 1350, cx, 1080);
-          lg.addColorStop(0, 'rgba(251, 146, 60, 0.52)');
-          lg.addColorStop(0.45, 'rgba(234, 88, 12, 0.24)');
-          lg.addColorStop(1, 'rgba(234, 88, 12, 0)');
-          this._biomeGrads.altusLava = lg;
-        }
+    } else if (map.id === 'altus' && ((map.lavaPits && map.lavaPits.length > 0) || map.lavaPit)) {
+      const pits = (map.lavaPits && map.lavaPits.length > 0) ? map.lavaPits : [map.lavaPit];
+      const pulse = 0.72 + Math.sin(time * 4.2) * 0.22;
+      if (!this._biomeGrads.altusLava) {
+        const lg = ctx.createLinearGradient(0, 1350, 0, 1080);
+        lg.addColorStop(0, 'rgba(251, 146, 60, 0.52)');
+        lg.addColorStop(0.45, 'rgba(234, 88, 12, 0.24)');
+        lg.addColorStop(1, 'rgba(234, 88, 12, 0)');
+        this._biomeGrads.altusLava = lg;
+      }
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (const lp of pits) {
+        const { x1, x2 } = lp;
+        if (this._vMaxX < x1 - 50 || this._vMinX > x2 + 50 || this._vMaxY < 950) continue;
         ctx.globalAlpha = pulse;
         ctx.fillStyle = this._biomeGrads.altusLava;
         ctx.fillRect(x1 - 40, 1080, (x2 - x1) + 80, 270);
 
-        const emberCount = Math.round(30 * ambScale);
+        const emberCount = Math.round(24 * ambScale);
         for (let i = 0; i < emberCount; i++) {
           const s = this.ambientSeeds[i];
           const prog = ((time * (0.28 + s.spd * 0.2) + s.phase) % 1.0);
-          const ex = x1 + 20 + ((s.x * 0.67) % (x2 - x1 - 40)) + Math.sin(time * 3 + s.phase) * 26;
-          const ey = 1335 - prog * 360;
+          const ex = x1 + 20 + ((s.x * 0.67) % Math.max(40, x2 - x1 - 40)) + Math.sin(time * 3 + s.phase) * 24;
+          const ey = 1335 - prog * 350;
           if (!this.isInView(ex, ey, 20)) continue;
           const a = Math.sin(prog * Math.PI);
           ctx.globalAlpha = a * 0.9;
@@ -538,8 +747,8 @@ export class Arena2DEngine {
           ctx.fillStyle = '#fef08a';
           ctx.beginPath(); ctx.arc(ex, ey, 2.4 * a + 0.8, 0, Math.PI * 2); ctx.fill();
         }
-        ctx.restore();
       }
+      ctx.restore();
     } else if (map.id === 'mountaintop') {
       ctx.save();
       // 1. Billowing glacial chasm snow-mist waves at bottom abyss (pre-cached gradients!)
@@ -677,7 +886,17 @@ export class Arena2DEngine {
       ctx.fillStyle = dome;
       ctx.beginPath(); ctx.arc(c.x, cy, rad, 0, Math.PI * 2); ctx.fill();
 
-      // Subtle low-opacity outer dashed range ring
+      // Subtle low-opacity outer dashed range ring + Blender Holy Seal ground disc!
+      const runeTex = getVfx('cleric_rune_circle');
+      if (runeTex) {
+        ctx.save();
+        ctx.translate(c.x, c.y - 2);
+        ctx.scale(1, 0.24);
+        ctx.rotate(time * 0.45);
+        ctx.globalAlpha = 0.28 * fade;
+        ctx.drawImage(runeTex, -rad, -rad, rad * 2, rad * 2);
+        ctx.restore();
+      }
       ctx.strokeStyle = `rgba(52, 211, 153, ${0.24 * fade})`;
       ctx.lineWidth = 1.6;
       ctx.setLineDash([12, 9]);
@@ -1088,46 +1307,52 @@ export class Arena2DEngine {
         const sc = p.kind === 'meteor' ? 1.85 : (p.kind === 'drake_meteor' ? 1.65 : 1.05);
         ctx.rotate(ang);
         ctx.scale(sc, sc);
-        // Blazing additive aura
         ctx.globalCompositeOperation = 'lighter';
         ctx.drawImage(this.glows.orange, -30, -30, 60, 60);
-        // Waving fiery outer & inner flame tail cones!
-        const tailLen = 36 + Math.sin(time * 32 + p.x) * 8;
-        ctx.fillStyle = '#ea580c';
-        ctx.beginPath();
-        ctx.moveTo(4, -10); ctx.quadraticCurveTo(-tailLen * 0.5, -13, -tailLen, 0);
-        ctx.quadraticCurveTo(-tailLen * 0.5, 13, 4, 10); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = '#fde047';
-        ctx.beginPath();
-        ctx.moveTo(4, -6); ctx.quadraticCurveTo(-tailLen * 0.35, -7, -tailLen * 0.65, 0);
-        ctx.quadraticCurveTo(-tailLen * 0.35, 7, 4, 6); ctx.closePath(); ctx.fill();
-        // Hot molten core
-        ctx.globalCompositeOperation = 'source-over';
-        ctx.fillStyle = (p.kind === 'meteor' || p.kind === 'drake_meteor') ? '#7c2d12' : '#fb923c';
-        ctx.strokeStyle = INK; ctx.lineWidth = 2.2;
-        ctx.beginPath(); ctx.arc(0, 0, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#fef9c3';
-        ctx.beginPath(); ctx.arc(2, -1, 5.5, 0, Math.PI * 2); ctx.fill();
+        const metTex = getVfx('fire_meteor');
+        if (metTex) {
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.drawImage(metTex, -30, -24, 52, 48);
+        } else {
+          const tailLen = 36 + Math.sin(time * 32 + p.x) * 8;
+          ctx.fillStyle = '#ea580c';
+          ctx.beginPath();
+          ctx.moveTo(4, -10); ctx.quadraticCurveTo(-tailLen * 0.5, -13, -tailLen, 0);
+          ctx.quadraticCurveTo(-tailLen * 0.5, 13, 4, 10); ctx.closePath(); ctx.fill();
+          ctx.fillStyle = '#fde047';
+          ctx.beginPath();
+          ctx.moveTo(4, -6); ctx.quadraticCurveTo(-tailLen * 0.35, -7, -tailLen * 0.65, 0);
+          ctx.quadraticCurveTo(-tailLen * 0.35, 7, 4, 6); ctx.closePath(); ctx.fill();
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.fillStyle = (p.kind === 'meteor' || p.kind === 'drake_meteor') ? '#7c2d12' : '#fb923c';
+          ctx.strokeStyle = INK; ctx.lineWidth = 2.2;
+          ctx.beginPath(); ctx.arc(0, 0, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#fef9c3';
+          ctx.beginPath(); ctx.arc(2, -1, 5.5, 0, Math.PI * 2); ctx.fill();
+        }
       } else if (p.kind === 'icebolt') {
-        // FACETED SPINNING ICE CRYSTAL ORB (NOT an arrow!)
+        // FACETED SPINNING ICE CRYSTAL ORB (Uses Blender ice_crystal.png if loaded!)
         ctx.globalCompositeOperation = 'lighter';
         ctx.drawImage(this.glows.cyan, -26, -26, 52, 52);
         ctx.globalCompositeOperation = 'source-over';
         ctx.rotate(time * 9 + p.x * 0.05);
-        // Faceted 6-point crystal diamond cluster
-        ctx.fillStyle = '#38bdf8'; ctx.strokeStyle = INK; ctx.lineWidth = 2.2;
-        ctx.beginPath();
-        for (let k = 0; k < 6; k++) {
-          const a = (k / 6) * Math.PI * 2;
-          const r = k % 2 === 0 ? 12 : 7;
-          if (k === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
-          else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+        const iceTex = getVfx('ice_crystal');
+        if (iceTex) {
+          ctx.drawImage(iceTex, -16, -16, 32, 32);
+        } else {
+          ctx.fillStyle = '#38bdf8'; ctx.strokeStyle = INK; ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          for (let k = 0; k < 6; k++) {
+            const a = (k / 6) * Math.PI * 2;
+            const r = k % 2 === 0 ? 12 : 7;
+            if (k === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+            else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+          }
+          ctx.closePath(); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#e0f2fe';
+          ctx.beginPath(); ctx.arc(0, 0, 4.8, 0, Math.PI * 2); ctx.fill();
         }
-        ctx.closePath(); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#e0f2fe';
-        ctx.beginPath(); ctx.arc(0, 0, 4.8, 0, Math.PI * 2); ctx.fill();
       } else if (p.kind === 'holy_beam') {
-        // Classic Fast Radiant Golden Capsule Beam!
         ctx.rotate(ang);
         ctx.globalCompositeOperation = 'lighter';
         ctx.drawImage(this.glows.amber, -26, -20, 52, 40);
@@ -1136,22 +1361,24 @@ export class Arena2DEngine {
         ctx.fillStyle = '#ffffff';
         ctx.beginPath(); ctx.roundRect(-16, -3, 32, 6, 3); ctx.fill();
       } else if (p.kind === 'cleric_orb') {
-        // v8 PURPLE GLASS POTION BOTTLE (rotates cleanly in flight, splashes on impact!)
+        // v14 PURPLE GLASS POTION FLASK (Uses Blender potion_purple.png!)
         ctx.globalCompositeOperation = 'lighter';
         ctx.drawImage(this.glows.violet, -24, -24, 48, 48);
         ctx.globalCompositeOperation = 'source-over';
         ctx.rotate(time * 10 + p.x * 0.04);
-        // Round glass potion bulb filled with glowing purple elixir!
-        ctx.fillStyle = '#a855f7'; ctx.strokeStyle = INK; ctx.lineWidth = 2.4;
-        ctx.beginPath(); ctx.arc(0, 3, 9.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        // Bright purple liquid highlight
-        ctx.fillStyle = '#e9d5ff';
-        ctx.beginPath(); ctx.arc(-3, 0, 3.2, 0, Math.PI * 2); ctx.fill();
-        // Bottle neck & cork stopper
-        ctx.fillStyle = '#cbd5e1';
-        ctx.fillRect(-3.5, -10, 7, 5); ctx.strokeRect(-3.5, -10, 7, 5);
-        ctx.fillStyle = '#b45309';
-        ctx.fillRect(-3, -14, 6, 4.5); ctx.strokeRect(-3, -14, 6, 4.5);
+        const potTex = getVfx('potion_purple');
+        if (potTex) {
+          ctx.drawImage(potTex, -15, -16, 30, 32);
+        } else {
+          ctx.fillStyle = '#a855f7'; ctx.strokeStyle = INK; ctx.lineWidth = 2.4;
+          ctx.beginPath(); ctx.arc(0, 3, 9.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#e9d5ff';
+          ctx.beginPath(); ctx.arc(-3, 0, 3.2, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#cbd5e1';
+          ctx.fillRect(-3.5, -10, 7, 5); ctx.strokeRect(-3.5, -10, 7, 5);
+          ctx.fillStyle = '#b45309';
+          ctx.fillRect(-3, -14, 6, 4.5); ctx.strokeRect(-3, -14, 6, 4.5);
+        }
       } else if (p.kind === 'hammer_q') {
         // v8 VANGUARD THROWN SPINNING WAR HAMMER!
         ctx.globalCompositeOperation = 'lighter';

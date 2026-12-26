@@ -13,7 +13,7 @@ import {
   WORLD_W, WIN_KILLS, CLASSES, SPAWN_PREP_TIME, PICKUP_HEAL_AMOUNT,
   HERO_HALF_W, HERO_STAND_H, HERO_CROUCH_H, HERO_SHOULDER_STAND, HERO_SHOULDER_CROUCH, JUMP_VEL,
 } from './constants.js';
-import { getMap, getPlatformYAt } from './maps.js';
+import { getMap, getPlatformYAt, getLavaPitAtX } from './maps.js';
 import { audio } from './audio.js';
 import { perf } from './perf.js';
 import { state, pushNetEvent, spawnPickupOnSide, createHero } from './state.js';
@@ -362,6 +362,7 @@ export function applyDamage(target, attacker, rawDmg, opts = {}) {
   // v9 Assassin Katana Q (Phản Đòn — Iaido Counter): Blocks 100% dmg, flashes through attacker + Stun 0.8s + cuts Q CD by 50%!
   if (target.cls === 'assassin' && target.katanaCounterTimer > 0 && attacker && attacker.team !== target.team && rawDmg > 0 && !opts.isCounter) {
     target.katanaCounterTimer = 0;
+    target.katanaCounterStrikeAnim = 0.42;
     target.cdQ = target.cdQ * 0.5;
     target.smokeRevealTimer = 0.75;
     const cCol = target.team === 'blue' ? '#38bdf8' : '#fb7185';
@@ -545,7 +546,8 @@ function dropHammerOnGround(owner, x, y, vx) {
     if (owner) owner.hammerAway = false;
     return;
   }
-  if (map.lavaPit && x > map.lavaPit.x1 && x < map.lavaPit.x2 && floorY >= map.lavaPit.deathY) {
+  const lPit = getLavaPitAtX(map, x, 0);
+  if (lPit && floorY >= lPit.deathY) {
     if (owner) owner.hammerAway = false;
     return;
   }
@@ -1104,6 +1106,7 @@ export function triggerSkillQ(h, inputDirs = null, aimWx = state.mouse.wx, aimWy
       if (!infRes && h.res < 40) return;
       if (!infRes) h.res -= 40;
       if (!noCd) h.cdQ = 13;
+      h.summonGlowAnim = 0.85;
       dissolveOwnerPrimarySummons(h, api, 35, ['golem']);
       const golem = spawnSummon(h, 'golem', h.x + h.facing * 58, h.y);
       playSfx('summon');
@@ -1120,6 +1123,7 @@ export function triggerSkillQ(h, inputDirs = null, aimWx = state.mouse.wx, aimWy
       if (!infRes && h.res < 35) return;
       if (!infRes) h.res -= 35;
       if (!noCd) h.cdQ = 11;
+      h.bookSnapAnim = 0.55;
       dissolveOwnerPrimarySummons(h, api, 35, ['skel_melee', 'skel_archer']);
       const s1 = spawnSummon(h, 'skel_melee', h.x + h.facing * 46, h.y);
       const s2 = spawnSummon(h, 'skel_archer', h.x - h.facing * 32, h.y);
@@ -1138,6 +1142,7 @@ export function triggerSkillQ(h, inputDirs = null, aimWx = state.mouse.wx, aimWy
       const ang = Math.atan2(aimWy - shoulderY, aimWx - h.x);
       h.facing = Math.cos(ang) >= 0 ? 1 : -1;
       h.attackAnim = 0.34; h.attackAnimMax = 0.34;
+      h.summonGlowAnim = 0.85;
       playSfx('bird_flock');
       const col = h.team === 'blue' ? '#e0f2fe' : '#f43f5e';
       spawnParticles(h.x + Math.cos(ang) * 24, shoulderY, 14, col, 155, 3.8, -40);
@@ -1221,7 +1226,8 @@ export function triggerSkillQ(h, inputDirs = null, aimWx = state.mouse.wx, aimWy
       const sy = shoulderY + dirY * 18;
       h.facing = dirX >= 0 ? 1 : -1;
       h.hammerAway = true;
-      h.attackAnim = 0.32; h.attackAnimMax = 0.32;
+      h.hammerThrowAnim = 0.38;
+      h.attackAnim = 0.36; h.attackAnimMax = 0.36;
       playSfx('hammer');
       spawnParticles(sx, sy, 10, '#fbbf24', 140, 3.6, 50);
       state.projectiles.push({
@@ -1290,9 +1296,10 @@ export function triggerSkillQ(h, inputDirs = null, aimWx = state.mouse.wx, aimWy
     if (!infRes) h.res -= 25;
     if (!noCd) h.cdQ = CLASSES.cleric.cdQ;
     const cx = clamp(h.x + h.facing * 44, 95, WORLD_W - 95);
-    // v10 Cleric Q: Expanded 220px radiant terrain-hugging sanctuary!
+    // v10 Cleric Q: Expanded 220px radiant terrain-hugging sanctuary + Book close-open snap!
     state.healCircles.push({ team: h.team, owner: h, x: cx, y: h.y, r: 220, life: 6.0, maxLife: 6.0, tick: 0 });
-    h.attackAnim = 0.30; h.attackAnimMax = 0.30;
+    h.bookSnapAnim = 0.55;
+    h.attackAnim = 0.36; h.attackAnimMax = 0.36;
     playSfx('holy_wave');
     spawnParticles(cx, h.y - 8, 18, '#34d399', 155, 4.0, -100);
   }
@@ -1401,6 +1408,7 @@ export function triggerUltR(h, aimWx = state.mouse.wx, aimWy = state.mouse.wy) {
     if (wId === 'runestone') {
       if (!infRes) h.res -= 55;
       if (!noCd) h.cdR = 19;
+      h.summonGlowAnim = 0.95;
       const myGolem = state.summons.find(s => s.ownerId === h.id && s.kind === 'golem' && s.hp > 0);
       if (myGolem) {
         myGolem.maxHp += 150;
@@ -1426,6 +1434,7 @@ export function triggerUltR(h, aimWx = state.mouse.wx, aimWy = state.mouse.wy) {
       const sy = h.y - (h.crouching ? HERO_SHOULDER_CROUCH : HERO_SHOULDER_STAND);
       const ang = Math.atan2((target.y - 36) - sy, target.x - h.x);
       h.facing = Math.cos(ang) >= 0 ? 1 : -1;
+      h.bookSnapAnim = 0.55;
       h.attackAnim = 0.36; h.attackAnimMax = 0.36;
       playSfx('soul_curse');
       const col = h.team === 'blue' ? '#38bdf8' : '#c084fc';
@@ -1450,6 +1459,7 @@ export function triggerUltR(h, aimWx = state.mouse.wx, aimWy = state.mouse.wy) {
     } else if (wId === 'beast_staff') {
       if (!infRes) h.res -= 55;
       if (!noCd) h.cdR = 20;
+      h.summonGlowAnim = 0.95;
       // v13 Dragon R: Swoops rapidly down from the sky onto Marked enemy (priority) or NEAREST visible enemy!
       const visEnemies = state.heroes.filter(e =>
         e.team !== h.team && !e.downed && e.spawnPrepTimer <= 0 &&
@@ -1601,13 +1611,15 @@ export function triggerUltR(h, aimWx = state.mouse.wx, aimWy = state.mouse.wy) {
     if (!isPracticeGod(h) && h.hp <= 15) return;
     if (!isPracticeGod(h)) h.hp = Math.max(1, h.hp - hpCost);
     if (!noCd) h.cdR = CLASSES.cleric.cdR;
-    h.attackAnim = 0.55; h.attackAnimMax = 0.55;
+    h.bookSnapAnim = 0.55;
+    h.attackAnim = 0.58; h.attackAnimMax = 0.58;
     playSfx('revive');
     addReviveBeam(target.x, target.y);
     spawnParticles(target.x, target.y - 38, 20, '#fde047', 165, 4.2, -90);
     if (target.downed) {
       // v10 Cleric R Rescue: If ally died in Abyss or Lava (or over hazard), lift them onto the NEAREST safe platform!
-      const overLava = map.lavaPit && target.x > map.lavaPit.x1 - 12 && target.x < map.lavaPit.x2 + 12 && target.y >= map.lavaPit.deathY - 60;
+      const lavaAtTgt = getLavaPitAtX(map, target.x, -12);
+      const overLava = lavaAtTgt && target.y >= lavaAtTgt.deathY - 60;
       if (target.hazardDead || map.hasBottomVoid && target.y >= map.groundY - 40 || overLava) {
         const safe = findNearestSafePlatformSpot(target.x, target.y, state.activeMapId);
         target.x = safe.x;
@@ -1765,10 +1777,11 @@ export function applyPlayerControl(h, inp, dt) {
           return sy > h.y + 48;
         });
         const hasSafeGroundBelow = !map.hasBottomVoid && h.y < map.groundY - 12;
-        if (hasLowerPlatform || hasSafeGroundBelow) {
+        if (hasLowerPlatform || hasSafeGroundBelow || h.ridingDragonId) {
           h.dropIgnoreY = h.y + 42;
           h.dropThroughTimer = 0.34;
           h.activeStair = null;
+          h.ridingDragonId = null;
           h.crouching = false;
           h.y += 10;
           h.vy = Math.max(h.vy, 175);
@@ -1902,6 +1915,10 @@ export function updateHero(h, dt, updateBotAI) {
   if (h.ultFloatTimer > 0) h.ultFloatTimer = Math.max(0, h.ultFloatTimer - dt);
   if (h.qEmpowerTimer > 0) h.qEmpowerTimer = Math.max(0, h.qEmpowerTimer - dt);
   if (h.spearThrowAnim > 0) h.spearThrowAnim = Math.max(0, h.spearThrowAnim - dt);
+  if (h.hammerThrowAnim > 0) h.hammerThrowAnim = Math.max(0, h.hammerThrowAnim - dt);
+  if (h.bookSnapAnim > 0) h.bookSnapAnim = Math.max(0, h.bookSnapAnim - dt);
+  if (h.summonGlowAnim > 0) h.summonGlowAnim = Math.max(0, h.summonGlowAnim - dt);
+  if (h.katanaCounterStrikeAnim > 0) h.katanaCounterStrikeAnim = Math.max(0, h.katanaCounterStrikeAnim - dt);
   if (h.assassinKillSpeedTimer > 0) h.assassinKillSpeedTimer = Math.max(0, h.assassinKillSpeedTimer - dt);
   if (h.smokeSpeedTimer > 0) h.smokeSpeedTimer = Math.max(0, h.smokeSpeedTimer - dt);
   if (h.smokeRevealTimer > 0) h.smokeRevealTimer = Math.max(0, h.smokeRevealTimer - dt);

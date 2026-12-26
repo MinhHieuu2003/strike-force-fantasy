@@ -8,7 +8,8 @@ import {
   WORLD_W, GRAVITY, HERO_HALF_W, HERO_STAND_H, HERO_CROUCH_H,
   HERO_HEAD_STAND, HERO_HEAD_CROUCH, HERO_HEAD_R,
 } from './constants.js';
-import { getMap, getPlatformYAt } from './maps.js';
+import { getMap, getPlatformYAt, getLavaPitAtX, getRideDragonState } from './maps.js';
+import { state } from './state.js';
 
 export function clamp(v, a, b) {
   return Math.max(a, Math.min(b, v));
@@ -196,14 +197,15 @@ export function findNearestSafePlatformSpot(x, y, mapId) {
   let bestY = map.groundY;
   let bestDist = Infinity;
 
-  // 1. Check safe non-void, non-lava ground floor segments
+  // 1. Check safe non-void, non-lava ground floor segments (supports multiple lava pits!)
   if (!map.hasBottomVoid) {
-    if (!map.lavaPit) {
+    const pit = getLavaPitAtX(map, bestX, -20);
+    if (!pit) {
       bestDist = Math.hypot(bestX - x, map.groundY - y);
     } else {
-      const leftX = clamp(x, minX, map.lavaPit.x1 - 28);
-      const rightX = clamp(x, map.lavaPit.x2 + 28, maxX);
-      for (const gx of [leftX, rightX]) {
+      const candidates = [clamp(pit.x1 - 36, minX, maxX), clamp(pit.x2 + 36, minX, maxX)];
+      for (const gx of candidates) {
+        if (getLavaPitAtX(map, gx, -12)) continue;
         const d = Math.hypot(gx - x, map.groundY - y);
         if (d < bestDist) { bestDist = d; bestX = gx; bestY = map.groundY; }
       }
@@ -267,7 +269,8 @@ export function ejectFromSolidSlabs(x, y, heroH, mapId) {
 export function findSupportYBelow(x, y, mapId) {
   const map = getMap(mapId);
   let best = map.hasBottomVoid ? 1400 : map.groundY;
-  if (map.lavaPit && x > map.lavaPit.x1 && x < map.lavaPit.x2) best = map.lavaPit.deathY + 40;
+  const pit = getLavaPitAtX(map, x, 0);
+  if (pit) best = pit.deathY + 40;
   for (const p of map.platforms) {
     if (x >= p.x1 && x <= p.x2) {
       const sy = getPlatformYAt(p, x);
@@ -287,6 +290,30 @@ export function stepHeroPhysics(h, dt, mapId, heroes, onVanguardSlam, onJumpPad,
   const prevX = h.x;
   const prevY = h.y;
   const heroH = h.crouching ? HERO_CROUCH_H : HERO_STAND_H;
+
+  // --- RIDEABLE SKY DRAGON CARRY (Đảo Thiên Không!) ---
+  // If hero stood on a patrolling Sky Dragon last frame, smoothly carry hero along dragon's delta before stepping!
+  let carriedDragon = null;
+  if (h.ridingDragonId && map.rideDragons && map.rideDragons.length > 0) {
+    if (h.vy < -20 || h.dropThroughTimer > 0 || h.downed || h.leapActive || h.onLadder) {
+      h.ridingDragonId = null;
+    } else {
+      const drg = map.rideDragons.find(d => d.id === h.ridingDragonId);
+      if (drg) {
+        const prevDs = getRideDragonState(drg, Math.max(0, state.time - dt));
+        const curDs  = getRideDragonState(drg, state.time);
+        if (Math.abs(h.x - prevDs.x) <= prevDs.halfW + 16 && Math.abs(h.y - prevDs.topY) <= 32) {
+          h.x = clamp(h.x + (curDs.x - prevDs.x), minX, maxX);
+          h.y = curDs.topY;
+          carriedDragon = { drg, curDs };
+        } else {
+          h.ridingDragonId = null;
+        }
+      } else {
+        h.ridingDragonId = null;
+      }
+    }
+  }
 
   // --- LADDER CLIMBING MODE ---
   if (h.onLadder) {
@@ -417,13 +444,28 @@ export function stepHeroPhysics(h, dt, mapId, heroes, onVanguardSlam, onJumpPad,
     h.runPhase += dt * (Math.abs(h.vx) * 0.056);
   }
 
-  // 2. Vertical gravity & movement
+  // 2. Vertical gravity, Wind Updraft Columns & movement
+  let inWindUpdraft = false;
+  if (!h.downed && !h.leapActive && !h.crouching && h.ultFloatTimer <= 0 && h.swordDashTimer <= 0 && map.windCurrents) {
+    for (const wc of map.windCurrents) {
+      if (Math.abs(h.x - wc.x) <= wc.w * 0.56 && h.y >= wc.topY && h.y <= wc.botY + 12) {
+        const targetVy = wc.liftVel || -620;
+        h.vy += (targetVy - h.vy) * Math.min(1, dt * 8.5);
+        h.onGround = false;
+        h.ridingDragonId = null;
+        h.airJumpsLeft = 1;
+        inWindUpdraft = true;
+        break;
+      }
+    }
+  }
+
   if (h.ultFloatTimer > 0) {
     h.vy = ((prevY - 12) - h.y) * 2;
     h.onGround = false;
   } else if (h.swordDashTimer > 0) {
     h.vy = 0;
-  } else {
+  } else if (!inWindUpdraft) {
     h.vy += GRAVITY * dt;
   }
   h.y += h.vy * dt;
@@ -546,20 +588,42 @@ export function stepHeroPhysics(h, dt, mapId, heroes, onVanguardSlam, onJumpPad,
       h.y = bestSurfY;
       h.vy = 0;
       h.onGround = true;
+      h.ridingDragonId = null;
+    }
+
+    // C. RIDEABLE ANCIENT SKY DRAGONS ON ĐẢO THIÊN KHÔNG (Land & ride seamlessly on their armored saddles!)
+    if (!bestPlat && map.rideDragons && map.rideDragons.length > 0 && h.vy >= 0) {
+      for (const drg of map.rideDragons) {
+        const ds = getRideDragonState(drg, state.time);
+        if (h.dropThroughTimer > 0 && ds.topY <= h.dropIgnoreY) continue;
+        if (Math.abs(h.x - ds.x) <= ds.halfW + 6) {
+          const ridingThis = carriedDragon && carriedDragon.drg === drg;
+          const landedOnBack = prevY <= ds.topY + 26 && h.y >= ds.topY - 6;
+          if (ridingThis || landedOnBack) {
+            h.y = ds.topY;
+            h.vy = 0;
+            h.onGround = true;
+            h.ridingDragonId = drg.id;
+            break;
+          }
+        }
+      }
     }
   } else {
-    // Jumping upward detaches cleanly from branching stair
+    // Jumping upward detaches cleanly from branching stair & sky dragon
     h.activeStair = null;
+    h.ridingDragonId = null;
   }
 
-  // 6. BOTTOM FLOOR vs ENVIRONMENTAL INSTANT-DEATH HAZARDS (Liurnia Abyss & Altus Lava Caldera!)
+  // 6. BOTTOM FLOOR vs ENVIRONMENTAL INSTANT-DEATH HAZARDS (Abyss & Multi-Pit Volcanic Lava Calderas!)
+  const hitLavaPit = getLavaPitAtX(map, h.x, 8);
   if (map.hasBottomVoid) {
     if (h.y >= map.groundY) {
       if (onHazardDeath) onHazardDeath(h, 'abyss');
       return;
     }
-  } else if (map.lavaPit && h.x > map.lavaPit.x1 + 8 && h.x < map.lavaPit.x2 - 8) {
-    if (h.y >= map.lavaPit.deathY) {
+  } else if (hitLavaPit) {
+    if (h.y >= hitLavaPit.deathY) {
       if (onHazardDeath) onHazardDeath(h, 'lava');
       return;
     }

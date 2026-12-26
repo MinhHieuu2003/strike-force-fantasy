@@ -5,7 +5,7 @@
 //   killer +15 TL/+20 MP reward (0 Kill score), owner death dissolves minions in 0.5s, smart abyss/lava avoidance when patrolling.
 
 import { WORLD_W, GRAVITY, INK, CLASSES } from './constants.js';
-import { getMap, getPlatformYAt } from './maps.js';
+import { getMap, getPlatformYAt, getLavaPitAtX } from './maps.js';
 import { state } from './state.js';
 import { clamp, getPlatformBottomY, hitTerrainSegment, findSupportYBelow } from './physics.js';
 
@@ -27,7 +27,7 @@ function hasSolidFloorAhead(x, y, mapId) {
     }
   }
   if (!map.hasBottomVoid) {
-    if (map.lavaPit && x > map.lavaPit.x1 && x < map.lavaPit.x2) return false;
+    if (getLavaPitAtX(map, x, 0)) return false;
     if (Math.abs(map.groundY - y) < 55) return true;
   }
   return false;
@@ -234,9 +234,10 @@ function stepSummonPhysics(s, dt, mapId, api) {
     api.spawnParticles(s.x, map.groundY - 12, 12, '#6366f1', 150, 3.8, -80);
     return;
   }
-  if (map.lavaPit && s.x > map.lavaPit.x1 + 8 && s.x < map.lavaPit.x2 - 8 && s.y >= map.lavaPit.deathY) {
+  const sLava = getLavaPitAtX(map, s.x, 8);
+  if (sLava && s.y >= sLava.deathY) {
     s.hp = 0;
-    api.spawnParticles(s.x, map.lavaPit.deathY - 12, 14, '#f97316', 170, 4.0, -120);
+    api.spawnParticles(s.x, sLava.deathY - 12, 14, '#f97316', 170, 4.0, -120);
     return;
   }
   if (!map.hasBottomVoid && s.y >= map.groundY) {

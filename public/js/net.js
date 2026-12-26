@@ -124,6 +124,12 @@ export function buildWorldSnapshot() {
       if (h.spearUltAiming) { o.sua = 1; o.suc = +(h.spearUltCharge.toFixed(2)); }
       if (h.spearThrowAnim > 0) o.sta = +(h.spearThrowAnim.toFixed(2));
       if (h.hammerAway) o.ha = 1;
+      if (h.hammerThrowAnim > 0) o.hta = +(h.hammerThrowAnim.toFixed(2));
+      if (h.leapActive) o.lp = 1;
+      if (h.ultFloatTimer > 0) o.uf = +(h.ultFloatTimer.toFixed(2));
+      if (h.bookSnapAnim > 0) o.bs = +(h.bookSnapAnim.toFixed(2));
+      if (h.summonGlowAnim > 0) o.sg = +(h.summonGlowAnim.toFixed(2));
+      if (h.katanaCounterStrikeAnim > 0) o.kcs = +(h.katanaCounterStrikeAnim.toFixed(2));
       if (h.chargingBow) { o.cb = 1; o.bc = +(h.bowCharge.toFixed(2)); }
       if (h.cls === 'archer') {
         o.la = h.longAmmo; if (h.longReload > 0) o.lr = +(h.longReload.toFixed(1));
@@ -276,6 +282,12 @@ export function applyWorldSnapshot(snap) {
     local.spearUltCharge = sh.suc || 0;
     local.spearThrowAnim = sh.sta || 0;
     local.hammerAway = !!sh.ha;
+    local.hammerThrowAnim = sh.hta || 0;
+    local.leapActive = !!sh.lp;
+    local.ultFloatTimer = sh.uf || 0;
+    local.bookSnapAnim = sh.bs || 0;
+    local.summonGlowAnim = sh.sg || 0;
+    local.katanaCounterStrikeAnim = sh.kcs || 0;
     local.chargingBow = !!sh.cb; local.bowCharge = sh.bc || 0;
     if (sh.la !== undefined) local.longAmmo = sh.la;
     local.longReload = sh.lr || 0;
@@ -452,7 +464,12 @@ export function stepClientInterpolation(dt) {
     if (h.attackAnim > 0) h.attackAnim = Math.max(0, h.attackAnim - dt);
     if (h.swordSpinTimer > 0) h.swordSpinTimer = Math.max(0, h.swordSpinTimer - dt);
     if (h.spearThrowAnim > 0) h.spearThrowAnim = Math.max(0, h.spearThrowAnim - dt);
+    if (h.hammerThrowAnim > 0) h.hammerThrowAnim = Math.max(0, h.hammerThrowAnim - dt);
+    if (h.ultFloatTimer > 0) h.ultFloatTimer = Math.max(0, h.ultFloatTimer - dt);
+    if (h.bookSnapAnim > 0) h.bookSnapAnim = Math.max(0, h.bookSnapAnim - dt);
+    if (h.summonGlowAnim > 0) h.summonGlowAnim = Math.max(0, h.summonGlowAnim - dt);
     if (h.katanaCounterTimer > 0) h.katanaCounterTimer = Math.max(0, h.katanaCounterTimer - dt);
+    if (h.katanaCounterStrikeAnim > 0) h.katanaCounterStrikeAnim = Math.max(0, h.katanaCounterStrikeAnim - dt);
     if (h.katanaUltWindup > 0) h.katanaUltWindup = Math.max(0, h.katanaUltWindup - dt);
   });
 

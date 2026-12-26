@@ -114,6 +114,12 @@ let lastDownTapTs = 0;
 window.addEventListener('keydown', (e) => {
   if (state.screen !== 'game') return;
 
+  if (e.code === 'F3' && !e.repeat) {
+    e.preventDefault();
+    state.showHitboxDebug = !state.showHitboxDebug;
+    return;
+  }
+
   if (e.code === 'Tab') {
     e.preventDefault();
     if (!state.tabHeld) {
