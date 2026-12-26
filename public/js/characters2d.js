@@ -3,7 +3,7 @@
 // - Vanguard: Greathelm + swept plume + cyan shoulder runes + Tower Shield (+ holographic barrier on block),
 //             Sword (Q lunge, R compact horizontal whirlwind!), Spear (Q glow + speed trails, Hold-R raise & throw!), Hammer (empty hand when thrown!)
 // - Mage    : Crooked purple wizard hat w/ silver buckle + dark mask + cyan eyes + shoulder crystal + 2 hip mana flasks + gold crescent-claw staves
-// - Cleric  : White-gold hood w/ gold cross + scroll-roll backpack + green crosses + LEFT HAND logically cradling open Holy Tome!
+// - Cleric  : Female Battle-Priestess (2 Teams!) — Open white/ivory hood w/ gold trim, blonde (Blue) vs burgundy (Red) bangs & swinging ponytail, pleated battle-skirt, reliquary scroll pack + team sash, LEFT HAND cradling open Holy Tome!
 // - Archer  : Green ranger hood + goggles + 5-arrow quiver + cyan stealth outline + PROPER 2-hand bowstring draw + clean compact forward somersault Q roll!
 
 import { INK, CLASSES } from './constants.js';
@@ -263,24 +263,92 @@ export function drawHero2D(ctx, h, time, glowSprites) {
     ctx.closePath();
     ctx.fill(); ctx.stroke();
   } else if (h.cls === 'cleric') {
-    // Bulky Cream Rolled-Scroll + White Reliquary Backpack w/ Green Cross!
-    ctx.fillStyle = '#f1f5f9';
+    // Female Battle-Priestess (2 Teams!): Radiant Ult Wings + Split Cloak Tail + Scroll Reliquary Pack + Flowing Team Ribbon Sash!
+    const sway = (isMoving ? 11 : 3.5) + Math.sin(time * 7.2 + h.id) * 3.0;
+    const robeMain = isBlue ? '#f8fafc' : '#fff7ed';
+    const robeTrim = isBlue ? '#0ea5e9' : '#dc2626';
+    const robeLine = isBlue ? '#1d4ed8' : '#9f1239';
+    const emblemCol = isBlue ? '#10b981' : '#e11d48';
+
+    // Golden Angel Wings shimmer behind her while casting Ultimate R (Ước Nguyện)!
+    if (h.attackAnimMax >= 0.5 && h.attackAnim > 0 && !h.downed) {
+      const wPulse = Math.min(1, h.attackAnim / 0.55);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.55 + wPulse * 0.35;
+      ctx.fillStyle = '#fef08a';
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 2.2;
+      // Swept angelic wing silhouette
+      ctx.beginPath();
+      ctx.moveTo(-6, torsoTopY + 6);
+      ctx.quadraticCurveTo(-28, torsoTopY - 22, -44, torsoTopY - 12);
+      ctx.quadraticCurveTo(-34, torsoTopY - 1, -38, torsoTopY + 5);
+      ctx.quadraticCurveTo(-26, torsoTopY + 8, -28, torsoTopY + 15);
+      ctx.quadraticCurveTo(-15, torsoTopY + 14, -6, torsoTopY + 14);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
+
+    // Fluttering split priestess cloak tail behind legs (team-lined!)
+    ctx.fillStyle = robeLine;
     ctx.strokeStyle = INK;
-    ctx.lineWidth = 2.4;
-    roundRectPath(ctx, -23, torsoTopY + 2, 16, 23, 4);
-    ctx.fill(); ctx.stroke();
-    // Rolled scroll cylinder on top of pack
-    ctx.fillStyle = '#e7dec8';
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
-    ctx.arc(-16, torsoTopY - 1, 7, 0, Math.PI * 2);
+    ctx.moveTo(-6, hipY - 3);
+    ctx.quadraticCurveTo(-18 - sway * 0.45, hipY + 7, -25 - sway * 0.8, -5 + crouchOff * 0.4);
+    ctx.quadraticCurveTo(-14 - sway * 0.35, -3 + crouchOff * 0.4, -7, hipY + 7);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+
+    ctx.fillStyle = robeMain;
+    ctx.beginPath();
+    ctx.moveTo(-5, hipY - 4);
+    ctx.quadraticCurveTo(-16 - sway * 0.38, hipY + 4, -22 - sway * 0.65, -7 + crouchOff * 0.4);
+    ctx.lineTo(-11 - sway * 0.25, -6 + crouchOff * 0.4);
+    ctx.lineTo(-4, hipY + 4);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+
+    // Flowing Team Sash Ribbon trailing from backpack with golden cross pendant!
+    ctx.fillStyle = robeTrim;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.moveTo(-19, torsoTopY + 12);
+    ctx.quadraticCurveTo(-27 - sway * 0.45, torsoTopY + 15, -33 - sway * 0.85, torsoTopY + 25 + Math.sin(time * 9 + h.id) * 2.5);
+    ctx.lineTo(-27 - sway * 0.8, torsoTopY + 29 + Math.sin(time * 9 + h.id) * 2.5);
+    ctx.quadraticCurveTo(-22 - sway * 0.35, torsoTopY + 21, -17, torsoTopY + 18);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#f5b324';
+    ctx.beginPath();
+    ctx.arc(-29.5 - sway * 0.82, torsoTopY + 26 + Math.sin(time * 9 + h.id) * 2.5, 2.1, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Compact Leather & Ivory Reliquary Backpack + Rolled Parchment Scroll!
+    ctx.fillStyle = '#8b5a2b';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.3;
+    roundRectPath(ctx, -22, torsoTopY + 3, 14.5, 21, 4);
+    ctx.fill(); ctx.stroke();
+    // Ivory sacred front pouch inset
+    ctx.fillStyle = robeMain;
+    roundRectPath(ctx, -20.5, torsoTopY + 9, 11.5, 13, 3);
+    ctx.fill(); ctx.stroke();
+    // Rolled cream parchment scroll cylinder on top of pack
+    ctx.fillStyle = '#f3e5c7';
+    ctx.beginPath();
+    ctx.arc(-15, torsoTopY, 6.2, 0, Math.PI * 2);
     ctx.fill(); ctx.stroke();
     ctx.strokeStyle = '#92400e';
-    ctx.lineWidth = 1.4;
-    ctx.beginPath(); ctx.arc(-16, torsoTopY - 1, 3.2, 0, Math.PI * 1.5); ctx.stroke();
-    // Green/Red medical cross on backpack
-    ctx.fillStyle = isBlue ? '#10b981' : '#f43f5e';
-    ctx.fillRect(-17.5, torsoTopY + 9, 4, 10);
-    ctx.fillRect(-20.5, torsoTopY + 12, 10, 4);
+    ctx.lineWidth = 1.3;
+    ctx.beginPath(); ctx.arc(-15, torsoTopY, 2.8, 0, Math.PI * 1.55); ctx.stroke();
+    // Team Cross emblem on backpack pouch
+    ctx.fillStyle = emblemCol;
+    ctx.fillRect(-16.2, torsoTopY + 11.5, 3, 8);
+    ctx.fillRect(-18.7, torsoTopY + 14, 8, 3);
   } else if (h.cls === 'archer') {
     // Leather Quiver + 5 Fletched Arrows angled on back!
     ctx.save();
@@ -431,9 +499,71 @@ export function drawHero2D(ctx, h, time, glowSprites) {
       ctx.moveTo(-11, hipY); ctx.quadraticCurveTo(0, hipY + 10, 12, hipY); ctx.quadraticCurveTo(14, hipY + 7, 11, hipY + 10);
       ctx.quadraticCurveTo(0, hipY + 13, -12, hipY + 8); ctx.closePath(); ctx.fill(); ctx.stroke();
     }
+  } else if (h.cls === 'cleric') {
+    // Female Cleric: Fitted Team Tights + Knee-High White/Gold Armored Shin Greaves + Flared Pleated Battle-Skirt!
+    const tightCol = isBlue ? '#1e40af' : '#7f1d1d';
+    const greaveCol = isBlue ? '#f8fafc' : '#fff1f2';
+    const skirtOuter = isBlue ? '#f8fafc' : '#fff7ed';
+    const skirtInner = isBlue ? '#1d4ed8' : '#9f1239';
+    const skirtTrim = isBlue ? '#0ea5e9' : '#dc2626';
+    const skirtSw = Math.sin(h.runPhase || 0) * (isMoving ? 3.2 : 0);
+    const kneeY = Math.min(-7.5, hipY + 9);
+    const skBot = Math.min(-3.5, hipY + 10);
+    const skSide = Math.min(-2.8, hipY + 11.5);
+    const skMid = Math.min(-4.8, hipY + 8.5);
+    const skTip = Math.min(-2.0, hipY + 13);
+
+    // Back leg (fitted tights -> white/gold shin greave -> sleek brown boot)
+    drawInkedLimb(ctx, -3.5, hipY + 2, -4 - stride * 0.92, -6, 5.4, tightCol);
+    drawInkedLimb(ctx, -3.8 - stride * 0.45, kneeY, -4 - stride * 0.92, -6, 5.0, greaveCol);
+    ctx.fillStyle = '#5c361a'; ctx.strokeStyle = INK; ctx.lineWidth = 2.0;
+    roundRectPath(ctx, -8 - stride * 0.92, -7.5, 11.5, 7.2, 3); ctx.fill(); ctx.stroke();
+    // Gold knee guard dot on back leg
+    ctx.fillStyle = '#f5b324'; ctx.strokeStyle = INK; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.arc(-3.5 - stride * 0.45, kneeY - 0.5, 2.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+    // Front leg (fitted tights -> white/gold shin greave -> sleek brown boot)
+    drawInkedLimb(ctx, 3.5, hipY + 2, 4 + stride * 0.92, -6, 5.4, tightCol);
+    drawInkedLimb(ctx, 3.8 + stride * 0.45, kneeY, 4 + stride * 0.92, -6, 5.0, greaveCol);
+    ctx.fillStyle = '#5c361a'; ctx.strokeStyle = INK; ctx.lineWidth = 2.0;
+    roundRectPath(ctx, -0.5 + stride * 0.92, -7.5, 11.5, 7.2, 3); ctx.fill(); ctx.stroke();
+    // Gold knee guard dot on front leg
+    ctx.fillStyle = '#f5b324'; ctx.strokeStyle = INK; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.arc(4.2 + stride * 0.45, kneeY - 0.5, 2.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+    // Flared Pleated Priestess Battle-Skirt (Team Underskirt + White/Ivory Split Tabard Panels w/ Gold & Team Trim!)
+    ctx.fillStyle = skirtInner;
+    ctx.strokeStyle = INK; ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(-8.5, hipY - 2); ctx.lineTo(8.5, hipY - 2);
+    ctx.lineTo(13.5 + skirtSw, skBot); ctx.lineTo(-13.5 + skirtSw, skBot);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+
+    // White/Ivory flared pleated outer side skirts
+    ctx.fillStyle = skirtOuter;
+    ctx.beginPath();
+    ctx.moveTo(-8.5, hipY - 2); ctx.lineTo(-2.5, hipY - 2);
+    ctx.lineTo(-4 + skirtSw * 0.7, skSide); ctx.lineTo(-14.5 + skirtSw, skBot - 0.5);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(2.5, hipY - 2); ctx.lineTo(8.5, hipY - 2);
+    ctx.lineTo(14.5 + skirtSw, skBot - 0.5); ctx.lineTo(4 + skirtSw * 0.7, skSide);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+
+    // Center pointed priestess front tabard flap with team & gold trim!
+    ctx.fillStyle = skirtOuter;
+    ctx.beginPath();
+    ctx.moveTo(-4, hipY - 1); ctx.lineTo(5, hipY - 1);
+    ctx.lineTo(6 + skirtSw * 0.5, skMid); ctx.lineTo(0.5 + skirtSw * 0.5, skTip); ctx.lineTo(-4.5 + skirtSw * 0.5, skMid);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = skirtTrim; ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(-3.5 + skirtSw * 0.4, skMid - 1); ctx.lineTo(0.5 + skirtSw * 0.5, skTip - 1.8); ctx.lineTo(4.8 + skirtSw * 0.4, skMid - 1);
+    ctx.stroke();
   } else {
-    const legCol = h.cls === 'cleric' ? '#4b5c43' : (h.cls === 'vanguard' ? '#64748b' : (h.cls === 'assassin' ? (isBlue ? '#111827' : '#231419') : '#1e293b'));
-    const bootCol = h.cls === 'vanguard' ? '#b8c5d6' : (h.cls === 'cleric' ? '#e2e8f0' : (h.cls === 'assassin' ? (isBlue ? '#1d4ed8' : '#991b1b') : '#5c361a'));
+    const legCol = h.cls === 'vanguard' ? '#64748b' : (h.cls === 'assassin' ? (isBlue ? '#111827' : '#231419') : '#1e293b');
+    const bootCol = h.cls === 'vanguard' ? '#b8c5d6' : (h.cls === 'assassin' ? (isBlue ? '#1d4ed8' : '#991b1b') : '#5c361a');
 
     // Back leg
     drawInkedLimb(ctx, -4, hipY + 2, -4 - stride, -5, 6.5, legCol);
@@ -457,34 +587,99 @@ export function drawHero2D(ctx, h, time, glowSprites) {
     // Back arm holds active melee weapon (or raises high overhead on Spear Hold-R!)
     drawVanguardWeapon(ctx, h, time, torsoTopY + 7, localAim, swing, teamMain);
   } else if (h.cls === 'cleric') {
-    // Cleric Right/Back arm casts spells along aimAngle!
+    // Cleric Right/Back arm (slimmer feminine team sleeve + white-gold cuff!) casts spells along aimAngle!
     ctx.save();
-    ctx.translate(6, torsoTopY + 8);
+    ctx.translate(5, torsoTopY + 8);
     ctx.rotate(localAim - 0.15 + swing * 0.45);
-    drawInkedLimb(ctx, 0, 0, 16, 0, 5.5, '#f8fafc');
+    drawInkedLimb(ctx, 0, 0, 10, 0, 4.4, isBlue ? '#1d4ed8' : '#9f1239');
+    drawInkedLimb(ctx, 8, 0, 15, 0, 4.6, isBlue ? '#f8fafc' : '#fff1f2');
+    ctx.fillStyle = '#fde2d2'; ctx.strokeStyle = INK; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(16.5, 0, 2.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     const cCol = h.weaponIdx === 0 ? '#fef08a' : (h.weaponIdx === 1 ? '#34d399' : '#c084fc');
     ctx.fillStyle = cCol;
-    ctx.beginPath(); ctx.arc(19, 0, 4.5 + swing * 3.5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(20, 0, 4.2 + swing * 3.5, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
   }
 
-  // Main Torso Armor / Coat
-  const torsoCol = h.cls === 'vanguard' ? teamMain
-    : (h.cls === 'mage' ? (isBlue ? '#5b21b6' : '#9f1239')
-    : (h.cls === 'cleric' ? '#f8fafc'
-    : (h.cls === 'assassin' ? (isBlue ? '#111827' : '#241418')
-    : (h.cls === 'summoner' ? (isBlue ? '#f1f5f9' : '#14141c')
-    : (isBlue ? '#2f6b47' : '#85351e')))));
-  ctx.fillStyle = torsoCol;
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 2.6;
-  roundRectPath(ctx, -12, torsoTopY, 24, 25, 7);
-  ctx.fill(); ctx.stroke();
+  // Main Torso Armor / Coat (Tailored Cinched Hourglass Bodice for Female Cleric!)
+  if (h.cls === 'cleric') {
+    const robeMain = isBlue ? '#f8fafc' : '#fff7ed';
+    const underTunic = isBlue ? '#1d4ed8' : '#9f1239';
+    const trimCol = isBlue ? '#0ea5e9' : '#dc2626';
+    const crossCol = isBlue ? '#0ea5e9' : '#dc2626';
 
-  // Cel-shading highlight on chest front
-  ctx.fillStyle = 'rgba(255,255,255,0.16)';
-  roundRectPath(ctx, 1, torsoTopY + 2, 9, 18, 4);
-  ctx.fill();
+    // Tailored cinched waist bodice silhouette (wide shoulders tapering smoothly into narrow waist!)
+    ctx.fillStyle = underTunic;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(-10.5, torsoTopY + 2);
+    ctx.quadraticCurveTo(0, torsoTopY - 1, 10.5, torsoTopY + 2);
+    ctx.lineTo(8.0, hipY - 2);
+    ctx.lineTo(-8.0, hipY - 2);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+
+    // Pure White / Ivory Priestess Front Corset Tabard
+    ctx.fillStyle = robeMain;
+    ctx.beginPath();
+    ctx.moveTo(-7.5, torsoTopY + 2);
+    ctx.lineTo(8.5, torsoTopY + 2);
+    ctx.lineTo(6.8, hipY - 2);
+    ctx.lineTo(-6.2, hipY - 2);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+
+    // Soft cel-shading highlight along front chest
+    ctx.fillStyle = 'rgba(255,255,255,0.28)';
+    ctx.fillRect(1, torsoTopY + 4, 5.5, 14);
+
+    // Draped White & Gold Priestess Shoulder Cowl / Collar Shawl
+    ctx.fillStyle = robeMain;
+    ctx.strokeStyle = INK; ctx.lineWidth = 2.1;
+    ctx.beginPath();
+    ctx.moveTo(-10.5, torsoTopY + 1);
+    ctx.quadraticCurveTo(0, torsoTopY + 8.5, 10.5, torsoTopY + 1);
+    ctx.lineTo(9.5, torsoTopY - 2);
+    ctx.quadraticCurveTo(0, torsoTopY + 1, -9.5, torsoTopY - 2);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = trimCol; ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(-8.5, torsoTopY + 2.5); ctx.quadraticCurveTo(0, torsoTopY + 7.2, 8.5, torsoTopY + 2.5);
+    ctx.stroke();
+
+    // Ornate Team Starburst / Sacred Cross Chest Emblem with Gold Core!
+    ctx.fillStyle = crossCol;
+    ctx.fillRect(0.6, torsoTopY + 8, 3.4, 9.5);
+    ctx.fillRect(-2.4, torsoTopY + 11, 9.4, 3.4);
+    ctx.fillStyle = '#f5b324';
+    ctx.beginPath(); ctx.arc(2.3, torsoTopY + 12.7, 2.0, 0, Math.PI * 2); ctx.fill();
+
+    // Cinched Feminine Leather Waist Belt + Gold Buckle + Mini Potion Pouch!
+    ctx.fillStyle = '#6b3e1f'; ctx.strokeStyle = INK; ctx.lineWidth = 1.9;
+    roundRectPath(ctx, -9.2, hipY - 3.5, 18.4, 4.6, 1.5); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#f5b324';
+    ctx.fillRect(0, hipY - 4.0, 5.2, 5.6); ctx.strokeRect(0, hipY - 4.0, 5.2, 5.6);
+    ctx.fillStyle = '#8b5a2b';
+    roundRectPath(ctx, -8.5, hipY - 1, 4.8, 5.5, 1.5); ctx.fill(); ctx.stroke();
+  } else {
+    const torsoCol = h.cls === 'vanguard' ? teamMain
+      : (h.cls === 'mage' ? (isBlue ? '#5b21b6' : '#9f1239')
+      : (h.cls === 'assassin' ? (isBlue ? '#111827' : '#241418')
+      : (h.cls === 'summoner' ? (isBlue ? '#f1f5f9' : '#14141c')
+      : (isBlue ? '#2f6b47' : '#85351e'))));
+    ctx.fillStyle = torsoCol;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.6;
+    roundRectPath(ctx, -12, torsoTopY, 24, 25, 7);
+    ctx.fill(); ctx.stroke();
+
+    // Cel-shading highlight on chest front
+    ctx.fillStyle = 'rgba(255,255,255,0.16)';
+    roundRectPath(ctx, 1, torsoTopY + 2, 9, 18, 4);
+    ctx.fill();
+  }
 
   // Class Torso Details
   if (h.cls === 'vanguard') {
@@ -505,11 +700,6 @@ export function drawHero2D(ctx, h, time, glowSprites) {
     ctx.beginPath();
     ctx.moveTo(-11, torsoTopY - 6); ctx.lineTo(-6, torsoTopY + 2); ctx.lineTo(-11, torsoTopY + 7); ctx.lineTo(-16, torsoTopY + 1);
     ctx.closePath(); ctx.fill(); ctx.stroke();
-  } else if (h.cls === 'cleric') {
-    // Emerald cross on white chest tabard + gold belt
-    ctx.fillStyle = isBlue ? '#10b981' : '#f43f5e';
-    ctx.fillRect(1, torsoTopY + 6, 3.5, 11);
-    ctx.fillRect(-2.5, torsoTopY + 9.5, 10.5, 3.5);
   } else if (h.cls === 'archer') {
     // Crossed leather chest strap
     ctx.strokeStyle = '#6b3e1f'; ctx.lineWidth = 3.5;
@@ -556,8 +746,8 @@ export function drawHero2D(ctx, h, time, glowSprites) {
     ctx.fillRect(-6.5, hipY + 8, 3, 2.5); ctx.fillRect(6, hipY + 8, 3, 2.5);
   }
 
-  // Waist belt + gold buckle (skip heavy leather belt on Assassin/Summoner to preserve sleek silhouette!)
-  if (h.cls !== 'assassin' && h.cls !== 'summoner') {
+  // Waist belt + gold buckle (skip heavy male leather belt on Assassin/Summoner/Female Cleric!)
+  if (h.cls !== 'assassin' && h.cls !== 'summoner' && h.cls !== 'cleric') {
     ctx.fillStyle = '#5c361a'; ctx.strokeStyle = INK; ctx.lineWidth = 2;
     ctx.fillRect(-12, hipY - 3, 24, 5.5); ctx.strokeRect(-12, hipY - 3, 24, 5.5);
     ctx.fillStyle = '#f5b324';
@@ -619,24 +809,128 @@ export function drawHero2D(ctx, h, time, glowSprites) {
     ctx.fillStyle = '#1e1b4b';
     ctx.fillRect(4.5, -12.5, 3, 2.5);
   } else if (h.cls === 'cleric') {
-    // Pure White Hood + Gold Trim + Gold Forehead Cross + Shadowed Eyes + White Face Mask!
-    ctx.fillStyle = '#f8fafc'; ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
+    // Female Battle-Priestess Head (2 Teams!):
+    // Blue Team = Golden-Blonde Ponytail & Bangs + Sky-Blue Eyes + Pure White/Sky-Gold Open Hood!
+    // Red Team  = Dark Burgundy Ponytail & Bangs + Ruby Eyes + Warm Ivory/Crimson-Gold Open Hood!
+    const hoodOuter = isBlue ? '#f8fafc' : '#fff7ed';
+    const hoodInner = isBlue ? '#0284c7' : '#9f1239';
+    const hoodTrim  = isBlue ? '#38bdf8' : '#dc2626';
+    const hairMain  = isBlue ? '#fbbf24' : '#6b1d2b';
+    const hairHi    = isBlue ? '#fef08a' : '#a8324a';
+    const hairTie   = isBlue ? '#0ea5e9' : '#e11d48';
+    const eyeMain   = isBlue ? '#0284c7' : '#be123c';
+    const eyeLight  = isBlue ? '#38bdf8' : '#fb7185';
+    const ponyBob   = Math.sin(time * 8.2 + h.id) * (isMoving ? 3.5 : 1.4) + (isMoving ? -3.0 : 0);
+
+    // 1. High Swinging Ponytail bursting gracefully behind the hood!
+    ctx.fillStyle = hairMain;
+    ctx.strokeStyle = INK; ctx.lineWidth = 2.2;
     ctx.beginPath();
-    ctx.arc(0, -1, 14, 0, Math.PI * 2);
+    ctx.moveTo(-8, -7);
+    ctx.quadraticCurveTo(-18, -19 + ponyBob * 0.4, -27, -11 + ponyBob);
+    ctx.quadraticCurveTo(-22, -6 + ponyBob * 0.8, -26, -2 + ponyBob);
+    ctx.quadraticCurveTo(-16, -1 + ponyBob * 0.4, -10, -2);
+    ctx.closePath();
     ctx.fill(); ctx.stroke();
-    // Shadowed upper face opening
-    ctx.fillStyle = '#1e293b';
-    ctx.beginPath(); ctx.roundRect(1, -6, 11, 7, 3); ctx.fill();
-    // White face mask covering lower face
-    ctx.fillStyle = '#f8fafc';
-    ctx.beginPath(); ctx.roundRect(1, 0, 11, 7, 2); ctx.fill(); ctx.stroke();
-    // Gold hood border trim
-    ctx.strokeStyle = '#f5b324'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(2, -1, 12.5, -Math.PI * 0.65, Math.PI * 0.55); ctx.stroke();
-    // Raised Gold Forehead Cross!
+    // Glossy hair highlight arc on ponytail
+    ctx.strokeStyle = hairHi; ctx.lineWidth = 1.8; ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-12, -9); ctx.quadraticCurveTo(-18, -14 + ponyBob * 0.4, -23, -10 + ponyBob * 0.8);
+    ctx.stroke();
+    // Team hair ribbon band securing ponytail
+    ctx.fillStyle = hairTie; ctx.strokeStyle = INK; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.ellipse(-10.5, -5.5, 3.2, 4.4, -0.45, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+    // 2. Open-Front Hood Outer Shell + Bold Team-Colored Inner Lining!
+    ctx.fillStyle = hoodOuter; ctx.strokeStyle = INK; ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.arc(-1, -1.5, 14.2, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+    // Inner hood opening (team colored lining around hair/face)
+    ctx.fillStyle = hoodInner;
+    ctx.beginPath();
+    ctx.arc(2.5, -0.5, 11.4, -Math.PI * 0.62, Math.PI * 0.56);
+    ctx.closePath();
+    ctx.fill();
+
+    // 3. Expressive Feminine Face (Warm porcelain-peach skin, NO mask!)
+    ctx.fillStyle = '#fde2d2'; ctx.strokeStyle = INK; ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.arc(3.5, 0.8, 9.2, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+
+    // Subtle rosy cheek blush & gentle confident smile
+    ctx.fillStyle = 'rgba(251, 113, 133, 0.38)';
+    ctx.beginPath(); ctx.ellipse(4.5, 3.6, 2.3, 1.2, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#9f4a4a'; ctx.lineWidth = 1.4; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.arc(8.2, 4.0, 2.3, 0.2, Math.PI * 0.85); ctx.stroke();
+
+    // 4. Large Expressive Feminine Eyes w/ Upturned Black Eyelash Flick & Sparkle!
+    // Front primary eye
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.ellipse(6.5, 0.0, 2.9, 3.1, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = eyeMain;
+    ctx.beginPath(); ctx.ellipse(7.0, 0.2, 2.1, 2.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = eyeLight;
+    ctx.beginPath(); ctx.arc(7.1, 1.0, 1.1, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = INK;
+    ctx.beginPath(); ctx.arc(7.2, -0.1, 0.9, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(6.3, -1.0, 0.95, 0, Math.PI * 2); ctx.fill();
+    // Crisp upturned black feminine upper eyelash wing!
+    ctx.strokeStyle = INK; ctx.lineWidth = 1.9; ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(3.4, -2.0);
+    ctx.quadraticCurveTo(6.6, -3.5, 9.6, -1.7);
+    ctx.stroke();
+    // Far-side peeking eye edge for crisp 3/4 anime profile
+    ctx.fillStyle = eyeMain;
+    ctx.beginPath(); ctx.ellipse(11.3, 0.1, 1.2, 2.0, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = INK; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(10.3, -1.8); ctx.lineTo(12.2, -1.5); ctx.stroke();
+
+    // 5. Sweeping Side-Parted Feminine Bangs & Cheek Lock framing the face!
+    ctx.fillStyle = hairMain; ctx.strokeStyle = INK; ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(-4, -8);
+    ctx.quadraticCurveTo(3, -11.5, 11.5, -6.5);
+    ctx.lineTo(10.5, -2.5);
+    ctx.lineTo(7.2, -5.2);
+    ctx.lineTo(4.0, -2.2);
+    ctx.lineTo(1.5, -5.5);
+    // Cute side-lock framing cheek
+    ctx.quadraticCurveTo(-1.2, 2.5, 0.8, 8.8);
+    ctx.quadraticCurveTo(-4.2, 6.2, -4.5, -1.5);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    // Hair shine highlight across bangs
+    ctx.strokeStyle = hairHi; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(-0.5, -7.2); ctx.quadraticCurveTo(4.0, -8.5, 8.2, -6.2); ctx.stroke();
+
+    // 6. Curved Open-Front Hood Brim + Team Trim + Gold Forehead Cross Crest!
+    ctx.fillStyle = hoodOuter; ctx.strokeStyle = INK; ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(-8, -13);
+    ctx.quadraticCurveTo(3, -16.5, 12.5, -7.5);
+    ctx.quadraticCurveTo(5, -10.5, -5, -7.5);
+    ctx.quadraticCurveTo(-8.5, 0, -5, 9.5);
+    ctx.lineTo(-10.5, 7.5);
+    ctx.quadraticCurveTo(-14.5, -3, -8, -13);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+
+    // Vibrant Team-Colored Hood Edge Trim + Gold Accent Piping
+    ctx.strokeStyle = hoodTrim; ctx.lineWidth = 2.1;
+    ctx.beginPath();
+    ctx.moveTo(-5, 9.0);
+    ctx.quadraticCurveTo(-8.2, -0.5, -4.5, -7.5);
+    ctx.quadraticCurveTo(4.5, -10.5, 12.0, -7.5);
+    ctx.stroke();
+
+    // Delicate Gold Forehead Cross Emblem on Hood Crown!
     ctx.fillStyle = '#f5b324';
-    ctx.fillRect(5, -13, 2.8, 7);
-    ctx.fillRect(2.8, -11, 7.2, 2.8);
+    ctx.fillRect(3.2, -14.2, 2.3, 5.4);
+    ctx.fillRect(1.6, -12.6, 5.5, 2.2);
   } else if (h.cls === 'archer') {
     // Dark tactical mask + Pointed Forest-Green Ranger Hood + Glowing Goggles!
     ctx.fillStyle = '#1e293b'; ctx.strokeStyle = INK; ctx.lineWidth = 2.4;
@@ -817,15 +1111,22 @@ export function drawHero2D(ctx, h, time, glowSprites) {
     ctx.beginPath(); ctx.arc(36, -1, 2.5, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
   } else if (h.cls === 'cleric') {
-    // White-gold Pauldron w/ green cross + LEFT ARM LOGICALLY CRADLING OPEN HOLY TOME IN HAND!
-    ctx.fillStyle = '#f8fafc'; ctx.strokeStyle = INK; ctx.lineWidth = 2.2;
-    ctx.beginPath(); ctx.arc(-4, torsoTopY + 5, 7.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = isBlue ? '#10b981' : '#f43f5e';
-    ctx.fillRect(-5.2, torsoTopY + 2, 2.4, 6); ctx.fillRect(-7, torsoTopY + 3.8, 6, 2.4);
+    // Feminine White/Ivory & Gold Pauldron w/ Team Starburst Cross + Sleek Left Arm Cradling Open Holy Tome!
+    const pauldronFill = isBlue ? '#f8fafc' : '#fff7ed';
+    const sleeveCol = isBlue ? '#1d4ed8' : '#9f1239';
+    const badgeCol = isBlue ? '#0ea5e9' : '#dc2626';
 
-    // Front/Left arm physically extended holding the bottom spine of the open Holy Tome!
-    const bookX = 16, bookY = torsoTopY + 11 - swing * 3;
-    drawInkedLimb(ctx, -3, torsoTopY + 8, bookX - 3, bookY + 4, 5.5, '#f8fafc');
+    ctx.fillStyle = pauldronFill; ctx.strokeStyle = INK; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.arc(-4.2, torsoTopY + 5, 6.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#f5b324'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(-4.2, torsoTopY + 5, 5.2, -Math.PI * 0.8, Math.PI * 0.35); ctx.stroke();
+    ctx.fillStyle = badgeCol;
+    ctx.fillRect(-5.3, torsoTopY + 2.3, 2.2, 5.4); ctx.fillRect(-6.9, torsoTopY + 3.9, 5.4, 2.2);
+
+    // Sleek Left arm physically extended holding the bottom spine of the open Holy Tome!
+    const bookX = 15.5, bookY = torsoTopY + 11 - swing * 3;
+    drawInkedLimb(ctx, -3, torsoTopY + 8, 6, torsoTopY + 12, 4.4, sleeveCol);
+    drawInkedLimb(ctx, 5, torsoTopY + 11.5, bookX - 3, bookY + 4, 4.6, pauldronFill);
 
     ctx.save();
     ctx.translate(bookX, bookY);
