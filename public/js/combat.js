@@ -18,7 +18,7 @@ import { audio } from './audio.js';
 import { perf } from './perf.js';
 import { state, pushNetEvent, spawnPickupOnSide, createHero } from './state.js';
 import {
-  clamp, rectHitPoint, getHeadPos, getBodyBox,
+  clamp, rectHitPoint, getHeadPos, getBodyBox, getLavaPitAtX,
   hitTerrainSegment, hasLowCeilingAbove, findTouchingLadder, findBranchStairToEnter, findSupportYBelow,
   resolveSolidBlinkPos, findNearestSafePlatformSpot, ejectFromSolidSlabs, stepHeroPhysics,
 } from './physics.js';
@@ -545,7 +545,8 @@ function dropHammerOnGround(owner, x, y, vx) {
     if (owner) owner.hammerAway = false;
     return;
   }
-  if (map.lavaPit && x > map.lavaPit.x1 && x < map.lavaPit.x2 && floorY >= map.lavaPit.deathY) {
+  const pit = getLavaPitAtX(map, x, 0);
+  if (pit && floorY >= pit.deathY) {
     if (owner) owner.hammerAway = false;
     return;
   }
@@ -1607,7 +1608,8 @@ export function triggerUltR(h, aimWx = state.mouse.wx, aimWy = state.mouse.wy) {
     spawnParticles(target.x, target.y - 38, 20, '#fde047', 165, 4.2, -90);
     if (target.downed) {
       // v10 Cleric R Rescue: If ally died in Abyss or Lava (or over hazard), lift them onto the NEAREST safe platform!
-      const overLava = map.lavaPit && target.x > map.lavaPit.x1 - 12 && target.x < map.lavaPit.x2 + 12 && target.y >= map.lavaPit.deathY - 60;
+      const lavaAtTgt = getLavaPitAtX(map, target.x, -12);
+      const overLava = lavaAtTgt && target.y >= lavaAtTgt.deathY - 60;
       if (target.hazardDead || map.hasBottomVoid && target.y >= map.groundY - 40 || overLava) {
         const safe = findNearestSafePlatformSpot(target.x, target.y, state.activeMapId);
         target.x = safe.x;
@@ -2407,14 +2409,14 @@ export function updateCombatSystems(dt) {
         const validPlats = map.platforms.filter(p => (p.x2 - p.x1) >= 110);
         const pick = validPlats[Math.floor(Math.random() * validPlats.length)] || map.platforms[0];
         const pad = Math.min(45, (pick.x2 - pick.x1) * 0.2);
-        const sx = clamp(pick.x1 + pad + Math.random() * Math.max(10, (pick.x2 - pick.x1) - pad * 2), 140, WORLD_W - 140);
+        const sx = clamp(pick.x1 + pad + Math.random() * Math.max(10, (pick.x2 - pick.x1) - pad * 2), 200, WORLD_W - 200);
         playSfx('lightning');
         state.thunderStrikes.push({
           team: 'env',
           owner: null,
           x: sx,
-          cloudY: 118,
-          cloudW: 215,
+          cloudY: 220,
+          cloudW: 260,
           groupId: Date.now() + Math.floor(Math.random() * 999),
           delay: 0.95,
           warnDuration: 0.95,
@@ -2422,14 +2424,14 @@ export function updateCombatSystems(dt) {
           struck: false,
           dmg: 42,
           chainDmg: 22,
-          hitRadius: 72,
+          hitRadius: 82,
           isEnvHazard: true,
         });
       } else if (map.id === 'mountaintop') {
-        state.mapHazardTimer = 7.2 + Math.random() * 4.2;
-        const bx = clamp(340 + Math.random() * (WORLD_W - 680), 260, WORLD_W - 260);
-        const halfW = 215;
-        const cloudY = 165;
+        state.mapHazardTimer = 6.2 + Math.random() * 3.8;
+        const bx = clamp(440 + Math.random() * (WORLD_W - 880), 340, WORLD_W - 340);
+        const halfW = 340;
+        const cloudY = 260;
         playSfx('blizzard');
         state.blizzardZones.push({
           team: 'env',

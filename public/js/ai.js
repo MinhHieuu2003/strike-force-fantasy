@@ -3,7 +3,7 @@
 import { CLASSES, HERO_SHOULDER_STAND, HERO_STAND_H, HERO_CROUCH_H, HERO_HALF_W, JUMP_VEL } from './constants.js';
 import { getMap, getPlatformYAt } from './maps.js';
 import { state } from './state.js';
-import { clamp, hasLowCeilingAbove, findTouchingLadder, findBranchStairToEnter } from './physics.js';
+import { clamp, hasLowCeilingAbove, findTouchingLadder, findBranchStairToEnter, getLavaPitAtX } from './physics.js';
 import {
   triggerAttack, triggerSkillQ, triggerUltR,
   launchVanguardSpearUlt, findVanguardUltTarget, findAssassinShadowTarget, findSummonerSoulTarget,
@@ -14,12 +14,12 @@ function hasSolidAhead(x, y, mapId) {
   for (const p of map.platforms) {
     if (x >= p.x1 && x <= p.x2) {
       const sy = getPlatformYAt(p, x);
-      if (Math.abs(sy - y) < 85) return true;
+      if (Math.abs(sy - y) < 95) return true;
     }
   }
   if (!map.hasBottomVoid) {
-    if (map.lavaPit && x > map.lavaPit.x1 && x < map.lavaPit.x2) return false;
-    if (Math.abs(map.groundY - y) < 60) return true;
+    if (getLavaPitAtX(map, x, 0)) return false;
+    if (Math.abs(map.groundY - y) < 65) return true;
   }
   return false;
 }
@@ -75,21 +75,53 @@ export function updateBotAI(h, dt) {
     }
   }
 
-  // Low HP bots prioritize health pickup!
+  // Low HP bots prioritize nearest health pickup across wide 4800x2700 arena!
   if (h.hp < h.maxHp * 0.55) {
     const activePks = state.healthPickups.filter(pk => pk.active).sort((a, b) => Math.hypot(a.x - h.x, a.y - h.y) - Math.hypot(b.x - h.x, b.y - h.y));
-    if (activePks[0] && Math.hypot(activePks[0].x - h.x, activePks[0].y - h.y) < 520) {
+    if (activePks[0] && Math.hypot(activePks[0].x - h.x, activePks[0].y - h.y) < 950) {
       moveTargetX = activePks[0].x;
     }
   }
 
-  // Smart Vertical Ladder Seeking: if target is on a higher/lower floor, walk toward the nearest reachable painted ladder!
+  // Smart Vertical Ladder & Jump-Pad Seeking on Asymmetric 4800x2700 Maps!
   const map = getMap(state.activeMapId);
-  if (Math.abs(dy) > 125 && map.ladders && map.ladders.length > 0 && Math.abs(moveTargetX - nearestEnemy.x) <= 40) {
-    const usableLad = map.ladders
-      .filter(l => (dy < -125 && Math.abs(h.y - l.botY) < 95) || (dy > 125 && Math.abs(h.y - l.topY) < 95))
-      .sort((a, b) => Math.abs(a.x - h.x) - Math.abs(b.x - h.x))[0];
-    if (usableLad) moveTargetX = usableLad.x;
+  if (Math.abs(dy) > 125 && Math.abs(moveTargetX - nearestEnemy.x) <= 45) {
+    let bestNavX = null;
+    let bestNavDist = 900;
+    if (map.ladders && map.ladders.length > 0) {
+      for (const l of map.ladders) {
+        if ((dy < -125 && Math.abs(h.y - l.botY) < 110) || (dy > 125 && Math.abs(h.y - l.topY) < 110)) {
+          const d = Math.abs(l.x - h.x);
+          if (d < bestNavDist) { bestNavDist = d; bestNavX = l.x; }
+        }
+      }
+    }
+    if (dy < -140 && map.jumpPads && map.jumpPads.length > 0) {
+      for (const jp of map.jumpPads) {
+        if (Math.abs(h.y - jp.y) < 90) {
+          const d = Math.abs(jp.x - h.x);
+          if (d < bestNavDist) { bestNavDist = d; bestNavX = jp.x; }
+        }
+      }
+    }
+    if (bestNavX !== null) moveTargetX = bestNavX;
+  }
+
+  // Smart Drop-Through (Double-Tap S) when enemy is directly below on a safe lower tier!
+  if (h.onGround && !h.onLadder && dy > 165 && Math.abs(dx) < 380 && h.aiJumpCd <= 0) {
+    const hasLower = map.platforms.some(p => {
+      if (h.x + 120 < p.x1 || h.x - 120 > p.x2) return false;
+      return getPlatformYAt(p, clamp(h.x, p.x1, p.x2)) > h.y + 52;
+    });
+    const safeGround = !map.hasBottomVoid && h.y < map.groundY - 20 && !getLavaPitAtX(map, h.x, -40);
+    if (hasLower || safeGround) {
+      h.dropIgnoreY = h.y + 42;
+      h.dropThroughTimer = 0.34;
+      h.y += 10;
+      h.vy = 180;
+      h.onGround = false;
+      h.aiJumpCd = 1.2;
+    }
   }
 
   // Handle Vanguard Spear Hold-R Charging
