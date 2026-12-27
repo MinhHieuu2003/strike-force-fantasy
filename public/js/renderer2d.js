@@ -321,10 +321,9 @@ export class Arena2DEngine {
     ctx.restore();
   }
 
-  // Animated Swirling Wind Updraft Columns (Natural vertical wind-ladders on Học Viện & Đảo Thiên Không!)
+  // Animated Airy Swirling Wind Updraft Columns (Natural vertical wind-ladders on Học Viện & Đảo Thiên Không!)
   drawWindCurrents(ctx, map, time) {
     if (!map.windCurrents || map.windCurrents.length === 0) return;
-    const windTex = getVfx('wind_stream');
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     for (const wc of map.windCurrents) {
@@ -336,30 +335,51 @@ export class Arena2DEngine {
 
       ctx.save();
       ctx.beginPath();
-      ctx.rect(wc.x - wc.w * 0.55, wc.topY - 12, wc.w * 1.1, h + 24);
+      ctx.rect(wc.x - wc.w * 0.6, wc.topY - 12, wc.w * 1.2, h + 24);
       ctx.clip();
 
-      if (windTex) {
-        const segH = 240;
-        const scroll = (time * 320) % segH;
-        ctx.globalAlpha = 0.56 * str;
-        for (let y = wc.botY - scroll + segH; y > wc.topY - segH; y -= segH) {
-          ctx.drawImage(windTex, wc.x - wc.w * 0.55, y - segH, wc.w * 1.1, segH);
-        }
+      // 1. Soft vertical ethereal draft column (feathered fade at top & bottom)
+      const glow = map.id === 'farum' ? this.glows?.amber : this.glows?.cyan;
+      if (glow) {
+        ctx.globalAlpha = 0.22 * str;
+        ctx.drawImage(glow, wc.x - wc.w * 0.65, wc.topY, wc.w * 1.3, h);
       }
-      // Rising directional wind chevrons & sparkling updraft motes
-      for (let k = 0; k < 5; k++) {
-        const prog = ((time * 0.72 + k * 0.2) % 1.0);
-        const yy = wc.botY - prog * h;
-        const a = Math.sin(prog * Math.PI) * 0.78 * str;
-        ctx.globalAlpha = a;
+
+      // 2. Flowing translucent upward breeze streaks (natural hand-drawn anime wind ribbons!)
+      ctx.lineCap = 'round';
+      for (let s = 0; s < 4; s++) {
+        const prog = ((time * (0.62 + (s % 2) * 0.16) + s * 0.25) % 1.0);
+        const yBot = wc.botY - prog * (h - 30);
+        const segLen = 78 + (s % 3) * 26;
+        const yTop = yBot - segLen;
+        const env = Math.sin(prog * Math.PI);
+        const sway = Math.sin(time * 3.8 + s * 1.7 + wc.x * 0.02) * (wc.w * 0.22);
+        const xOff = ((s - 1.5) / 1.8) * (wc.w * 0.26);
+        ctx.globalAlpha = env * 0.52 * str;
         ctx.strokeStyle = col;
-        ctx.lineWidth = 2.6;
-        ctx.lineCap = 'round';
+        ctx.lineWidth = s % 2 === 0 ? 2.6 : 1.7;
         ctx.beginPath();
-        ctx.moveTo(wc.x - wc.w * 0.28, yy + 10);
-        ctx.lineTo(wc.x, yy - 3);
-        ctx.lineTo(wc.x + wc.w * 0.28, yy + 10);
+        ctx.moveTo(wc.x + xOff + sway * 0.4, yBot);
+        ctx.bezierCurveTo(
+          wc.x + xOff - sway, yBot - segLen * 0.35,
+          wc.x + xOff + sway, yBot - segLen * 0.70,
+          wc.x + xOff - sway * 0.3, yTop
+        );
+        ctx.stroke();
+      }
+
+      // 3. Subtle rising directional wind chevrons (clear ladder-up cue without visual clutter!)
+      for (let k = 0; k < 4; k++) {
+        const prog = ((time * 0.68 + k * 0.25) % 1.0);
+        const yy = wc.botY - prog * h;
+        const a = Math.sin(prog * Math.PI) * 0.58 * str;
+        ctx.globalAlpha = a;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.moveTo(wc.x - wc.w * 0.22, yy + 9);
+        ctx.lineTo(wc.x, yy - 2);
+        ctx.lineTo(wc.x + wc.w * 0.22, yy + 9);
         ctx.stroke();
       }
       ctx.restore();

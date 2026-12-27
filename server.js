@@ -6,11 +6,10 @@ const { WebSocketServer } = require('ws');
 const PORT = process.env.PORT || 3000;
 const app = express();
 
-// Cache high-res painted map artworks aggressively (7 days) so page refreshes load instantly without hogging Render bandwidth!
+// Use ETag revalidation (no immutable 7-day lock) so map & VFX updates load immediately while keeping 304 bandwidth near zero!
 app.use('/assets', express.static(path.join(__dirname, 'public/assets'), {
   etag: true,
-  maxAge: '7d',
-  immutable: true,
+  maxAge: 0,
 }));
 
 app.use(express.static(path.join(__dirname, 'public'), {

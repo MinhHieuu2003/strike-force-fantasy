@@ -8,7 +8,7 @@ export const MAP_LIST = [
     name: 'Làng Cổ Thần Rừng',
     icon: '🌿',
     tag: 'Nhà sàn cổ thụ • Cầu gỗ dốc & Đom đóm',
-    img: './assets/maps/village.jpg',
+    img: './assets/maps/village.jpg?v=16',
     previewGrad: 'linear-gradient(135deg, #0ea5e9 0%, #2dd4bf 55%, #166534 100%)',
   },
   {
@@ -16,7 +16,7 @@ export const MAP_LIST = [
     name: 'Học Viện Sương Mù',
     icon: '🏰',
     tag: 'Thánh đường Gothic 3 tầng • Thang sắt, cột gió sương mù & Vực chết',
-    img: './assets/maps/liurnia.jpg',
+    img: './assets/maps/liurnia.jpg?v=16',
     previewGrad: 'linear-gradient(135deg, #1e1b4b 0%, #475569 58%, #38bdf8 100%)',
   },
   {
@@ -24,7 +24,7 @@ export const MAP_LIST = [
     name: 'Thánh Địa Cây Thần',
     icon: '🌳',
     tag: 'Đại thụ Hoàng Kim • Đền cẩm thạch 3 tầng, rễ cổ thụ & Thang gỗ',
-    img: './assets/maps/erdtree.jpg',
+    img: './assets/maps/erdtree.jpg?v=16',
     previewGrad: 'linear-gradient(135deg, #065f46 0%, #10b981 48%, #fde047 100%)',
   },
   {
@@ -32,7 +32,7 @@ export const MAP_LIST = [
     name: 'Cao Nguyên Hoàng Kim',
     icon: '🌋',
     tag: 'Pháo đài hoàng hôn 3 tầng • Cầu gãy, đảo bazan & Hố dung nham',
-    img: './assets/maps/altus.jpg',
+    img: './assets/maps/altus.jpg?v=16',
     previewGrad: 'linear-gradient(135deg, #7c2d12 0%, #ea580c 52%, #fde047 100%)',
   },
   {
@@ -40,7 +40,7 @@ export const MAP_LIST = [
     name: 'Đỉnh Băng Cự Nhân',
     icon: '❄️',
     tag: 'Cầu cổ vực băng • Bão tuyết ngẫu nhiên & Vực chết',
-    img: './assets/maps/mountaintop.jpg',
+    img: './assets/maps/mountaintop.jpg?v=16',
     previewGrad: 'linear-gradient(135deg, #0f172a 0%, #3b556b 50%, #bae6fd 100%)',
   },
   {
@@ -48,7 +48,7 @@ export const MAP_LIST = [
     name: 'Đảo Thiên Không',
     icon: '🌪️',
     tag: 'Đảo đá lơ lửng • Cột gió trời, cưỡi 2 Rồng Gió Xanh & Sấm sét',
-    img: './assets/maps/farum.jpg',
+    img: './assets/maps/farum.jpg?v=16',
     previewGrad: 'linear-gradient(135deg, #451a03 0%, #b45309 50%, #fde68a 100%)',
   },
 ];
@@ -61,7 +61,7 @@ export const MAPS = {
     id: 'village',
     name: 'Làng Cổ Thần Rừng',
     biome: 'village',
-    img: './assets/maps/village.jpg',
+    img: './assets/maps/village.jpg?v=16',
     bounds: { minX: 42, maxX: 2358 },
     groundY: 1278,
     hasBottomVoid: false,
@@ -156,7 +156,7 @@ export const MAPS = {
     id: 'liurnia',
     name: 'Học Viện Sương Mù',
     biome: 'liurnia',
-    img: './assets/maps/liurnia.jpg',
+    img: './assets/maps/liurnia.jpg?v=16',
     bounds: { minX: 48, maxX: 2352 },
     groundY: 1315, // Lethal moonlit abyss mist!
     hasBottomVoid: true,
@@ -214,7 +214,7 @@ export const MAPS = {
     id: 'erdtree',
     name: 'Thánh Địa Cây Thần',
     biome: 'erdtree',
-    img: './assets/maps/erdtree.jpg',
+    img: './assets/maps/erdtree.jpg?v=16',
     bounds: { minX: 48, maxX: 2352 },
     groundY: 1234, // Exact continuous sunlit golden-marble flagstone courtyard!
     hasBottomVoid: false,
@@ -269,7 +269,7 @@ export const MAPS = {
     id: 'altus',
     name: 'Cao Nguyên Hoàng Kim',
     biome: 'altus',
-    img: './assets/maps/altus.jpg',
+    img: './assets/maps/altus.jpg?v=16',
     bounds: { minX: 48, maxX: 2352 },
     groundY: 1118, // Exact flat basalt stone shores flanking the molten lava pit!
     hasBottomVoid: false,
@@ -328,7 +328,7 @@ export const MAPS = {
     id: 'mountaintop',
     name: 'Đỉnh Băng Cự Nhân',
     biome: 'mountaintop',
-    img: './assets/maps/mountaintop.jpg',
+    img: './assets/maps/mountaintop.jpg?v=16',
     bounds: { minX: 45, maxX: 2355 },
     groundY: 1295, // Lethal frozen chasm abyss floor!
     hasBottomVoid: true,
@@ -409,7 +409,7 @@ export const MAPS = {
     id: 'farum',
     name: 'Đảo Thiên Không',
     biome: 'farum',
-    img: './assets/maps/farum.jpg',
+    img: './assets/maps/farum.jpg?v=16',
     bounds: { minX: 48, maxX: 2352 },
     groundY: 1315, // Open bottomless sky storm abyss — falling off ANY floating island = INSTANT DEATH!
     hasBottomVoid: true,
