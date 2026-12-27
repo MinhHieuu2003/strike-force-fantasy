@@ -13,7 +13,7 @@ import {
   WORLD_W, WIN_KILLS, CLASSES, SPAWN_PREP_TIME, PICKUP_HEAL_AMOUNT,
   HERO_HALF_W, HERO_STAND_H, HERO_CROUCH_H, HERO_SHOULDER_STAND, HERO_SHOULDER_CROUCH, JUMP_VEL,
 } from './constants.js';
-import { getMap, getPlatformYAt, getLavaPitAtX } from './maps.js';
+import { getMap, getPlatformYAt } from './maps.js';
 import { audio } from './audio.js';
 import { perf } from './perf.js';
 import { state, pushNetEvent, spawnPickupOnSide, createHero } from './state.js';
@@ -546,8 +546,7 @@ function dropHammerOnGround(owner, x, y, vx) {
     if (owner) owner.hammerAway = false;
     return;
   }
-  const lPit = getLavaPitAtX(map, x, 0);
-  if (lPit && floorY >= lPit.deathY) {
+  if (map.lavaPit && x > map.lavaPit.x1 && x < map.lavaPit.x2 && floorY >= map.lavaPit.deathY) {
     if (owner) owner.hammerAway = false;
     return;
   }
@@ -1618,8 +1617,7 @@ export function triggerUltR(h, aimWx = state.mouse.wx, aimWy = state.mouse.wy) {
     spawnParticles(target.x, target.y - 38, 20, '#fde047', 165, 4.2, -90);
     if (target.downed) {
       // v10 Cleric R Rescue: If ally died in Abyss or Lava (or over hazard), lift them onto the NEAREST safe platform!
-      const lavaAtTgt = getLavaPitAtX(map, target.x, -12);
-      const overLava = lavaAtTgt && target.y >= lavaAtTgt.deathY - 60;
+      const overLava = map.lavaPit && target.x > map.lavaPit.x1 - 12 && target.x < map.lavaPit.x2 + 12 && target.y >= map.lavaPit.deathY - 60;
       if (target.hazardDead || map.hasBottomVoid && target.y >= map.groundY - 40 || overLava) {
         const safe = findNearestSafePlatformSpot(target.x, target.y, state.activeMapId);
         target.x = safe.x;
@@ -1777,11 +1775,10 @@ export function applyPlayerControl(h, inp, dt) {
           return sy > h.y + 48;
         });
         const hasSafeGroundBelow = !map.hasBottomVoid && h.y < map.groundY - 12;
-        if (hasLowerPlatform || hasSafeGroundBelow || h.ridingDragonId) {
+        if (hasLowerPlatform || hasSafeGroundBelow) {
           h.dropIgnoreY = h.y + 42;
           h.dropThroughTimer = 0.34;
           h.activeStair = null;
-          h.ridingDragonId = null;
           h.crouching = false;
           h.y += 10;
           h.vy = Math.max(h.vy, 175);

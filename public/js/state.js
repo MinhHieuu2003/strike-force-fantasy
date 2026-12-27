@@ -61,7 +61,6 @@ export const state = {
   announcerBanner: null,
   outgoingNetEvents: [],
   mapHazardTimer: 4.5,
-  showHitboxDebug: false,
 
   keys: {},
   tabHeld: false,
@@ -93,18 +92,10 @@ export function pushNetEvent(ev) {
   }
 }
 
-export function spawnPickupOnSide(side, mapId = state.activeMapId, idxHint = -1) {
+export function spawnPickupOnSide(side, mapId = state.activeMapId) {
   const map = getMap(mapId);
   const pool = side === 'left' ? map.pickupLeft : map.pickupRight;
-  let spot;
-  if (idxHint >= 0 && idxHint < pool.length) {
-    spot = pool[idxHint];
-  } else {
-    const taken = state.healthPickups.filter(p => p.active && p.side === side);
-    const free = pool.filter(sp => !taken.some(t => Math.hypot(t.x - sp.x, t.y - sp.y) < 35));
-    const src = free.length > 0 ? free : pool;
-    spot = src[Math.floor(Math.random() * src.length)];
-  }
+  const spot = pool[Math.floor(Math.random() * pool.length)];
   return { side, x: spot.x, y: spot.y, active: true, respawnTimer: 0 };
 }
 
@@ -134,7 +125,6 @@ export function createHero(slot, mapId = state.activeMapId, withSpawnPrep = fals
     aimAngle: slot.team === 'blue' ? 0 : Math.PI,
     onGround: false,
     onLadder: false,
-    ridingDragonId: null,
     activeStair: null,
     wantStairUp: false,
     wantStairDown: false,
@@ -296,12 +286,8 @@ export function resetMatchWorld(slots, mode, mapId, durationMin) {
   state.mapHazardTimer = mapId === 'farum' ? 3.8 : 5.0;
   state.remoteInputs.clear();
   state.healthPickups = [
-    spawnPickupOnSide('left', state.activeMapId, 0),
-    spawnPickupOnSide('left', state.activeMapId, 2),
-    spawnPickupOnSide('left', state.activeMapId, 4),
-    spawnPickupOnSide('right', state.activeMapId, 0),
-    spawnPickupOnSide('right', state.activeMapId, 2),
-    spawnPickupOnSide('right', state.activeMapId, 4),
+    spawnPickupOnSide('left', state.activeMapId),
+    spawnPickupOnSide('right', state.activeMapId),
   ];
 
   const useSpawnPrep = mode === '3v3';
@@ -310,10 +296,34 @@ export function resetMatchWorld(slots, mode, mapId, durationMin) {
 
   if (mode === 'practice') {
     const map = getMap(state.activeMapId);
-    const spots = map.practicePresets || {
-      blue: [{ x: 1880, y: map.groundY - 260 }, { x: 1700, y: map.groundY - 260 }, { x: 2050, y: map.groundY - 260 }],
-      red:  [{ x: 2480, y: map.groundY - 260 }, { x: 2660, y: map.groundY - 260 }, { x: 2840, y: map.groundY - 260 }],
+    // Clean, 100% solid floor Practice positions per team (supports any 0..3 Blue & 0..3 Red custom Practice lobby setup!)
+    const presets = {
+      liurnia: {
+        blue: [{ x: 720, y: 815 }, { x: 560, y: 815 }, { x: 880, y: 815 }],
+        red:  [{ x: 1120, y: 1122 }, { x: 1260, y: 1122 }, { x: 1380, y: 1122 }],
+      },
+      altus: {
+        blue: [{ x: 520, y: 1005 }, { x: 400, y: 1005 }, { x: 600, y: 1005 }],
+        red:  [{ x: 1140, y: 1210 }, { x: 1220, y: 1210 }, { x: 1300, y: 1210 }],
+      },
+      erdtree: {
+        blue: [{ x: 640, y: 1062 }, { x: 540, y: 1062 }, { x: 760, y: 1032 }],
+        red:  [{ x: 1080, y: 955 }, { x: 1200, y: 955 }, { x: 1320, y: 955 }],
+      },
+      village: {
+        blue: [{ x: 480, y: 826 }, { x: 340, y: 855 }, { x: 640, y: 792 }],
+        red:  [{ x: 1080, y: 951 }, { x: 1350, y: 983 }, { x: 1690, y: 718 }],
+      },
+      mountaintop: {
+        blue: [{ x: 650, y: 755 }, { x: 540, y: 755 }, { x: 760, y: 755 }],
+        red:  [{ x: 1120, y: 1035 }, { x: 1200, y: 1035 }, { x: 1280, y: 1035 }],
+      },
+      farum: {
+        blue: [{ x: 420, y: 1000 }, { x: 300, y: 1000 }, { x: 580, y: 1000 }],
+        red:  [{ x: 1140, y: 1000 }, { x: 1260, y: 1000 }, { x: 1850, y: 1000 }],
+      },
     };
+    const spots = presets[map.id] || presets.village;
     let bi = 0, ri = 0;
     state.heroes.forEach(h => {
       const pool = h.team === 'blue' ? spots.blue : spots.red;

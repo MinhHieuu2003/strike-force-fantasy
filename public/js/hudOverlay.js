@@ -7,62 +7,47 @@ import {
   WORLD_W, WORLD_H, INK, CLASSES,
   HERO_SHOULDER_STAND, HERO_SHOULDER_CROUCH,
 } from './constants.js';
-import { getMap, getRideDragonState } from './maps.js';
+import { getMap } from './maps.js';
 import { state } from './state.js';
 import { clamp, findNearestSafePlatformSpot } from './physics.js';
 import { getVfx } from './assets2d.js';
 import { findVanguardUltTarget, findClericCursorTarget, findAssassinShadowTarget, findSummonerSoulTarget } from './combat.js';
 
-// Pre-baked static Mini-Map offscreen cache (Exact 4800x1350 aspect -> 264x74 wide tactical strip!)
+// Pre-baked static Mini-Map offscreen cache (draws static platforms, ladders, walls & floor ONCE per map -> 1 single drawImage/frame!)
 let cachedMiniMapId = null;
 let cachedMiniMapCanvas = null;
 
 function getBakedMiniMap(map, mw, mh) {
-  const cacheKey = `${map.id}_${map.platforms.length}`;
-  if (cachedMiniMapCanvas && cachedMiniMapId === cacheKey) return cachedMiniMapCanvas;
+  if (cachedMiniMapCanvas && cachedMiniMapId === map.id) return cachedMiniMapCanvas;
   const c = document.createElement('canvas');
   c.width = mw;
   c.height = mh;
   const g = c.getContext('2d');
 
-  g.fillStyle = 'rgba(9,14,26,0.86)';
-  g.strokeStyle = 'rgba(255,255,255,0.26)';
+  g.fillStyle = 'rgba(9,14,26,0.84)';
+  g.strokeStyle = 'rgba(255,255,255,0.24)';
   g.lineWidth = 1.5;
-  g.beginPath(); g.roundRect(0.75, 0.75, mw - 1.5, mh - 1.5, 8); g.fill(); g.stroke();
+  g.beginPath(); g.roundRect(0.75, 0.75, mw - 1.5, mh - 1.5, 9); g.fill(); g.stroke();
 
   const gRowY = (map.groundY / WORLD_H) * mh;
   if (map.hasBottomVoid) {
     g.fillStyle = 'rgba(99, 102, 241, 0.42)';
     g.fillRect(2, gRowY - 2, mw - 4, mh - gRowY);
-  } else if ((map.lavaPits && map.lavaPits.length > 0) || map.lavaPit) {
-    const pits = (map.lavaPits && map.lavaPits.length > 0) ? map.lavaPits : [map.lavaPit];
-    g.fillStyle = 'rgba(148, 163, 184, 0.55)';
-    g.fillRect(2, gRowY, mw - 4, 2.5);
+  } else if (map.lavaPit) {
+    const lx1 = (map.lavaPit.x1 / WORLD_W) * mw;
+    const lx2 = (map.lavaPit.x2 / WORLD_W) * mw;
+    g.fillStyle = 'rgba(148, 163, 184, 0.5)';
+    g.fillRect(2, gRowY, lx1 - 2, 2.5);
+    g.fillRect(lx2, gRowY, (mw - 2) - lx2, 2.5);
     g.fillStyle = '#f97316';
-    pits.forEach(lp => {
-      const lx1 = (lp.x1 / WORLD_W) * mw;
-      const lx2 = (lp.x2 / WORLD_W) * mw;
-      g.fillRect(lx1, gRowY - 0.5, lx2 - lx1, 4.5);
-    });
+    g.fillRect(lx1, gRowY, lx2 - lx1, 5);
   } else {
-    g.fillStyle = 'rgba(148, 163, 184, 0.55)';
+    g.fillStyle = 'rgba(148, 163, 184, 0.5)';
     g.fillRect(2, gRowY, mw - 4, 2.5);
-  }
-
-  // Wind Updraft Columns on Mini-map!
-  if (map.windCurrents) {
-    map.windCurrents.forEach(wc => {
-      g.fillStyle = 'rgba(94, 234, 212, 0.34)';
-      const wx = ((wc.x - wc.w * 0.5) / WORLD_W) * mw;
-      const ww = Math.max(2.5, (wc.w / WORLD_W) * mw);
-      const wy1 = (wc.topY / WORLD_H) * mh;
-      const wy2 = (wc.botY / WORLD_H) * mh;
-      g.fillRect(wx, wy1, ww, wy2 - wy1);
-    });
   }
 
   if (map.ladders) {
-    g.strokeStyle = 'rgba(125, 211, 252, 0.78)'; g.lineWidth = 1.5;
+    g.strokeStyle = 'rgba(125, 211, 252, 0.72)'; g.lineWidth = 1.5;
     map.ladders.forEach(l => {
       const lx = (l.x / WORLD_W) * mw;
       g.beginPath();
@@ -74,7 +59,7 @@ function getBakedMiniMap(map, mw, mh) {
 
   map.platforms.forEach(p => {
     g.strokeStyle = p.roof ? 'rgba(251,191,36,0.72)' : 'rgba(217,178,124,0.92)';
-    g.lineWidth = p.roof ? 1.4 : 1.8;
+    g.lineWidth = p.roof ? 1.5 : 2;
     g.beginPath();
     g.moveTo((p.x1 / WORLD_W) * mw, (p.y1 / WORLD_H) * mh);
     g.lineTo((p.x2 / WORLD_W) * mw, (p.y2 / WORLD_H) * mh);
@@ -88,7 +73,7 @@ function getBakedMiniMap(map, mw, mh) {
     });
   }
 
-  cachedMiniMapId = `${map.id}_${map.platforms.length}`;
+  cachedMiniMapId = map.id;
   cachedMiniMapCanvas = c;
   return c;
 }
@@ -192,11 +177,11 @@ export function renderHudOverlay(ctx, engine) {
       }
     }
 
-    // E. Archer Extended Sniper Sightline while Vô Hình / Tàng Hình (tuned for 4800px map!)
+    // E. Archer Sniper Sightline while Vô Hình / Tàng Hình
     if (myHero.cls === 'archer' && myHero.stealthMode !== 'none') {
       const sy = myHero.y - (myHero.crouching ? HERO_SHOULDER_CROUCH : HERO_SHOULDER_STAND);
       const isInvis = myHero.stealthMode === 'invisible';
-      const sightLen = isInvis ? 1480 : 860;
+      const sightLen = isInvis ? 1150 : 720;
       const p0 = engine.world2DToScreen(myHero.x, sy);
       const p1 = engine.world2DToScreen(myHero.x + Math.cos(myHero.aimAngle) * sightLen, sy + Math.sin(myHero.aimAngle) * sightLen);
       ctx.save();
@@ -402,33 +387,11 @@ export function renderHudOverlay(ctx, engine) {
     ctx.restore();
   }
 
-  // 5. Exact 4800x1350 Pre-Baked Wide Tactical Mini-map — TOP-RIGHT CORNER (with Camera Box & Sky Dragons!)
+  // 5. Exact 2400x1350 (16:9) Pre-Baked Tactical Mini-map — TOP-RIGHT CORNER (1 drawImage + moving dots!)
   const map = getMap(state.activeMapId);
-  const mw = 264, mh = 76, mx = VW - mw - 12, my = 44;
+  const mw = 196, mh = 110, mx = VW - mw - 12, my = 44;
   ctx.save();
   ctx.drawImage(getBakedMiniMap(map, mw, mh), mx, my);
-
-  // Camera visible viewport outline box on Mini-map
-  const visW = Math.min(WORLD_W, VW / Math.max(0.2, engine.zoom));
-  const visH = Math.min(WORLD_H, VH / Math.max(0.2, engine.zoom));
-  const vx0 = clamp(engine.camX - visW * 0.5, 0, WORLD_W - visW);
-  const vy0 = clamp(engine.camY - visH * 0.5, 0, WORLD_H - visH);
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.36)';
-  ctx.lineWidth = 1.1;
-  ctx.strokeRect(mx + (vx0 / WORLD_W) * mw, my + (vy0 / WORLD_H) * mh, (visW / WORLD_W) * mw, (visH / WORLD_H) * mh);
-
-  // Rideable Blue Wind Dragons on Đảo Thiên Không!
-  if (map.rideDragons && map.rideDragons.length > 0) {
-    map.rideDragons.forEach(drg => {
-      const ds = getRideDragonState(drg, state.time);
-      const dx = mx + (ds.x / WORLD_W) * mw;
-      const dy = my + (ds.y / WORLD_H) * mh;
-      ctx.fillStyle = '#38bdf8';
-      ctx.fillRect(dx - 5, dy - 2, 10, 4);
-      ctx.fillStyle = '#e0f2fe';
-      ctx.fillRect(dx - 3, dy - 1, 6, 2);
-    });
-  }
 
   // Health Pickups
   state.healthPickups.forEach(pk => {
