@@ -7,7 +7,7 @@ import {
   WORLD_W, WORLD_H, INK, CLASSES,
   HERO_SHOULDER_STAND, HERO_SHOULDER_CROUCH,
 } from './constants.js';
-import { getMap } from './maps.js';
+import { getMap, getRideDragonState, isWindCurrentActive } from './maps.js';
 import { state } from './state.js';
 import { clamp, findNearestSafePlatformSpot } from './physics.js';
 import { getVfx } from './assets2d.js';
@@ -18,7 +18,8 @@ let cachedMiniMapId = null;
 let cachedMiniMapCanvas = null;
 
 function getBakedMiniMap(map, mw, mh) {
-  if (cachedMiniMapCanvas && cachedMiniMapId === map.id) return cachedMiniMapCanvas;
+  const cacheKey = `${map.id}_${map.platforms.length}`;
+  if (cachedMiniMapCanvas && cachedMiniMapId === cacheKey) return cachedMiniMapCanvas;
   const c = document.createElement('canvas');
   c.width = mw;
   c.height = mh;
@@ -73,7 +74,7 @@ function getBakedMiniMap(map, mw, mh) {
     });
   }
 
-  cachedMiniMapId = map.id;
+  cachedMiniMapId = `${map.id}_${map.platforms.length}`;
   cachedMiniMapCanvas = c;
   return c;
 }
@@ -392,6 +393,35 @@ export function renderHudOverlay(ctx, engine) {
   const mw = 196, mh = 110, mx = VW - mw - 12, my = 44;
   ctx.save();
   ctx.drawImage(getBakedMiniMap(map, mw, mh), mx, my);
+
+  // Active Wind Updraft Columns on Mini-map (live fade for cycling gusts!)
+  if (map.windCurrents && map.windCurrents.length > 0) {
+    map.windCurrents.forEach(wc => {
+      const str = isWindCurrentActive(wc, state.time);
+      if (str <= 0.05) return;
+      ctx.fillStyle = map.id === 'farum'
+        ? `rgba(253, 224, 71, ${(0.38 * str).toFixed(2)})`
+        : `rgba(103, 232, 249, ${(0.42 * str).toFixed(2)})`;
+      const wx = mx + ((wc.x - wc.w * 0.5) / WORLD_W) * mw;
+      const ww = Math.max(3, (wc.w / WORLD_W) * mw);
+      const wy1 = my + (wc.topY / WORLD_H) * mh;
+      const wy2 = my + (wc.botY / WORLD_H) * mh;
+      ctx.fillRect(wx, wy1, ww, wy2 - wy1);
+    });
+  }
+
+  // Rideable Blue Wind Dragons on Đảo Thiên Không!
+  if (map.rideDragons && map.rideDragons.length > 0) {
+    map.rideDragons.forEach(drg => {
+      const ds = getRideDragonState(drg, state.time);
+      const dx = mx + (ds.x / WORLD_W) * mw;
+      const dy = my + (ds.y / WORLD_H) * mh;
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(dx - 5, dy - 2, 10, 4);
+      ctx.fillStyle = '#e0f2fe';
+      ctx.fillRect(dx - 3, dy - 1, 6, 2);
+    });
+  }
 
   // Health Pickups
   state.healthPickups.forEach(pk => {

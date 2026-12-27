@@ -6,7 +6,7 @@
 //   dark thunder clouds & thick jagged lightning, purple potion bottles w/ AoE splash, spinning thrown hammer & ground hammer pickup!
 
 import { WORLD_W, WORLD_H, INK } from './constants.js';
-import { getMap, getPlatformYAt } from './maps.js';
+import { getMap, getPlatformYAt, getRideDragonState, isWindCurrentActive } from './maps.js';
 import { state } from './state.js';
 import { clamp } from './physics.js';
 import { perf } from './perf.js';
@@ -252,7 +252,9 @@ export class Arena2DEngine {
       ctx.fillRect(this._vMinX, this._vMinY, this._vMaxX - this._vMinX, this._vMaxY - this._vMinY);
     }
 
-    // Subtle vine-rope rungs for Village climbable posts + Jump pads
+    // Swirling Wind Updraft Columns (natural wind-ladders), Rideable Blue Wind Dragons & Jump Pads!
+    this.drawWindCurrents(ctx, map, time);
+    this.drawRideDragons(ctx, map, time);
     this.drawMapInteractiveProps(ctx, map, time);
 
     // =========================================================================
@@ -317,6 +319,107 @@ export class Arena2DEngine {
     this.drawParticles(ctx);
 
     ctx.restore();
+  }
+
+  // Animated Swirling Wind Updraft Columns (Natural vertical wind-ladders on Học Viện & Đảo Thiên Không!)
+  drawWindCurrents(ctx, map, time) {
+    if (!map.windCurrents || map.windCurrents.length === 0) return;
+    const windTex = getVfx('wind_stream');
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const wc of map.windCurrents) {
+      const str = isWindCurrentActive(wc, time);
+      if (str <= 0.02) continue;
+      const h = wc.botY - wc.topY;
+      if (!this.isInView(wc.x, wc.topY + h * 0.5, Math.max(wc.w, h * 0.55) + 40)) continue;
+      const col = wc.color || '#67e8f9';
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(wc.x - wc.w * 0.55, wc.topY - 12, wc.w * 1.1, h + 24);
+      ctx.clip();
+
+      if (windTex) {
+        const segH = 240;
+        const scroll = (time * 320) % segH;
+        ctx.globalAlpha = 0.56 * str;
+        for (let y = wc.botY - scroll + segH; y > wc.topY - segH; y -= segH) {
+          ctx.drawImage(windTex, wc.x - wc.w * 0.55, y - segH, wc.w * 1.1, segH);
+        }
+      }
+      // Rising directional wind chevrons & sparkling updraft motes
+      for (let k = 0; k < 5; k++) {
+        const prog = ((time * 0.72 + k * 0.2) % 1.0);
+        const yy = wc.botY - prog * h;
+        const a = Math.sin(prog * Math.PI) * 0.78 * str;
+        ctx.globalAlpha = a;
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 2.6;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(wc.x - wc.w * 0.28, yy + 10);
+        ctx.lineTo(wc.x, yy - 3);
+        ctx.lineTo(wc.x + wc.w * 0.28, yy + 10);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  // Animated 4-Frame Flapping Rideable Wind Dragon (the blue) on Đảo Thiên Không!
+  drawRideDragons(ctx, map, time) {
+    if (!map.rideDragons || map.rideDragons.length === 0) return;
+    const frameIdx = Math.floor(time * 6.5) % 4;
+    const drgTex = getVfx(`sky_dragon_${frameIdx}`) || getVfx('sky_dragon_0');
+
+    for (const drg of map.rideDragons) {
+      const ds = getRideDragonState(drg, time);
+      if (!this.isInView(ds.x, ds.y, 200)) continue;
+
+      ctx.save();
+      ctx.translate(ds.x, ds.topY);
+
+      // Luminous ice-cyan wind slipstream aura beneath & around the blue Wind Dragon
+      if (this.glows?.cyan) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = 0.28 + 0.06 * Math.sin(time * 7 + (drg.phase || 0));
+        ctx.drawImage(this.glows.cyan, -120, -44, 240, 102);
+        ctx.restore();
+      }
+
+      // Draw crisp 4-frame Wind Dragon (the blue) scaled for 2400x1350, dorsal spine (Y=172/320 = 53.75%) = y=0!
+      ctx.save();
+      ctx.scale(ds.facing, 1);
+      if (drgTex) {
+        const drawW = 256;
+        const drawH = 128;
+        ctx.drawImage(drgTex, -drawW * 0.5, -drawH * 0.5375, drawW, drawH);
+      } else {
+        ctx.fillStyle = '#1358d8'; ctx.strokeStyle = '#060e24'; ctx.lineWidth = 2.6;
+        ctx.beginPath(); ctx.roundRect(-ds.halfW, 0, ds.halfW * 2, 22, 8); ctx.fill(); ctx.stroke();
+      }
+
+      // Animated ice-blue wind slipstream wisps trailing off back & wingtips
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = 'rgba(186, 230, 253, 0.58)';
+      ctx.lineWidth = 1.9;
+      ctx.lineCap = 'round';
+      for (let w = 0; w < 3; w++) {
+        const prog = ((time * 1.9 + w * 0.33 + (drg.phase || 0)) % 1.0);
+        const wx = 24 - prog * 124;
+        const wy = -5 + w * 9 + Math.sin(time * 10 + w) * 2.2;
+        ctx.globalAlpha = (1 - prog) * 0.65;
+        ctx.beginPath();
+        ctx.moveTo(wx + 20, wy);
+        ctx.quadraticCurveTo(wx + 5, wy - 2.2, wx - 14, wy + 1);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      ctx.restore();
+    }
   }
 
   drawMapInteractiveProps(ctx, map, time) {

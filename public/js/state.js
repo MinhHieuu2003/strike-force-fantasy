@@ -125,6 +125,7 @@ export function createHero(slot, mapId = state.activeMapId, withSpawnPrep = fals
     aimAngle: slot.team === 'blue' ? 0 : Math.PI,
     onGround: false,
     onLadder: false,
+    ridingDragonId: null,
     activeStair: null,
     wantStairUp: false,
     wantStairDown: false,
@@ -299,16 +300,16 @@ export function resetMatchWorld(slots, mode, mapId, durationMin) {
     // Clean, 100% solid floor Practice positions per team (supports any 0..3 Blue & 0..3 Red custom Practice lobby setup!)
     const presets = {
       liurnia: {
-        blue: [{ x: 720, y: 815 }, { x: 560, y: 815 }, { x: 880, y: 815 }],
-        red:  [{ x: 1120, y: 1122 }, { x: 1260, y: 1122 }, { x: 1380, y: 1122 }],
+        blue: [{ x: 460, y: 1020 }, { x: 320, y: 1020 }, { x: 600, y: 1020 }],
+        red:  [{ x: 1120, y: 1020 }, { x: 1260, y: 1020 }, { x: 1380, y: 1020 }],
       },
       altus: {
-        blue: [{ x: 520, y: 1005 }, { x: 400, y: 1005 }, { x: 600, y: 1005 }],
-        red:  [{ x: 1140, y: 1210 }, { x: 1220, y: 1210 }, { x: 1300, y: 1210 }],
+        blue: [{ x: 420, y: 1118 }, { x: 300, y: 1118 }, { x: 540, y: 1118 }],
+        red:  [{ x: 1140, y: 1122 }, { x: 1220, y: 1122 }, { x: 1300, y: 1122 }],
       },
       erdtree: {
-        blue: [{ x: 640, y: 1062 }, { x: 540, y: 1062 }, { x: 760, y: 1032 }],
-        red:  [{ x: 1080, y: 955 }, { x: 1200, y: 955 }, { x: 1320, y: 955 }],
+        blue: [{ x: 440, y: 948 }, { x: 320, y: 948 }, { x: 580, y: 948 }],
+        red:  [{ x: 1080, y: 948 }, { x: 1200, y: 948 }, { x: 1320, y: 948 }],
       },
       village: {
         blue: [{ x: 480, y: 826 }, { x: 340, y: 855 }, { x: 640, y: 792 }],
@@ -319,8 +320,8 @@ export function resetMatchWorld(slots, mode, mapId, durationMin) {
         red:  [{ x: 1120, y: 1035 }, { x: 1200, y: 1035 }, { x: 1280, y: 1035 }],
       },
       farum: {
-        blue: [{ x: 420, y: 1000 }, { x: 300, y: 1000 }, { x: 580, y: 1000 }],
-        red:  [{ x: 1140, y: 1000 }, { x: 1260, y: 1000 }, { x: 1850, y: 1000 }],
+        blue: [{ x: 420, y: 1002 }, { x: 300, y: 1002 }, { x: 580, y: 1002 }],
+        red:  [{ x: 1140, y: 1002 }, { x: 1260, y: 1002 }, { x: 1850, y: 1002 }],
       },
     };
     const spots = presets[map.id] || presets.village;

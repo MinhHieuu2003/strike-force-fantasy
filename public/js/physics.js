@@ -8,7 +8,8 @@ import {
   WORLD_W, GRAVITY, HERO_HALF_W, HERO_STAND_H, HERO_CROUCH_H,
   HERO_HEAD_STAND, HERO_HEAD_CROUCH, HERO_HEAD_R,
 } from './constants.js';
-import { getMap, getPlatformYAt } from './maps.js';
+import { getMap, getPlatformYAt, getRideDragonState, isWindCurrentActive } from './maps.js';
+import { state } from './state.js';
 
 export function clamp(v, a, b) {
   return Math.max(a, Math.min(b, v));
@@ -288,6 +289,29 @@ export function stepHeroPhysics(h, dt, mapId, heroes, onVanguardSlam, onJumpPad,
   const prevY = h.y;
   const heroH = h.crouching ? HERO_CROUCH_H : HERO_STAND_H;
 
+  // --- RIDEABLE BLUE WIND DRAGON CARRY (Đảo Thiên Không!) ---
+  let carriedDragon = null;
+  if (h.ridingDragonId && map.rideDragons && map.rideDragons.length > 0) {
+    if (h.vy < -20 || h.dropThroughTimer > 0 || h.downed || h.leapActive || h.onLadder) {
+      h.ridingDragonId = null;
+    } else {
+      const drg = map.rideDragons.find(d => d.id === h.ridingDragonId);
+      if (drg) {
+        const prevDs = getRideDragonState(drg, Math.max(0, state.time - dt));
+        const curDs  = getRideDragonState(drg, state.time);
+        if (Math.abs(h.x - prevDs.x) <= prevDs.halfW + 16 && Math.abs(h.y - prevDs.topY) <= 32) {
+          h.x = clamp(h.x + (curDs.x - prevDs.x), minX, maxX);
+          h.y = curDs.topY;
+          carriedDragon = { drg, curDs };
+        } else {
+          h.ridingDragonId = null;
+        }
+      } else {
+        h.ridingDragonId = null;
+      }
+    }
+  }
+
   // --- LADDER CLIMBING MODE ---
   if (h.onLadder) {
     const lad = findTouchingLadder(h, mapId);
@@ -417,13 +441,30 @@ export function stepHeroPhysics(h, dt, mapId, heroes, onVanguardSlam, onJumpPad,
     h.runPhase += dt * (Math.abs(h.vx) * 0.056);
   }
 
-  // 2. Vertical gravity & movement
+  // 2. Vertical gravity, Swirling Wind Updraft Columns (natural wind-ladders!) & movement
+  let inWindUpdraft = false;
+  if (!h.downed && !h.leapActive && !h.crouching && h.dropThroughTimer <= 0 && h.ultFloatTimer <= 0 && h.swordDashTimer <= 0 && map.windCurrents) {
+    for (const wc of map.windCurrents) {
+      const str = isWindCurrentActive(wc, state.time);
+      if (str < 0.35) continue;
+      if (Math.abs(h.x - wc.x) <= wc.w * 0.56 && h.y >= wc.topY && h.y <= wc.botY + 14) {
+        const targetVy = (wc.liftVel || -610) * Math.min(1, str + 0.15);
+        h.vy += (targetVy - h.vy) * Math.min(1, dt * 8.5);
+        h.onGround = false;
+        h.ridingDragonId = null;
+        h.airJumpsLeft = 1;
+        inWindUpdraft = true;
+        break;
+      }
+    }
+  }
+
   if (h.ultFloatTimer > 0) {
     h.vy = ((prevY - 12) - h.y) * 2;
     h.onGround = false;
   } else if (h.swordDashTimer > 0) {
     h.vy = 0;
-  } else {
+  } else if (!inWindUpdraft) {
     h.vy += GRAVITY * dt;
   }
   h.y += h.vy * dt;
@@ -546,10 +587,31 @@ export function stepHeroPhysics(h, dt, mapId, heroes, onVanguardSlam, onJumpPad,
       h.y = bestSurfY;
       h.vy = 0;
       h.onGround = true;
+      h.ridingDragonId = null;
+    }
+
+    // C. RIDEABLE BLUE WIND DRAGONS ON ĐẢO THIÊN KHÔNG (Land & ride seamlessly on their dorsal spine!)
+    if (!bestPlat && map.rideDragons && map.rideDragons.length > 0 && h.vy >= 0) {
+      for (const drg of map.rideDragons) {
+        const ds = getRideDragonState(drg, state.time);
+        if (h.dropThroughTimer > 0 && ds.topY <= h.dropIgnoreY) continue;
+        if (Math.abs(h.x - ds.x) <= ds.halfW + 6) {
+          const ridingThis = carriedDragon && carriedDragon.drg === drg;
+          const landedOnBack = prevY <= ds.topY + 26 && h.y >= ds.topY - 6;
+          if (ridingThis || landedOnBack) {
+            h.y = ds.topY;
+            h.vy = 0;
+            h.onGround = true;
+            h.ridingDragonId = drg.id;
+            break;
+          }
+        }
+      }
     }
   } else {
-    // Jumping upward detaches cleanly from branching stair
+    // Jumping upward detaches cleanly from branching stair & wind dragon
     h.activeStair = null;
+    h.ridingDragonId = null;
   }
 
   // 6. BOTTOM FLOOR vs ENVIRONMENTAL INSTANT-DEATH HAZARDS (Liurnia Abyss & Altus Lava Caldera!)

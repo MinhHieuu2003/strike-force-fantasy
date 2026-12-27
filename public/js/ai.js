@@ -1,7 +1,7 @@
 // Autonomous Bot AI (v8 — Ladder Climbing, Hazard Gap Jumping & Updated v8 Vanguard/Mage/Archer/Cleric Skills!)
 
 import { CLASSES, HERO_SHOULDER_STAND, HERO_STAND_H, HERO_CROUCH_H, HERO_HALF_W, JUMP_VEL } from './constants.js';
-import { getMap, getPlatformYAt } from './maps.js';
+import { getMap, getPlatformYAt, getRideDragonState, isWindCurrentActive } from './maps.js';
 import { state } from './state.js';
 import { clamp, hasLowCeilingAbove, findTouchingLadder, findBranchStairToEnter } from './physics.js';
 import {
@@ -15,6 +15,17 @@ function hasSolidAhead(x, y, mapId) {
     if (x >= p.x1 && x <= p.x2) {
       const sy = getPlatformYAt(p, x);
       if (Math.abs(sy - y) < 85) return true;
+    }
+  }
+  if (map.rideDragons) {
+    for (const d of map.rideDragons) {
+      const ds = getRideDragonState(d, state.time);
+      if (Math.abs(x - ds.x) <= ds.halfW + 14 && Math.abs(ds.topY - y) < 80) return true;
+    }
+  }
+  if (map.windCurrents) {
+    for (const wc of map.windCurrents) {
+      if (isWindCurrentActive(wc, state.time) >= 0.4 && Math.abs(x - wc.x) <= wc.w * 0.65 && y >= wc.topY && y <= wc.botY + 30) return true;
     }
   }
   if (!map.hasBottomVoid) {
@@ -83,13 +94,43 @@ export function updateBotAI(h, dt) {
     }
   }
 
-  // Smart Vertical Ladder Seeking: if target is on a higher/lower floor, walk toward the nearest reachable painted ladder!
+  // Smart Vertical Navigation: seek active Wind Updraft Columns, Rideable Blue Wind Dragons, or Painted Ladders!
   const map = getMap(state.activeMapId);
-  if (Math.abs(dy) > 125 && map.ladders && map.ladders.length > 0 && Math.abs(moveTargetX - nearestEnemy.x) <= 40) {
-    const usableLad = map.ladders
-      .filter(l => (dy < -125 && Math.abs(h.y - l.botY) < 95) || (dy > 125 && Math.abs(h.y - l.topY) < 95))
-      .sort((a, b) => Math.abs(a.x - h.x) - Math.abs(b.x - h.x))[0];
-    if (usableLad) moveTargetX = usableLad.x;
+  if (Math.abs(dy) > 125 && Math.abs(moveTargetX - nearestEnemy.x) <= 40) {
+    if (dy < -125) {
+      let bestNavX = null, bestNavDist = 640;
+      if (map.windCurrents) {
+        for (const wc of map.windCurrents) {
+          if (isWindCurrentActive(wc, state.time) >= 0.45 && h.y >= wc.topY + 40 && h.y <= wc.botY + 50) {
+            const d = Math.abs(wc.x - h.x);
+            if (d < bestNavDist) { bestNavDist = d; bestNavX = wc.x; }
+          }
+        }
+      }
+      if (map.rideDragons) {
+        for (const drg of map.rideDragons) {
+          const ds = getRideDragonState(drg, state.time);
+          if (Math.abs(ds.topY - h.y) < 155) {
+            const d = Math.abs(ds.x - h.x);
+            if (d < bestNavDist) { bestNavDist = d; bestNavX = ds.x; }
+          }
+        }
+      }
+      if (map.ladders) {
+        for (const l of map.ladders) {
+          if (Math.abs(h.y - l.botY) < 95) {
+            const d = Math.abs(l.x - h.x);
+            if (d < bestNavDist) { bestNavDist = d; bestNavX = l.x; }
+          }
+        }
+      }
+      if (bestNavX !== null) moveTargetX = bestNavX;
+    } else if (map.ladders && map.ladders.length > 0) {
+      const usableLad = map.ladders
+        .filter(l => Math.abs(h.y - l.topY) < 95)
+        .sort((a, b) => Math.abs(a.x - h.x) - Math.abs(b.x - h.x))[0];
+      if (usableLad) moveTargetX = usableLad.x;
+    }
   }
 
   // Handle Vanguard Spear Hold-R Charging

@@ -15,15 +15,15 @@ export const MAP_LIST = [
     id: 'liurnia',
     name: 'Học Viện Sương Mù',
     icon: '🏰',
-    tag: 'Thánh đường Gothic • Thang leo & Vực sương chết',
+    tag: 'Thánh đường Gothic 3 tầng • Thang sắt, cột gió sương mù & Vực chết',
     img: './assets/maps/liurnia.jpg',
-    previewGrad: 'linear-gradient(135deg, #1e1b4b 0%, #475569 58%, #f59e0b 100%)',
+    previewGrad: 'linear-gradient(135deg, #1e1b4b 0%, #475569 58%, #38bdf8 100%)',
   },
   {
     id: 'erdtree',
     name: 'Thánh Địa Cây Thần',
     icon: '🌳',
-    tag: 'Đại thụ Hoàng Kim • Đền cổ 3 tầng & Thang gỗ',
+    tag: 'Đại thụ Hoàng Kim • Đền cẩm thạch 3 tầng, rễ cổ thụ & Thang gỗ',
     img: './assets/maps/erdtree.jpg',
     previewGrad: 'linear-gradient(135deg, #065f46 0%, #10b981 48%, #fde047 100%)',
   },
@@ -31,7 +31,7 @@ export const MAP_LIST = [
     id: 'altus',
     name: 'Cao Nguyên Hoàng Kim',
     icon: '🌋',
-    tag: 'Pháo đài dung nham • Boong-ke & Hố lửa chết',
+    tag: 'Pháo đài hoàng hôn 3 tầng • Cầu gãy, đảo bazan & Hố dung nham',
     img: './assets/maps/altus.jpg',
     previewGrad: 'linear-gradient(135deg, #7c2d12 0%, #ea580c 52%, #fde047 100%)',
   },
@@ -47,7 +47,7 @@ export const MAP_LIST = [
     id: 'farum',
     name: 'Đảo Thiên Không',
     icon: '🌪️',
-    tag: 'Đảo đá lơ lửng giữa trời • Vực không trung & Sấm sét cổ long',
+    tag: 'Đảo đá lơ lửng • Cột gió trời, cưỡi 2 Rồng Gió Xanh & Sấm sét',
     img: './assets/maps/farum.jpg',
     previewGrad: 'linear-gradient(135deg, #451a03 0%, #b45309 50%, #fde68a 100%)',
   },
@@ -150,235 +150,175 @@ export const MAPS = {
   },
 
   // =========================================================================
-  // MAP 2: Học Viện Sương Mù (liurnia.jpg — FULL BOTTOM ABYSS VOID!)
+  // MAP 2: Học Viện Sương Mù (liurnia.jpg — 1:1 Pixel-Synced 3-Tier Gothic Viaducts + Arcane Mist Wind Columns!)
   // =========================================================================
   liurnia: {
     id: 'liurnia',
     name: 'Học Viện Sương Mù',
     biome: 'liurnia',
     img: './assets/maps/liurnia.jpg',
-    bounds: { minX: 40, maxX: 2360 },
-    groundY: 1275, // Death line in the twilight abyss mist!
+    bounds: { minX: 48, maxX: 2352 },
+    groundY: 1315, // Lethal moonlit abyss mist!
     hasBottomVoid: true,
     lavaPit: null,
     spawnWalls: [],
-    spawnBlue: { xMin: 80,   xMax: 240,  y: 1122 },
-    spawnRed:  { xMin: 2160, xMax: 2320, y: 1122 },
+    spawnBlue: { xMin: 150,  xMax: 440,  y: 1020 },
+    spawnRed:  { xMin: 1960, xMax: 2250, y: 1020 },
     platforms: [
-      // TIER 1: Bottom Stone Viaducts over Bottomless Abyss (2 symmetrical chasm gaps: 858..942 & 1458..1542)
-      { x1: 20,   y1: 1122, x2: 858,  y2: 1122, thickness: 32 },
-      { x1: 942,  y1: 1122, x2: 1458, y2: 1122, thickness: 32 },
-      { x1: 1542, y1: 1122, x2: 2380, y2: 1122, thickness: 32 },
+      // TIER 1: Three Floating Gothic Stone Arch Islands over Abyss (exact walkable stone floor y=1020!)
+      { x1: 80,   y1: 1020, x2: 794,  y2: 1020, thickness: 36 },
+      { x1: 906,  y1: 1020, x2: 1494, y2: 1020, thickness: 36 },
+      { x1: 1606, y1: 1020, x2: 2320, y2: 1020, thickness: 36 },
 
-      // TIER 2: 100% SOLID Outer Balconies, Sloped Ramps & Gothic Viaduct (use painted Ladders to climb between tiers!)
-      { x1: 20,   y1: 716,  x2: 225,  y2: 716,  thickness: 28 },
-      { x1: 225,  y1: 716,  x2: 435,  y2: 815,  thickness: 28 },
-      { x1: 435,  y1: 815,  x2: 1965, y2: 815,  thickness: 28 },
-      { x1: 1965, y1: 815,  x2: 2175, y2: 716,  thickness: 28 },
-      { x1: 2175, y1: 716,  x2: 2380, y2: 716,  thickness: 28 },
+      // TIER 2: Three Mid Floating Gothic Stone Galleries (exact walkable stone floor y=684!)
+      { x1: 175,  y1: 684,  x2: 814,  y2: 684,  thickness: 32, oneWay: true },
+      { x1: 950,  y1: 684,  x2: 1450, y2: 684,  thickness: 32, oneWay: true },
+      { x1: 1586, y1: 684,  x2: 2225, y2: 684,  thickness: 32, oneWay: true },
 
-      // TIER 3: 100% SOLID High Gothic Observatory & Flanking Stone Arches (NO jumping up from underneath!)
-      { x1: 790,  y1: 615,  x2: 985,  y2: 515,  thickness: 34 },
-      { x1: 985,  y1: 515,  x2: 1415, y2: 515,  thickness: 32 },
-      { x1: 1415, y1: 515,  x2: 1610, y2: 615,  thickness: 34 },
-
-      // 100% SOLID Gothic Peaked Cathedral Hall Roofs (Jump in from Outer Ramp corner OR Tier 3 Stone Arch corner!)
-      { x1: 452,  y1: 606,  x2: 472,  y2: 598,  thickness: 20, ceilY: 606, roof: true },
-      { x1: 472,  y1: 598,  x2: 616,  y2: 392,  thickness: 22, ceilY: 598, roof: true },
-      { x1: 616,  y1: 392,  x2: 636,  y2: 392,  thickness: 22, ceilY: 598, roof: true },
-      { x1: 636,  y1: 392,  x2: 788,  y2: 598,  thickness: 22, ceilY: 598, roof: true },
-
-      { x1: 1612, y1: 598,  x2: 1764, y2: 392,  thickness: 22, ceilY: 598, roof: true },
-      { x1: 1764, y1: 392,  x2: 1784, y2: 392,  thickness: 22, ceilY: 598, roof: true },
-      { x1: 1784, y1: 392,  x2: 1928, y2: 598,  thickness: 22, ceilY: 598, roof: true },
-      { x1: 1928, y1: 598,  x2: 1948, y2: 606,  thickness: 20, ceilY: 606, roof: true },
+      // TIER 3: High Gothic Star-Observatory Arch Bridge (exact walkable stone floor y=344!)
+      { x1: 708,  y1: 344,  x2: 1692, y2: 344,  thickness: 34, oneWay: true },
     ],
-    // Exact Painted Vertical Ladders (Left Library, Center Hanging, Right Library!)
+    // 3 Exact Painted Dark-Iron Vertical Ladders (Left, Center, Right!)
     ladders: [
-      { x: 583,  w: 50, topY: 815, botY: 1122, style: 'painted' },
-      { x: 1200, w: 52, topY: 515, botY: 815,  style: 'painted' },
-      { x: 1817, w: 50, topY: 815, botY: 1122, style: 'painted' },
+      { x: 560,  w: 52, topY: 684, botY: 1020, style: 'painted' },
+      { x: 1200, w: 54, topY: 344, botY: 684,  style: 'painted' },
+      { x: 1840, w: 52, topY: 684, botY: 1020, style: 'painted' },
     ],
-    // Exact Painted Waist-High Stone Parapets on Tier 1 Center & Tier 3 Observatory
+    // 4 Exact Painted Waist-High Carved Stone Parapets
     covers: [
-      { x: 1054, y: 1084, w: 98,  h: 38 },
-      { x: 1248, y: 1084, w: 98,  h: 38 },
-      { x: 1044, y: 477,  w: 104, h: 38 },
-      { x: 1252, y: 477,  w: 104, h: 38 },
+      { x: 1020, y: 976, w: 112, h: 44 },
+      { x: 1268, y: 976, w: 112, h: 44 },
+      { x: 932,  y: 300, w: 110, h: 44 },
+      { x: 1358, y: 300, w: 110, h: 44 },
+    ],
+    // Arcane Abyss Mist Wind Columns acting like natural magical ladders in the open chasms + dynamic alternating upper drafts!
+    windCurrents: [
+      { x: 862,  w: 86, topY: 615, botY: 1210, liftVel: -610, color: '#67e8f9' },
+      { x: 1538, w: 86, topY: 615, botY: 1210, liftVel: -610, color: '#67e8f9' },
+      { x: 642,  w: 82, topY: 295, botY: 680,  liftVel: -620, color: '#7dd3fc', cyclePeriod: 18, cycleOn: 11, cyclePhase: 0 },
+      { x: 1758, w: 82, topY: 295, botY: 680,  liftVel: -620, color: '#7dd3fc', cyclePeriod: 18, cycleOn: 11, cyclePhase: 9 },
     ],
     jumpPads: [],
     lights: [
-      { x: 1006, y: 444, color: '#38bdf8', r: 105, kind: 'brazier' },
-      { x: 1394, y: 444, color: '#38bdf8', r: 105, kind: 'brazier' },
-      { x: 166,  y: 922, color: '#67e8f9', r: 78,  kind: 'lantern' },
-      { x: 484,  y: 962, color: '#67e8f9', r: 70,  kind: 'lantern' },
-      { x: 706,  y: 962, color: '#fde68a', r: 70,  kind: 'lantern' },
-      { x: 634,  y: 610, color: '#67e8f9', r: 76,  kind: 'lantern' },
-      { x: 1766, y: 610, color: '#67e8f9', r: 76,  kind: 'lantern' },
-      { x: 1694, y: 962, color: '#fde68a', r: 70,  kind: 'lantern' },
-      { x: 1916, y: 962, color: '#67e8f9', r: 70,  kind: 'lantern' },
-      { x: 2234, y: 922, color: '#67e8f9', r: 78,  kind: 'lantern' },
+      { x: 758,  y: 242, color: '#38bdf8', r: 125, kind: 'brazier' },
+      { x: 1642, y: 242, color: '#38bdf8', r: 125, kind: 'brazier' },
     ],
-    pickupLeft:  [{ x: 660, y: 782 }, { x: 460, y: 1088 }, { x: 1080, y: 1088 }, { x: 1120, y: 482 }],
-    pickupRight: [{ x: 1740, y: 782 }, { x: 1940, y: 1088 }, { x: 1320, y: 1088 }, { x: 1280, y: 482 }],
+    pickupLeft:  [{ x: 420, y: 648 }, { x: 350, y: 984 }, { x: 1120, y: 984 }, { x: 1080, y: 308 }],
+    pickupRight: [{ x: 1980, y: 648 }, { x: 2050, y: 984 }, { x: 1280, y: 984 }, { x: 1320, y: 308 }],
   },
 
   // =========================================================================
-  // MAP 3: Thánh Địa Cây Thần (erdtree.jpg — Tightened Bottom Cobblestone Lane + Branching Stairs!)
+  // MAP 3: Thánh Địa Cây Thần (erdtree.jpg — 1:1 Pixel-Synced 3-Tier Sunlit Marble Sanctuary!)
   // =========================================================================
   erdtree: {
     id: 'erdtree',
     name: 'Thánh Địa Cây Thần',
     biome: 'erdtree',
     img: './assets/maps/erdtree.jpg',
-    bounds: { minX: 115, maxX: 2285 },
-    groundY: 1238, // Exact center of bottom cobblestone path flush with archways, ladder & stair feet!
+    bounds: { minX: 48, maxX: 2352 },
+    groundY: 1234, // Exact continuous sunlit golden-marble flagstone courtyard!
     hasBottomVoid: false,
     lavaPit: null,
     spawnWalls: [],
-    spawnBlue: { xMin: 135,  xMax: 295,  y: 1238 },
-    spawnRed:  { xMin: 2105, xMax: 2265, y: 1238 },
+    spawnBlue: { xMin: 120,  xMax: 380,  y: 1234 },
+    spawnRed:  { xMin: 2020, xMax: 2280, y: 1234 },
     platforms: [
-      // Outer Vault Roofs (100% SOLID — cleanly meet Vault-to-Temple stairs at x=315 & x=2085 with zero wedge overlap!)
-      { x1: 110,  y1: 898,  x2: 320,  y2: 898,  thickness: 30 },
-      { x1: 2080, y1: 898,  x2: 2290, y2: 898,  thickness: 30 },
+      // TIER 1: Three Flat Marble Garden Terraces (exact walkable top marble surface y=948!)
+      { x1: 152,  y1: 948,  x2: 724,  y2: 948,  thickness: 32, oneWay: true },
+      { x1: 892,  y1: 948,  x2: 1508, y2: 948,  thickness: 32, oneWay: true },
+      { x1: 1676, y1: 948,  x2: 2248, y2: 948,  thickness: 32, oneWay: true },
 
-      // 100% SOLID Low Landings + Branching Stone Stairs (A/D passes ground floor; W climbs UP; S descends DOWN!)
-      { x1: 495,  y1: 1062, x2: 700,  y2: 1062, thickness: 26 },
-      { x1: 540,  y1: 1062, x2: 795,  y2: 1238, thickness: 22, oneWay: true, branchStair: true },
-      { x1: 1700, y1: 1062, x2: 1905, y2: 1062, thickness: 26 },
-      { x1: 1605, y1: 1238, x2: 1860, y2: 1062, thickness: 22, oneWay: true, branchStair: true },
+      // TIER 2: Twin Pillared Marble Sanctuary Balconies (exact walkable marble deck y=668!)
+      { x1: 390,  y1: 668,  x2: 940,  y2: 668,  thickness: 32, oneWay: true },
+      { x1: 1460, y1: 668,  x2: 2010, y2: 668,  thickness: 32, oneWay: true },
 
-      // TIER 1: 100% SOLID Central Platform & Sloped Tree-Root Bridges
-      { x1: 700,  y1: 1062, x2: 910,  y2: 955,  thickness: 28 },
-      { x1: 910,  y1: 955,  x2: 1490, y2: 955,  thickness: 28 },
-      { x1: 1490, y1: 955,  x2: 1700, y2: 1062, thickness: 28 },
-
-      // TIER 2: 100% SOLID Flanking Marble Temples & Vault-to-Temple Stairs
-      { x1: 315,  y1: 898,  x2: 495,  y2: 740,  thickness: 26 },
-      { x1: 495,  y1: 740,  x2: 810,  y2: 740,  thickness: 28 },
-      { x1: 1590, y1: 740,  x2: 1905, y2: 740,  thickness: 28 },
-      { x1: 1905, y1: 740,  x2: 2085, y2: 898,  thickness: 26 },
-
-      // TIER 3: 100% SOLID Central Sacred Golden Altar & Upper Root Bridges
-      { x1: 810,  y1: 740,  x2: 990,  y2: 632,  thickness: 28 },
-      { x1: 990,  y1: 632,  x2: 1410, y2: 632,  thickness: 30 },
-      { x1: 1410, y1: 632,  x2: 1590, y2: 740,  thickness: 28 },
-
-      // 100% SOLID Mossy Marble Temple Roofs (Solid entablature underside ceilY=502 — jump in from Upper Root Bridge / Altar!)
-      { x1: 345,  y1: 472,  x2: 418,  y2: 424,  thickness: 32, ceilY: 502, roof: true },
-      { x1: 418,  y1: 424,  x2: 682,  y2: 424,  thickness: 32, ceilY: 502, roof: true },
-      { x1: 682,  y1: 424,  x2: 755,  y2: 472,  thickness: 32, ceilY: 502, roof: true },
-
-      { x1: 1645, y1: 472,  x2: 1718, y2: 424,  thickness: 32, ceilY: 502, roof: true },
-      { x1: 1718, y1: 424,  x2: 1982, y2: 424,  thickness: 32, ceilY: 502, roof: true },
-      { x1: 1982, y1: 424,  x2: 2055, y2: 472,  thickness: 32, ceilY: 502, roof: true },
+      // TIER 3: Grand Twin-Brazier Golden Erdtree Altar Bridge (exact walkable top y=396!)
+      { x1: 738,  y1: 396,  x2: 1662, y2: 396,  thickness: 34, oneWay: true },
     ],
-    // Exact Painted Wooden Ladders!
+    // 3 Exact Painted Vertical Wooden Ladders (Ground -> Tier 1)!
     ladders: [
-      { x: 1200, w: 50, topY: 955, botY: 1238, style: 'painted' },
-      { x: 640,  w: 50, topY: 740, botY: 1062, style: 'painted' },
-      { x: 1760, w: 50, topY: 740, botY: 1062, style: 'painted' },
-      { x: 1322, w: 50, topY: 632, botY: 955,  style: 'painted' },
+      { x: 558,  w: 54, topY: 948, botY: 1234, style: 'painted' },
+      { x: 1200, w: 54, topY: 948, botY: 1234, style: 'painted' },
+      { x: 1842, w: 54, topY: 948, botY: 1234, style: 'painted' },
     ],
-    // Exact Painted Waist-High Wood Barricades & Central Altar Stone
+    // Exact Painted Waist-High Marble Barricades & Central Golden Altar Stone
     covers: [
-      { x: 825,  y: 1200, w: 140, h: 38 },
-      { x: 1435, y: 1200, w: 140, h: 38 },
-      { x: 1138, y: 594,  w: 124, h: 38 },
+      { x: 680,  y: 1188, w: 252, h: 46 },
+      { x: 1468, y: 1188, w: 252, h: 46 },
+      { x: 1102, y: 350,  w: 196, h: 46 },
     ],
-    jumpPads: [],
+    // Golden Sanctuary Updraft Pads connecting Tier 1 -> Tier 2 -> Tier 3 fluidly for all 6 classes!
+    jumpPads: [
+      { x: 665,  y: 948, vy: -940 },
+      { x: 1735, y: 948, vy: -940 },
+      { x: 880,  y: 668, vy: -940 },
+      { x: 1520, y: 668, vy: -940 },
+    ],
     lights: [
-      { x: 1088, y: 575,  color: '#fbbf24', r: 108, kind: 'brazier' },
-      { x: 1312, y: 575,  color: '#fbbf24', r: 108, kind: 'brazier' },
-      { x: 266,  y: 1022, color: '#fde68a', r: 80,  kind: 'lantern' },
-      { x: 568,  y: 560,  color: '#fde68a', r: 82,  kind: 'lantern' },
-      { x: 1832, y: 560,  color: '#fde68a', r: 82,  kind: 'lantern' },
-      { x: 2134, y: 1022, color: '#fde68a', r: 80,  kind: 'lantern' },
+      { x: 806,  y: 306, color: '#fbbf24', r: 130, kind: 'brazier' },
+      { x: 1594, y: 306, color: '#fbbf24', r: 130, kind: 'brazier' },
     ],
-    pickupLeft:  [{ x: 640, y: 706 }, { x: 1050, y: 922 }, { x: 680, y: 1204 }, { x: 1090, y: 598 }],
-    pickupRight: [{ x: 1760, y: 706 }, { x: 1350, y: 922 }, { x: 1720, y: 1204 }, { x: 1310, y: 598 }],
+    pickupLeft:  [{ x: 420, y: 912 }, { x: 650, y: 632 }, { x: 800, y: 1198 }, { x: 1020, y: 360 }],
+    pickupRight: [{ x: 1980, y: 912 }, { x: 1750, y: 632 }, { x: 1600, y: 1198 }, { x: 1380, y: 360 }],
   },
 
   // =========================================================================
-  // MAP 4: Cao Nguyên Hoàng Kim (altus.jpg — Tightened Castle Courtyard Bounds & Bunker Floor!)
+  // MAP 4: Cao Nguyên Hoàng Kim (altus.jpg — 1:1 Pixel-Synced 3-Tier Volcanic Fortress & Molten Lava Pit!)
   // =========================================================================
   altus: {
     id: 'altus',
     name: 'Cao Nguyên Hoàng Kim',
     biome: 'altus',
     img: './assets/maps/altus.jpg',
-    bounds: { minX: 220, maxX: 2180 }, // Bounded tightly inside the stone castle fortress walls!
-    groundY: 1198, // Exact level of bunker doorway floors & basalt shore walkways!
+    bounds: { minX: 48, maxX: 2352 },
+    groundY: 1118, // Exact flat basalt stone shores flanking the molten lava pit!
     hasBottomVoid: false,
-    lavaPit: { x1: 815, x2: 1585, deathY: 1265 }, // Falling into lava gap = INSTANT DEATH!
+    lavaPit: { x1: 850, x2: 1550, deathY: 1245 }, // Falling into lava chasm = INSTANT DEATH!
     spawnWalls: [],
-    spawnBlue: { xMin: 315,  xMax: 445,  y: 1198 },
-    spawnRed:  { xMin: 1955, xMax: 2085, y: 1198 },
+    spawnBlue: { xMin: 110,  xMax: 410,  y: 1118 },
+    spawnRed:  { xMin: 1990, xMax: 2290, y: 1118 },
     platforms: [
-      // Central Obsidian Stepping Island safely sitting in the middle of the Lava Pit!
-      { x1: 1055, y1: 1210, x2: 1345, y2: 1210, thickness: 48 },
+      // Central Obsidian Stepping Island safely floating in the middle of the Molten Lava Pit!
+      { x1: 1002, y1: 1122, x2: 1398, y2: 1122, thickness: 48 },
 
-      // Ground-Level Outer Wooden Crate Steps (outside bunker wall: 1198 -> 1110 -> outer corner of Bunker Roof 1005!)
-      { x1: 220,  y1: 1110, x2: 295,  y2: 1110, thickness: 18, oneWay: true },
-      { x1: 2105, y1: 1110, x2: 2180, y2: 1110, thickness: 18, oneWay: true },
+      // TIER 1: Wooden Battlement Decks & Split Lava-Crossing Bridges (clean center gap 1124..1276!)
+      { x1: 175,  y1: 842,  x2: 1124, y2: 842,  thickness: 30, oneWay: true },
+      { x1: 1276, y1: 842,  x2: 2225, y2: 842,  thickness: 30, oneWay: true },
 
-      // 100% SOLID Left & Right Stone Bunker Roofs (climb via painted Ladders OR jump from outer crates!)
-      { x1: 295,  y1: 1005, x2: 635,  y2: 1005, thickness: 30 },
-      { x1: 1765, y1: 1005, x2: 2105, y2: 1005, thickness: 30 },
+      // TIER 2: Twin Chain-Suspended Golden Citadel Watch-Balconies (exact floor y=572!)
+      { x1: 416,  y1: 572,  x2: 930,  y2: 572,  thickness: 30, oneWay: true },
+      { x1: 1470, y1: 572,  x2: 1984, y2: 572,  thickness: 30, oneWay: true },
 
-      // TIER 1: 100% SOLID Wooden Siege Ramps & Split Lava-Crossing Bridge (center drop gap 1142..1258!)
-      { x1: 635,  y1: 1005, x2: 842,  y2: 895,  thickness: 26 },
-      { x1: 842,  y1: 895,  x2: 1142, y2: 895,  thickness: 30 },
-      { x1: 1258, y1: 895,  x2: 1558, y2: 895,  thickness: 30 },
-      { x1: 1558, y1: 895,  x2: 1765, y2: 1005, thickness: 26 },
-
-      // TIER 2: 100% SOLID Twin Timber Watchtower Platforms (climb via painted Ladders!)
-      { x1: 365,  y1: 720,  x2: 685,  y2: 720,  thickness: 28 },
-      { x1: 1715, y1: 720,  x2: 2035, y2: 720,  thickness: 28 },
-
-      // TIER 3: 100% SOLID High Golden Citadel Arch Bridge & Chained Side Arches
-      { x1: 685,  y1: 720,  x2: 922,  y2: 595,  thickness: 30 },
-      { x1: 922,  y1: 595,  x2: 1478, y2: 595,  thickness: 32 },
-      { x1: 1478, y1: 595,  x2: 1715, y2: 720,  thickness: 30 },
-
-      // 100% SOLID Wooden Shingle Watchtower Roofs (Solid beam underside ceilY=584 — jump in from Chained Arch or outer corner!)
-      { x1: 356,  y1: 568,  x2: 505,  y2: 452,  thickness: 20, ceilY: 584, roof: true },
-      { x1: 505,  y1: 452,  x2: 528,  y2: 452,  thickness: 20, ceilY: 584, roof: true },
-      { x1: 528,  y1: 452,  x2: 676,  y2: 568,  thickness: 20, ceilY: 584, roof: true },
-
-      { x1: 1724, y1: 568,  x2: 1872, y2: 452,  thickness: 20, ceilY: 584, roof: true },
-      { x1: 1872, y1: 452,  x2: 1895, y2: 452,  thickness: 20, ceilY: 584, roof: true },
-      { x1: 1895, y1: 452,  x2: 2044, y2: 568,  thickness: 20, ceilY: 584, roof: true },
+      // TIER 3: High Golden Citadel Twin-Brazier Crown Bridge (exact floor y=294!)
+      { x1: 770,  y1: 294,  x2: 1630, y2: 294,  thickness: 34, oneWay: true },
     ],
-    // Exact Painted Vertical Wooden Ladders (5 ladders!)
+    // 2 Exact Painted Vertical Wooden Ladders connecting Basalt Shores -> Tier 1!
     ladders: [
-      { x: 524,  w: 50, topY: 1005, botY: 1198, style: 'painted' },
-      { x: 482,  w: 50, topY: 720,  botY: 1005, style: 'painted' },
-      { x: 1428, w: 50, topY: 595,  botY: 895,  style: 'painted' },
-      { x: 1876, w: 50, topY: 1005, botY: 1198, style: 'painted' },
-      { x: 1918, w: 50, topY: 720,  botY: 1005, style: 'painted' },
+      { x: 506,  w: 54, topY: 842, botY: 1118, style: 'painted' },
+      { x: 1894, w: 54, topY: 842, botY: 1118, style: 'painted' },
     ],
-    // Exact Painted Waist-High Covers (Obsidian Island, Bridge Crates, Citadel Battlements!)
+    // 6 Exact Painted Waist-High Carved Stone Cover Crates (Obsidian Island & Basalt Shores)
     covers: [
-      { x: 1085, y: 1172, w: 92,  h: 38 },
-      { x: 1223, y: 1172, w: 92,  h: 38 },
-      { x: 1030, y: 857,  w: 86,  h: 38 },
-      { x: 1284, y: 857,  w: 86,  h: 38 },
-      { x: 1045, y: 557,  w: 125, h: 38 },
-      { x: 1230, y: 557,  w: 125, h: 38 },
+      { x: 292,  y: 1074, w: 68, h: 44 },
+      { x: 608,  y: 1072, w: 72, h: 46 },
+      { x: 1068, y: 1078, w: 68, h: 44 },
+      { x: 1264, y: 1078, w: 68, h: 44 },
+      { x: 1720, y: 1072, w: 72, h: 46 },
+      { x: 2040, y: 1074, w: 68, h: 44 },
     ],
-    jumpPads: [],
+    // Thermal Volcanic Updraft Pads connecting Tier 1 -> Tier 2 -> High Crown Bridge!
+    jumpPads: [
+      { x: 890,  y: 842, vy: -935 },
+      { x: 1510, y: 842, vy: -935 },
+      { x: 878,  y: 572, vy: -945 },
+      { x: 1522, y: 572, vy: -945 },
+    ],
     lights: [
-      { x: 980,  y: 556,  color: '#fb923c', r: 115, kind: 'brazier' },
-      { x: 1422, y: 556,  color: '#fb923c', r: 115, kind: 'brazier' },
-      { x: 454,  y: 1085, color: '#fde68a', r: 78,  kind: 'lantern' },
-      { x: 662,  y: 616,  color: '#fde68a', r: 72,  kind: 'lantern' },
-      { x: 1738, y: 616,  color: '#fde68a', r: 72,  kind: 'lantern' },
-      { x: 1946, y: 1085, color: '#fde68a', r: 78,  kind: 'lantern' },
+      { x: 816,  y: 176, color: '#fb923c', r: 132, kind: 'brazier' },
+      { x: 1584, y: 176, color: '#fb923c', r: 132, kind: 'brazier' },
     ],
-    pickupLeft:  [{ x: 520, y: 686 }, { x: 970, y: 862 }, { x: 460, y: 972 }, { x: 1120, y: 562 }],
-    pickupRight: [{ x: 1880, y: 686 }, { x: 1430, y: 862 }, { x: 1940, y: 972 }, { x: 1280, y: 562 }],
+    pickupLeft:  [{ x: 660, y: 536 }, { x: 800, y: 806 }, { x: 380, y: 1082 }, { x: 1080, y: 258 }],
+    pickupRight: [{ x: 1740, y: 536 }, { x: 1600, y: 806 }, { x: 2020, y: 1082 }, { x: 1320, y: 258 }],
   },
 
   // =========================================================================
@@ -463,7 +403,7 @@ export const MAPS = {
   },
 
   // =========================================================================
-  // MAP 6: Đảo Thiên Không (farum.jpg — Floating Sky Islands over Eternal Storm Abyss + Random Dragon Lightning!)
+  // MAP 6: Đảo Thiên Không (farum.jpg — Floating Sky Islands + Sky Wind Columns + 2 Rideable Blue Wind Dragons!)
   // =========================================================================
   farum: {
     id: 'farum',
@@ -475,43 +415,52 @@ export const MAPS = {
     hasBottomVoid: true,
     lavaPit: null,
     spawnWalls: [],
-    spawnBlue: { xMin: 230,  xMax: 520,  y: 1000 },
-    spawnRed:  { xMin: 1880, xMax: 2170, y: 1000 },
+    spawnBlue: { xMin: 230,  xMax: 520,  y: 1002 },
+    spawnRed:  { xMin: 1880, xMax: 2170, y: 1002 },
     platforms: [
-      // TIER 1: Three Symmetrical Floating Crumbled Temple Islands (150px jump chasms between islands!)
-      { x1: 162,  y1: 1000, x2: 762,  y2: 1000, thickness: 38 },
-      { x1: 912,  y1: 1000, x2: 1488, y2: 1000, thickness: 38 },
-      { x1: 1638, y1: 1000, x2: 2238, y2: 1000, thickness: 38 },
+      // TIER 1: Three Symmetrical Floating Crumbled Temple Islands (exact walkable top y=1002!)
+      { x1: 162,  y1: 1002, x2: 762,  y2: 1002, thickness: 38 },
+      { x1: 912,  y1: 1002, x2: 1488, y2: 1002, thickness: 38 },
+      { x1: 1638, y1: 1002, x2: 2238, y2: 1002, thickness: 38 },
 
-      // Outer Floating Stone Stepping Slabs (effortless 196px vertical hop from Lower Islands -> Mid Slabs!)
-      { x1: 158,  y1: 804,  x2: 356,  y2: 804,  thickness: 26, oneWay: true },
-      { x1: 2044, y1: 804,  x2: 2242, y2: 804,  thickness: 26, oneWay: true },
+      // Outer Floating Stone Stepping Slabs (exact top y=806!)
+      { x1: 158,  y1: 806,  x2: 356,  y2: 806,  thickness: 26, oneWay: true },
+      { x1: 2044, y1: 806,  x2: 2242, y2: 806,  thickness: 26, oneWay: true },
 
-      // TIER 2: Symmetrical Floating Carved Marble Bridges hovering above the sky chasms (jump up OR double-tap S down!)
-      { x1: 464,  y1: 698,  x2: 906,  y2: 698,  thickness: 32, oneWay: true },
-      { x1: 1494, y1: 698,  x2: 1936, y2: 698,  thickness: 32, oneWay: true },
+      // TIER 2: Twin Mid Floating Carved Marble Bridges (exact top y=702!)
+      { x1: 464,  y1: 702,  x2: 906,  y2: 702,  thickness: 32, oneWay: true },
+      { x1: 1494, y1: 702,  x2: 1936, y2: 702,  thickness: 32, oneWay: true },
 
-      // TIER 3: High Floating Ancient Dragon Shrine Bridge floating in the center of the Eternal Tornado!
-      { x1: 808,  y1: 418,  x2: 1592, y2: 418,  thickness: 34, oneWay: true },
+      // TIER 3: High Floating Ancient Dragon Shrine Bridge floating in the center of the Eternal Tornado (exact top y=420!)
+      { x1: 808,  y1: 420,  x2: 1592, y2: 420,  thickness: 34, oneWay: true },
     ],
     ladders: [],
     // Exact Painted Waist-High Carved Stone Parapets on Center Floating Altar
     covers: [
-      { x: 948,  y: 958, w: 186, h: 42 },
-      { x: 1266, y: 958, w: 186, h: 42 },
+      { x: 948,  y: 958, w: 186, h: 44 },
+      { x: 1266, y: 958, w: 186, h: 44 },
     ],
-    // 2 Swirling Golden Storm-Wind Updraft Pads launching heroes up from Mid Floating Slabs onto the Upper Dragon Shrine!
-    jumpPads: [
-      { x: 848,  y: 698, vy: -960 },
-      { x: 1552, y: 698, vy: -960 },
+    // Golden Storm Wind Columns acting like natural sky ladders in open gaps & tornado core + alternating outer gusts!
+    windCurrents: [
+      { x: 942,  w: 84, topY: 645, botY: 1185, liftVel: -620, color: '#fde047' },
+      { x: 1458, w: 84, topY: 645, botY: 1185, liftVel: -620, color: '#fde047' },
+      { x: 1200, w: 96, topY: 372, botY: 988,  liftVel: -650, color: '#fbbf24' },
+      { x: 408,  w: 82, topY: 645, botY: 992,  liftVel: -610, color: '#fde68a', cyclePeriod: 16, cycleOn: 10, cyclePhase: 0 },
+      { x: 1992, w: 82, topY: 645, botY: 992,  liftVel: -610, color: '#fde68a', cyclePeriod: 16, cycleOn: 10, cyclePhase: 8 },
     ],
+    // 2 Rideable Blue Wind Dragons (Wind Dragon the blue) gliding 100% in open sky between Mid Islands & High Shrine edges!
+    rideDragons: [
+      { id: 'sky_drg_west', x1: 350,  y1: 605, x2: 750,  y2: 438, period: 10.5, phase: 0.0,  arcY: 24, halfW: 78 },
+      { id: 'sky_drg_east', x1: 2050, y1: 605, x2: 1650, y2: 438, period: 10.5, phase: 3.14, arcY: 24, halfW: 78 },
+    ],
+    jumpPads: [],
     // 2 Blazing Ancient Dragon Storm Braziers pinned 1:1 to painting!
     lights: [
-      { x: 885,  y: 342, color: '#fb923c', r: 122, kind: 'brazier' },
-      { x: 1515, y: 342, color: '#fb923c', r: 122, kind: 'brazier' },
+      { x: 885,  y: 342, color: '#fb923c', r: 125, kind: 'brazier' },
+      { x: 1515, y: 342, color: '#fb923c', r: 125, kind: 'brazier' },
     ],
-    pickupLeft:  [{ x: 680, y: 662 }, { x: 460, y: 964 }, { x: 1090, y: 964 }, { x: 1105, y: 382 }],
-    pickupRight: [{ x: 1720, y: 662 }, { x: 1940, y: 964 }, { x: 1310, y: 964 }, { x: 1295, y: 382 }],
+    pickupLeft:  [{ x: 680, y: 666 }, { x: 460, y: 966 }, { x: 1090, y: 966 }, { x: 1105, y: 384 }],
+    pickupRight: [{ x: 1720, y: 666 }, { x: 1940, y: 966 }, { x: 1310, y: 966 }, { x: 1295, y: 384 }],
   },
 };
 
@@ -523,4 +472,34 @@ export function getPlatformYAt(p, x) {
   if (p.y1 === p.y2) return p.y1;
   const t = Math.max(0, Math.min(1, (x - p.x1) / (p.x2 - p.x1)));
   return p.y1 + (p.y2 - p.y1) * t;
+}
+
+// Deterministic active-strength helper for Wind Updraft Columns (supports permanent & dynamically cycling gusts synced 100% Host & Clients!)
+export function isWindCurrentActive(wc, time) {
+  if (!wc.cyclePeriod) return 1.0;
+  const p = wc.cyclePeriod;
+  const onDur = wc.cycleOn || p * 0.6;
+  const t = (((time || 0) + (wc.cyclePhase || 0)) % p + p) % p;
+  if (t >= onDur) return 0;
+  const fade = 1.1;
+  if (t < fade) return t / fade;
+  if (t > onDur - fade) return (onDur - t) / fade;
+  return 1.0;
+}
+
+// Deterministic moving position for Rideable Blue Wind Dragons on Đảo Thiên Không (100% synced Host & Clients!)
+export function getRideDragonState(d, time) {
+  const period = d.period || 10.5;
+  const phase = d.phase || 0;
+  const omega = (Math.PI * 2) / period;
+  const u = 0.5 - 0.5 * Math.cos(time * omega + phase);
+  const duDt = 0.5 * omega * Math.sin(time * omega + phase);
+  const x = d.x1 + (d.x2 - d.x1) * u;
+  const arc = Math.sin(u * Math.PI) * (d.arcY || 26);
+  const y = d.y1 + (d.y2 - d.y1) * u - arc;
+  const vx = (d.x2 - d.x1) * duDt;
+  const dArcDt = Math.cos(u * Math.PI) * Math.PI * (d.arcY || 26) * duDt;
+  const vy = (d.y2 - d.y1) * duDt - dArcDt;
+  const facing = Math.abs(vx) > 4 ? (vx >= 0 ? 1 : -1) : ((d.x2 >= d.x1) ? 1 : -1);
+  return { x, y, vx, vy, facing, halfW: d.halfW || 78, topY: y - 14 };
 }

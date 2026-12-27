@@ -1775,10 +1775,11 @@ export function applyPlayerControl(h, inp, dt) {
           return sy > h.y + 48;
         });
         const hasSafeGroundBelow = !map.hasBottomVoid && h.y < map.groundY - 12;
-        if (hasLowerPlatform || hasSafeGroundBelow) {
+        if (hasLowerPlatform || hasSafeGroundBelow || h.ridingDragonId) {
           h.dropIgnoreY = h.y + 42;
           h.dropThroughTimer = 0.34;
           h.activeStair = null;
+          h.ridingDragonId = null;
           h.crouching = false;
           h.y += 10;
           h.vy = Math.max(h.vy, 175);

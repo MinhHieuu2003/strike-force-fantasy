@@ -1,6 +1,13 @@
-// GPU ImageBitmap Asset Loader for Blender-Rendered Transparent Skill VFX (Zero-Stutter 60/144 FPS!)
+// GPU ImageBitmap Asset Loader for Transparent Skill VFX, Wind Columns & Blue Wind Dragon (Zero-Stutter 60/144 FPS!)
 
 const VFX_MANIFEST = {
+  // 4-frame flapping Wind Dragon (the blue) — Rideable moving platform on Đảo Thiên Không!
+  sky_dragon_0: './assets/vfx/sky_dragon_0.png',
+  sky_dragon_1: './assets/vfx/sky_dragon_1.png',
+  sky_dragon_2: './assets/vfx/sky_dragon_2.png',
+  sky_dragon_3: './assets/vfx/sky_dragon_3.png',
+  wind_stream: './assets/vfx/wind_stream.png',
+
   // Blender-rendered crisp skill VFX cutouts (Fog Glow + Cel Ink)
   shield_wall_cyan: './assets/vfx/shield_wall_cyan.png',
   shield_wall_red: './assets/vfx/shield_wall_red.png',
