@@ -18,7 +18,8 @@ let cachedMiniMapId = null;
 let cachedMiniMapCanvas = null;
 
 function getBakedMiniMap(map, mw, mh) {
-  if (cachedMiniMapCanvas && cachedMiniMapId === map.id) return cachedMiniMapCanvas;
+  const cacheKey = `${map.id}_${map.platforms.length}`;
+  if (cachedMiniMapCanvas && cachedMiniMapId === cacheKey) return cachedMiniMapCanvas;
   const c = document.createElement('canvas');
   c.width = mw;
   c.height = mh;
@@ -87,7 +88,7 @@ function getBakedMiniMap(map, mw, mh) {
     });
   }
 
-  cachedMiniMapId = map.id;
+  cachedMiniMapId = `${map.id}_${map.platforms.length}`;
   cachedMiniMapCanvas = c;
   return c;
 }
@@ -416,14 +417,16 @@ export function renderHudOverlay(ctx, engine) {
   ctx.lineWidth = 1.1;
   ctx.strokeRect(mx + (vx0 / WORLD_W) * mw, my + (vy0 / WORLD_H) * mh, (visW / WORLD_W) * mw, (visH / WORLD_H) * mh);
 
-  // Rideable Ancient Sky Dragons on Đảo Thiên Không!
+  // Rideable Blue Wind Dragons on Đảo Thiên Không!
   if (map.rideDragons && map.rideDragons.length > 0) {
-    ctx.fillStyle = '#fbbf24';
     map.rideDragons.forEach(drg => {
       const ds = getRideDragonState(drg, state.time);
       const dx = mx + (ds.x / WORLD_W) * mw;
       const dy = my + (ds.y / WORLD_H) * mh;
-      ctx.fillRect(dx - 4.5, dy - 1.5, 9, 3);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(dx - 5, dy - 2, 10, 4);
+      ctx.fillStyle = '#e0f2fe';
+      ctx.fillRect(dx - 3, dy - 1, 6, 2);
     });
   }
 

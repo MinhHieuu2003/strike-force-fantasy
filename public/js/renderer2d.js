@@ -443,7 +443,7 @@ export class Arena2DEngine {
     ctx.restore();
   }
 
-  // Animated 4-Frame Flapping Rideable Ancient Sky Dragons on Đảo Thiên Không!
+  // Animated 4-Frame Flapping Rideable Wind Dragon (the blue) on Đảo Thiên Không!
   drawRideDragons(ctx, map, time) {
     if (!map.rideDragons || map.rideDragons.length === 0) return;
     const frameIdx = Math.floor(time * 6.5) % 4;
@@ -451,42 +451,49 @@ export class Arena2DEngine {
 
     for (const drg of map.rideDragons) {
       const ds = getRideDragonState(drg, time);
-      if (!this.isInView(ds.x, ds.y, 220)) continue;
+      if (!this.isInView(ds.x, ds.y, 240)) continue;
 
       ctx.save();
       ctx.translate(ds.x, ds.topY);
 
-      // Subtle glowing wind aura beneath flapping wings
-      if (this.glows?.amber) {
+      // Luminous ice-cyan wind slipstream aura beneath & around the blue Wind Dragon
+      if (this.glows?.cyan) {
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha = 0.32;
-        ctx.drawImage(this.glows.amber, -125, -45, 250, 110);
+        ctx.globalAlpha = 0.28 + 0.06 * Math.sin(time * 7 + (drg.phase || 0));
+        ctx.drawImage(this.glows.cyan, -145, -52, 290, 124);
         ctx.restore();
       }
 
-      // Draw crisp Blender-rendered 4-frame Sky Dragon aligned so dorsal stone-gold saddle top = y = 0 (exact ds.topY!)
+      // Draw crisp 4-frame Wind Dragon (the blue) aligned so dorsal spine (Y=172/320 = 53.75%) = y = 0 (exact ds.topY!)
       ctx.save();
       ctx.scale(ds.facing, 1);
       if (drgTex) {
-        const drawW = 310;
-        const drawH = 155;
-        // Saddle Z=+0.39 sits cleanly near 54% from top of the 512x256 frame -> anchor at -78 so hero feet touch saddle 1:1!
-        ctx.drawImage(drgTex, -drawW * 0.5, -drawH * 0.52, drawW, drawH);
+        const drawW = 336;
+        const drawH = 168;
+        ctx.drawImage(drgTex, -drawW * 0.5, -drawH * 0.5375, drawW, drawH);
       } else {
-        // Fallback crisp inked silhouette while loading
-        ctx.fillStyle = '#d98a2b'; ctx.strokeStyle = INK; ctx.lineWidth = 2.8;
+        // Fallback crisp inked royal-blue silhouette while loading
+        ctx.fillStyle = '#1358d8'; ctx.strokeStyle = '#060e24'; ctx.lineWidth = 2.8;
         ctx.beginPath(); ctx.roundRect(-ds.halfW, 0, ds.halfW * 2, 26, 8); ctx.fill(); ctx.stroke();
       }
-      ctx.restore();
 
-      // Subtle turquoise foothold shimmer ticks along the walkable saddle edges
-      ctx.strokeStyle = 'rgba(125, 211, 252, 0.55)';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(-ds.halfW + 14, 0);
-      ctx.lineTo(ds.halfW - 14, 0);
-      ctx.stroke();
+      // Animated ice-blue wind slipstream wisps trailing off back & wingtips
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = 'rgba(186, 230, 253, 0.58)';
+      ctx.lineWidth = 2.0;
+      ctx.lineCap = 'round';
+      for (let w = 0; w < 3; w++) {
+        const prog = ((time * 1.9 + w * 0.33 + (drg.phase || 0)) % 1.0);
+        const wx = 30 - prog * 155;
+        const wy = -6 + w * 11 + Math.sin(time * 10 + w) * 2.5;
+        ctx.globalAlpha = (1 - prog) * 0.65;
+        ctx.beginPath();
+        ctx.moveTo(wx + 24, wy);
+        ctx.quadraticCurveTo(wx + 6, wy - 2.5, wx - 16, wy + 1);
+        ctx.stroke();
+      }
+      ctx.restore();
 
       ctx.restore();
     }
