@@ -511,20 +511,24 @@ export class Arena2DEngine {
       }
     }
 
-    // Glowing Wind-Rune Jump Pads (Village)
+    // Glowing Wind-Rune & Golden Sanctuary Jump Pads (Village, Altus & Erdtree)
     if (map.jumpPads && map.jumpPads.length > 0) {
       for (const jp of map.jumpPads) {
+        const isGold = jp.color && (jp.color.startsWith('#f') || jp.color.startsWith('#e'));
+        const padBase = isGold ? '#57401d' : '#1e293b';
+        const padCore = jp.color || '#38bdf8';
+        const chevCol = isGold ? '#fef08a' : '#7dd3fc';
         ctx.save();
-        ctx.fillStyle = '#1e293b'; ctx.strokeStyle = INK; ctx.lineWidth = 2.4;
+        ctx.fillStyle = padBase; ctx.strokeStyle = INK; ctx.lineWidth = 2.4;
         ctx.beginPath(); ctx.roundRect(jp.x - 28, jp.y - 9, 56, 11, 5); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#38bdf8';
+        ctx.fillStyle = padCore;
         ctx.beginPath(); ctx.roundRect(jp.x - 20, jp.y - 7, 40, 5, 3); ctx.fill();
-        // Rising wind chevrons
+        // Rising light/wind chevrons
         ctx.globalCompositeOperation = 'lighter';
         for (let k = 0; k < 2; k++) {
           const cyc = ((time * 1.9 + k * 0.5) % 1.0);
           ctx.globalAlpha = (1 - cyc) * 0.72;
-          ctx.strokeStyle = '#7dd3fc'; ctx.lineWidth = 2.6;
+          ctx.strokeStyle = chevCol; ctx.lineWidth = 2.6;
           const yy = jp.y - 12 - cyc * 34;
           ctx.beginPath();
           ctx.moveTo(jp.x - 14, yy + 6); ctx.lineTo(jp.x, yy); ctx.lineTo(jp.x + 14, yy + 6);
@@ -676,35 +680,29 @@ export class Arena2DEngine {
         ctx.drawImage(this.glows.amber, mx - 8, my - 8, 16, 16);
       }
 
-      // Layer 2: Rich Hand-Inked Falling Golden Leaves (Sanctuary breeze + Left/Right Corner Ancient Tree Canopies!)
+      // Layer 2: Rich Hand-Inked Falling Golden Leaves shedding continuously across the FULL-WIDTH upper Golden Erdtree Canopy!
       ctx.globalCompositeOperation = 'source-over';
-      const totalLeaves = Math.round(64 * ambScale);
+      const totalLeaves = Math.round(86 * ambScale);
       for (let i = 0; i < totalLeaves; i++) {
         const s = this.ambientSeeds[i % this.ambientSeeds.length];
-        const isCanopyStream = i >= Math.round(totalLeaves * 0.56);
-        let lx, ly;
-        if (isCanopyStream) {
-          // Shed directly from the giant golden ancient tree canopies at Top-Left & Top-Right map corners!
-          const rightSide = (i % 2) === 1;
-          const baseSpan = ((s.x * 0.37 + i * 53) % 580);
-          const fallProg = ((time * (0.068 + s.spd * 0.045) + s.phase * 0.19) % 1.0);
-          const sway = Math.sin(time * (1.8 + s.spd * 0.9) + s.phase) * (28 + fallProg * 26);
-          const driftIn = (rightSide ? -1 : 1) * fallProg * 155;
-          lx = (rightSide ? (WORLD_W - 28 - baseSpan) : (28 + baseSpan)) + driftIn + sway;
-          ly = 24 + fallProg * 1215;
-        } else {
-          // Gentle golden leaves drifting across the whole Erdtree arena
-          lx = (s.x + time * (22 + s.spd * 18) + Math.sin(time * 1.7 + s.phase) * 44) % (WORLD_W + 80) - 40;
-          ly = ((s.y + time * (46 + s.spd * 28)) % 1260) - 20;
-        }
-        if (!this.isInView(lx, ly, 24)) continue;
+        const tier = i % 3;
+        // Spawn directly inside/under the thick full-width upper canopy (y=120..360 across x=0..2400) and drift smoothly down to the courtyard!
+        const spawnY = 120 + ((i * 47 + Math.round(s.phase * 29)) % 220);
+        const fallSpeed = 0.058 + s.spd * 0.044 + tier * 0.012;
+        const fallProg = ((time * fallSpeed + s.phase * 0.23 + i * 0.071) % 1.0);
+        const breezeX = Math.sin(time * (1.5 + s.spd * 0.95) + s.phase + i * 0.4) * (36 + fallProg * 34);
+        const windDrift = ((i % 2 === 0 ? 1 : -0.45) * fallProg * 145);
+        const baseX = ((s.x + i * 97) % (WORLD_W - 60)) + 30;
+        const lx = ((baseX + windDrift + breezeX) % (WORLD_W + 80) + (WORLD_W + 80)) % (WORLD_W + 80) - 40;
+        const ly = spawnY + fallProg * (1245 - spawnY);
+        if (!this.isInView(lx, ly, 26)) continue;
+        const topFade = fallProg < 0.08 ? clamp(fallProg / 0.08, 0, 1) : 1;
         const groundFade = ly > 1165 ? clamp((1242 - ly) / 77, 0, 1) : 1;
-        const topFade = ly < 45 ? clamp((ly + 10) / 55, 0, 1) : 1;
-        const alpha = 0.92 * groundFade * topFade;
+        const alpha = (tier === 0 ? 0.96 : (tier === 1 ? 0.86 : 0.72)) * topFade * groundFade;
         if (alpha <= 0.04) continue;
-        const scale = 0.62 + (i % 4) * 0.14;
-        const flutterY = 0.32 + 0.68 * Math.abs(Math.cos(time * (2.6 + s.spd * 1.4) + s.phase * 1.7));
-        const rot = Math.sin(time * 1.9 + s.phase) * 0.75 + (isCanopyStream ? 0.35 : 0.2) * Math.cos(time * 1.3 + s.phase);
+        const scale = (tier === 0 ? 0.86 : (tier === 1 ? 0.70 : 0.56)) + (i % 3) * 0.08;
+        const flutterY = 0.28 + 0.72 * Math.abs(Math.cos(time * (2.5 + s.spd * 1.5) + s.phase * 1.8));
+        const rot = Math.sin(time * 1.8 + s.phase + i) * 0.85 + 0.32 * Math.cos(time * 1.2 + s.phase);
         const spr = this.goldenLeaves[i % this.goldenLeaves.length];
         ctx.save();
         ctx.translate(lx, ly);

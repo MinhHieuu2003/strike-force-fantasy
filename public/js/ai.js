@@ -116,9 +116,17 @@ export function updateBotAI(h, dt) {
           }
         }
       }
+      if (map.jumpPads) {
+        for (const jp of map.jumpPads) {
+          if (Math.abs(h.y - jp.y) < 55) {
+            const d = Math.abs(jp.x - h.x);
+            if (d < bestNavDist) { bestNavDist = d; bestNavX = jp.x; }
+          }
+        }
+      }
       if (map.ladders) {
         for (const l of map.ladders) {
-          if (Math.abs(h.y - l.botY) < 95) {
+          if (h.y >= l.topY + 60 && h.y <= l.botY + 55) {
             const d = Math.abs(l.x - h.x);
             if (d < bestNavDist) { bestNavDist = d; bestNavX = l.x; }
           }
@@ -127,7 +135,7 @@ export function updateBotAI(h, dt) {
       if (bestNavX !== null) moveTargetX = bestNavX;
     } else if (map.ladders && map.ladders.length > 0) {
       const usableLad = map.ladders
-        .filter(l => Math.abs(h.y - l.topY) < 95)
+        .filter(l => h.y >= l.topY - 55 && h.y <= l.botY - 60)
         .sort((a, b) => Math.abs(a.x - h.x) - Math.abs(b.x - h.x))[0];
       if (usableLad) moveTargetX = usableLad.x;
     }
