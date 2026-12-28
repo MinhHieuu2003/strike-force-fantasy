@@ -82,11 +82,10 @@ export function segmentIntersectsSlopedPlatform(x1, y1, x2, y2, p) {
   return segmentIntersectsRect(lx1, ly1, lx2, ly2, { x: 0, y: 0, w: len, h: th });
 }
 
-// Check solid terrain + solid walls/pillars + roof shells + optional waist-high cover blocks (pass checkCovers=true for projectiles!)
+// Check ALL solid terrain walkways, ramps, roots, chains, walls/pillars, roof shells & optional waist-high covers (bullets NEVER pierce terrain!)
 export function hitTerrainSegment(x1, y1, x2, y2, mapId, checkCovers = false, ignoreCoverNear = null) {
   const map = getMap(mapId);
   for (const p of map.platforms) {
-    if (p.oneWay && !p.roof) continue;
     if (segmentIntersectsSlopedPlatform(x1, y1, x2, y2, p)) return p;
   }
   if (map.walls) {
@@ -390,10 +389,11 @@ export function stepHeroPhysics(h, dt, mapId, heroes, onVanguardSlam, onJumpPad,
     const botY = getPlatformBottomY(p, surfY);
     const heroTop = h.y - heroH;
 
-    // Never snag on a sloped ramp or steep roof that the hero is ALREADY walking on!
-    if (wasOnGround && prevX + HERO_HALF_W >= p.x1 - 4 && prevX - HERO_HALF_W <= p.x2 + 4) {
+    // Never snag on a sloped ramp, chain, tree root, or steep roof that the hero is ALREADY walking on!
+    const isSloped = Math.abs(p.y2 - p.y1) > 2;
+    if (wasOnGround && prevX + HERO_HALF_W >= p.x1 - 8 && prevX - HERO_HALF_W <= p.x2 + 8) {
       const prevSurf = getPlatformYAt(p, clamp(prevX, p.x1, p.x2));
-      if (Math.abs(prevY - prevSurf) <= (p.roof ? 30 : 22)) continue;
+      if (Math.abs(prevY - prevSurf) <= ((p.roof || isSloped) ? 34 : 22)) continue;
     }
 
     if (p.roof) {
@@ -405,9 +405,9 @@ export function stepHeroPhysics(h, dt, mapId, heroes, onVanguardSlam, onJumpPad,
         break;
       }
     } else {
-      // Solid floors, bridges & stone arches:
-      // Allow seamless step-up onto sloped ramps (<= 28px), block walking/leaping straight into a thick solid slab face!
-      if (h.y > surfY + 28 && heroTop < botY - 4) {
+      // Solid floors, bridges, chains, tree roots & stone arches:
+      // Allow seamless step-up onto sloped ramps/chains/roots (<= 34px), block walking/leaping straight into a thick solid slab face!
+      if (h.y > surfY + (isSloped ? 36 : 28) && heroTop < botY - 4) {
         blockedX = true;
         break;
       }
@@ -570,8 +570,9 @@ export function stepHeroPhysics(h, dt, mapId, heroes, onVanguardSlam, onJumpPad,
           if (!h.wantStairUp && !h.wantStairDown && !midAirLand) continue;
         }
 
-        const crossedDown = prevY <= prevSurfY + (p.roof ? 32 : 28) && h.y >= nextSurfY - 2;
-        const slopeGlue = wasOnGround && h.vy < 260 && Math.abs(prevY - prevSurfY) <= (p.roof ? 26 : 18) && Math.abs(nextSurfY - prevY) <= (p.roof ? 54 : 38);
+        const isSloped = Math.abs(p.y2 - p.y1) > 2;
+        const crossedDown = prevY <= prevSurfY + ((p.roof || isSloped) ? 34 : 28) && h.y >= nextSurfY - 2;
+        const slopeGlue = wasOnGround && h.vy < 260 && Math.abs(prevY - prevSurfY) <= ((p.roof || isSloped) ? 30 : 18) && Math.abs(nextSurfY - prevY) <= ((p.roof || isSloped) ? 56 : 38);
 
         if ((crossedDown || slopeGlue) && nextSurfY < bestSurfY) {
           bestSurfY = nextSurfY;
