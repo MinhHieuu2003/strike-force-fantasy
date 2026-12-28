@@ -53,6 +53,49 @@ function createCloudPuffSprite(topCol, midCol, botCol, size = 128) {
   return c;
 }
 
+// Pre-bake hand-inked cel-shaded golden leaf sprites for Erdtree falling-leaf VFX (zero per-frame path/shadow overhead!)
+function createGoldenLeafSprite(fillCol, shadeCol, size = 28) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d');
+  const cx = size * 0.5, cy = size * 0.5;
+  g.save();
+  g.translate(cx, cy);
+  // Pointed oval golden leaf silhouette
+  g.beginPath();
+  g.moveTo(-10, 0);
+  g.quadraticCurveTo(-3, -7.2, 9.5, 0);
+  g.quadraticCurveTo(-3, 7.2, -10, 0);
+  g.closePath();
+  g.fillStyle = fillCol;
+  g.fill();
+  // Lower cel-shade half
+  g.beginPath();
+  g.moveTo(-10, 0);
+  g.lineTo(9.5, 0);
+  g.quadraticCurveTo(-3, 7.2, -10, 0);
+  g.closePath();
+  g.fillStyle = shadeCol;
+  g.fill();
+  // Hand-inked border + central vein + tiny stem
+  g.strokeStyle = '#3f260c';
+  g.lineWidth = 1.4;
+  g.lineJoin = 'round';
+  g.beginPath();
+  g.moveTo(-10, 0);
+  g.quadraticCurveTo(-3, -7.2, 9.5, 0);
+  g.quadraticCurveTo(-3, 7.2, -10, 0);
+  g.closePath();
+  g.stroke();
+  g.lineWidth = 1.0;
+  g.beginPath();
+  g.moveTo(-12.5, 0.5);
+  g.quadraticCurveTo(-2, -0.5, 7, 0);
+  g.stroke();
+  g.restore();
+  return c;
+}
+
 export class Arena2DEngine {
   constructor(canvas) {
     this.canvas = canvas;
@@ -95,8 +138,15 @@ export class Arena2DEngine {
       smokeMid: createCloudPuffSprite('rgba(100,116,139,0.72)', 'rgba(51,65,85,0.80)', 'rgba(30,41,59,0.82)'),
     };
 
+    // Pre-baked hand-inked golden leaf sprites (Erdtree ancient canopy falling leaves!)
+    this.goldenLeaves = [
+      createGoldenLeafSprite('#fef08a', '#facc15'),
+      createGoldenLeafSprite('#fde047', '#eab308'),
+      createGoldenLeafSprite('#fbbf24', '#d97706'),
+    ];
+
     // Deterministic ambient particle seeds per biome (zero per-frame allocations!)
-    this.ambientSeeds = Array.from({ length: 48 }, (_, i) => ({
+    this.ambientSeeds = Array.from({ length: 72 }, (_, i) => ({
       x: ((i * 197 + 73) % WORLD_W),
       y: ((i * 131 + 91) % WORLD_H),
       phase: i * 0.77,
@@ -614,21 +664,54 @@ export class Arena2DEngine {
         ctx.closePath();
         ctx.fill();
       }
-      ctx.globalCompositeOperation = 'source-over';
-      const leafCount = Math.round(34 * ambScale);
-      for (let i = 0; i < leafCount; i++) {
+      // Layer 1: Sunlit golden pollen motes drifting softly in the Erdtree beams
+      const moteCount = Math.round(18 * ambScale);
+      for (let i = 0; i < moteCount; i++) {
         const s = this.ambientSeeds[i];
-        const lx = (s.x + time * 24 * s.spd + Math.sin(time * 1.8 + s.phase) * 32) % WORLD_W;
-        const ly = (s.y + time * 42 * s.spd) % (WORLD_H - 90);
-        if (!this.isInView(lx, ly, 16)) continue;
+        const mx = (s.x + time * 14 * s.spd + Math.sin(time * 0.9 + s.phase) * 28) % WORLD_W;
+        const my = 120 + ((s.y + time * 12 * s.spd) % 1080);
+        if (!this.isInView(mx, my, 18)) continue;
+        const tw = 0.25 + 0.45 * Math.abs(Math.sin(time * 2.2 + s.phase));
+        ctx.globalAlpha = tw;
+        ctx.drawImage(this.glows.amber, mx - 8, my - 8, 16, 16);
+      }
+
+      // Layer 2: Rich Hand-Inked Falling Golden Leaves (Sanctuary breeze + Left/Right Corner Ancient Tree Canopies!)
+      ctx.globalCompositeOperation = 'source-over';
+      const totalLeaves = Math.round(64 * ambScale);
+      for (let i = 0; i < totalLeaves; i++) {
+        const s = this.ambientSeeds[i % this.ambientSeeds.length];
+        const isCanopyStream = i >= Math.round(totalLeaves * 0.56);
+        let lx, ly;
+        if (isCanopyStream) {
+          // Shed directly from the giant golden ancient tree canopies at Top-Left & Top-Right map corners!
+          const rightSide = (i % 2) === 1;
+          const baseSpan = ((s.x * 0.37 + i * 53) % 580);
+          const fallProg = ((time * (0.068 + s.spd * 0.045) + s.phase * 0.19) % 1.0);
+          const sway = Math.sin(time * (1.8 + s.spd * 0.9) + s.phase) * (28 + fallProg * 26);
+          const driftIn = (rightSide ? -1 : 1) * fallProg * 155;
+          lx = (rightSide ? (WORLD_W - 28 - baseSpan) : (28 + baseSpan)) + driftIn + sway;
+          ly = 24 + fallProg * 1215;
+        } else {
+          // Gentle golden leaves drifting across the whole Erdtree arena
+          lx = (s.x + time * (22 + s.spd * 18) + Math.sin(time * 1.7 + s.phase) * 44) % (WORLD_W + 80) - 40;
+          ly = ((s.y + time * (46 + s.spd * 28)) % 1260) - 20;
+        }
+        if (!this.isInView(lx, ly, 24)) continue;
+        const groundFade = ly > 1165 ? clamp((1242 - ly) / 77, 0, 1) : 1;
+        const topFade = ly < 45 ? clamp((ly + 10) / 55, 0, 1) : 1;
+        const alpha = 0.92 * groundFade * topFade;
+        if (alpha <= 0.04) continue;
+        const scale = 0.62 + (i % 4) * 0.14;
+        const flutterY = 0.32 + 0.68 * Math.abs(Math.cos(time * (2.6 + s.spd * 1.4) + s.phase * 1.7));
+        const rot = Math.sin(time * 1.9 + s.phase) * 0.75 + (isCanopyStream ? 0.35 : 0.2) * Math.cos(time * 1.3 + s.phase);
+        const spr = this.goldenLeaves[i % this.goldenLeaves.length];
         ctx.save();
         ctx.translate(lx, ly);
-        ctx.rotate(time * 2.2 + s.phase);
-        ctx.fillStyle = i % 2 === 0 ? '#fde047' : '#fbbf24';
-        ctx.globalAlpha = 0.82;
-        ctx.beginPath();
-        ctx.ellipse(0, 0, 5.2, 2.4, 0, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.rotate(rot);
+        ctx.scale(scale, scale * flutterY);
+        ctx.globalAlpha = alpha;
+        ctx.drawImage(spr, -14, -14, 28, 28);
         ctx.restore();
       }
       ctx.restore();

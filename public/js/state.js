@@ -309,7 +309,7 @@ export function resetMatchWorld(slots, mode, mapId, durationMin) {
       },
       erdtree: {
         blue: [{ x: 440, y: 948 }, { x: 320, y: 948 }, { x: 580, y: 948 }],
-        red:  [{ x: 1080, y: 948 }, { x: 1200, y: 948 }, { x: 1320, y: 948 }],
+        red:  [{ x: 1148, y: 948 }, { x: 1200, y: 948 }, { x: 1252, y: 948 }],
       },
       village: {
         blue: [{ x: 480, y: 826 }, { x: 340, y: 855 }, { x: 640, y: 792 }],

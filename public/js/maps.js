@@ -23,8 +23,8 @@ export const MAP_LIST = [
     id: 'erdtree',
     name: 'Thánh Địa Cây Thần',
     icon: '🌳',
-    tag: 'Đại thụ Hoàng Kim • Rễ cây leo 3 tầng, đền cẩm thạch & Thang gỗ',
-    img: './assets/maps/erdtree.jpg?v=17',
+    tag: 'Đại thụ Hoàng Kim • Rễ cây leo 2 tầng, cổ thụ lá vàng rơi & Mái đền cẩm thạch',
+    img: './assets/maps/erdtree.jpg?v=19',
     previewGrad: 'linear-gradient(135deg, #065f46 0%, #10b981 48%, #fde047 100%)',
   },
   {
@@ -219,59 +219,56 @@ export const MAPS = {
   },
 
   // =========================================================================
-  // MAP 3: Thánh Địa Cây Thần (erdtree.jpg — 1:1 Solid 3-Tier Marble Sanctuary + 6 Walkable Golden Tree Roots + Pavilion Roofs!)
+  // MAP 3: Thánh Địa Cây Thần (erdtree.jpg — 1:1 3-Tier Marble Sanctuary + 2 Corner Golden Ancient Trees + 4 Climbing Tree Roots + 3 Ladders + Pavilion Roofs!)
   // =========================================================================
   erdtree: {
     id: 'erdtree',
     name: 'Thánh Địa Cây Thần',
     biome: 'erdtree',
-    img: './assets/maps/erdtree.jpg?v=17',
-    bounds: { minX: 48, maxX: 2352 },
+    img: './assets/maps/erdtree.jpg?v=19',
+    bounds: { minX: 68, maxX: 2332 },
     groundY: 1234, // Exact continuous sunlit golden-marble flagstone courtyard!
     hasBottomVoid: false,
     lavaPit: null,
     spawnWalls: [],
-    spawnBlue: { xMin: 260,  xMax: 470,  y: 1234 },
-    spawnRed:  { xMin: 1930, xMax: 2140, y: 1234 },
+    spawnBlue: { xMin: 240,  xMax: 580,  y: 1234 },
+    spawnRed:  { xMin: 1820, xMax: 2160, y: 1234 },
     platforms: [
-      // TIER 1: Three 100% SOLID Marble Garden Terraces (exact walkable top surface y=948!)
-      { x1: 152,  y1: 948,  x2: 724,  y2: 948,  thickness: 32 },
+      // TIER 1: Three Marble Garden Terraces (y=948! Outer tips above climbing roots pass hero cleanly up; inner slabs 100% solid; ALL block bullets!)
+      { x1: 152,  y1: 948,  x2: 368,  y2: 948,  thickness: 32, oneWay: true },
+      { x1: 368,  y1: 948,  x2: 724,  y2: 948,  thickness: 32 },
       { x1: 892,  y1: 948,  x2: 1508, y2: 948,  thickness: 32 },
-      { x1: 1676, y1: 948,  x2: 2248, y2: 948,  thickness: 32 },
+      { x1: 1676, y1: 948,  x2: 2032, y2: 948,  thickness: 32 },
+      { x1: 2032, y1: 948,  x2: 2248, y2: 948,  thickness: 32, oneWay: true },
 
-      // TIER 2: Twin 100% SOLID Pillared Marble Sanctuary Balconies (exact walkable top surface y=668!)
-      { x1: 390,  y1: 668,  x2: 940,  y2: 668,  thickness: 32 },
-      { x1: 1460, y1: 668,  x2: 2010, y2: 668,  thickness: 32 },
+      // TIER 2: Twin 100% SOLID Pillared Marble Sanctuary Balconies (exact inner edges x=924 & x=1476 flush with mid tree roots!)
+      { x1: 390,  y1: 668,  x2: 924,  y2: 668,  thickness: 32 },
+      { x1: 1476, y1: 668,  x2: 2010, y2: 668,  thickness: 32 },
 
       // TIER 3: 100% SOLID Grand Twin-Brazier Golden Erdtree Altar Bridge (exact walkable top y=396!)
       { x1: 738,  y1: 396,  x2: 1662, y2: 396,  thickness: 34 },
 
-      // 6 SOLID Walkable Gnarled Golden Tree-Root Ramps (Ground -> Tier 1 -> Tier 2 -> Tier 3, bullets blocked!)
-      // Lower-Left & Lower-Right Ground Roots
-      { x1: 72,   y1: 1234, x2: 224,  y2: 1084, thickness: 24 },
-      { x1: 224,  y1: 1084, x2: 390,  y2: 948,  thickness: 24 },
-      { x1: 2010, y1: 948,  x2: 2176, y2: 1084, thickness: 24 },
-      { x1: 2176, y1: 1084, x2: 2328, y2: 1234, thickness: 24 },
-      // Mid-Left & Mid-Right Center Tier-1 -> Tier-2 Roots
-      { x1: 760,  y1: 668,  x2: 878,  y2: 804,  thickness: 24 },
-      { x1: 878,  y1: 804,  x2: 996,  y2: 948,  thickness: 24 },
-      { x1: 1404, y1: 948,  x2: 1522, y2: 804,  thickness: 24 },
-      { x1: 1522, y1: 804,  x2: 1640, y2: 668,  thickness: 24 },
-      // Upper-Left & Upper-Right Tier-2 -> Grand Altar Tier-3 Roots
-      { x1: 780,  y1: 668,  x2: 888,  y2: 534,  thickness: 24 },
-      { x1: 888,  y1: 534,  x2: 996,  y2: 396,  thickness: 24 },
-      { x1: 1404, y1: 396,  x2: 1512, y2: 534,  thickness: 24 },
-      { x1: 1512, y1: 534,  x2: 1620, y2: 668,  thickness: 24 },
+      // 2 Outer Ancient Golden Tree-Root Ramps (Ground <-> Left & Right Tier-1 — replaces the 2 removed side ladders; bullets 100% blocked!)
+      { x1: 138,  y1: 1234, x2: 248,  y2: 1086, thickness: 24, oneWay: true },
+      { x1: 248,  y1: 1086, x2: 368,  y2: 948,  thickness: 24, oneWay: true },
+      { x1: 2032, y1: 948,  x2: 2152, y2: 1086, thickness: 24, oneWay: true },
+      { x1: 2152, y1: 1086, x2: 2262, y2: 1234, thickness: 24, oneWay: true },
+
+      // 2 Open-Sky Middle Golden Tree-Root Bridges (Center Tier-1 <-> Tier-2 inner edges: ZERO overhang trap, bullets 100% blocked!)
+      { x1: 924,  y1: 668,  x2: 1022, y2: 782,  thickness: 24, oneWay: true },
+      { x1: 1022, y1: 782,  x2: 1116, y2: 948,  thickness: 24, oneWay: true },
+      { x1: 1284, y1: 948,  x2: 1378, y2: 782,  thickness: 24, oneWay: true },
+      { x1: 1378, y1: 782,  x2: 1476, y2: 668,  thickness: 24, oneWay: true },
 
       // 100% SOLID Mossy Marble Sanctuary Pavilion Roofs (Cannot jump up through roofs; walkable on top & blocks bullets!)
-      { x1: 392,  y1: 428,  x2: 676,  y2: 428,  thickness: 32, ceilY: 478, roof: true },
-      { x1: 1724, y1: 428,  x2: 2008, y2: 428,  thickness: 32, ceilY: 478, roof: true },
+      { x1: 426,  y1: 442,  x2: 676,  y2: 442,  thickness: 30, ceilY: 486, roof: true },
+      { x1: 1724, y1: 442,  x2: 1974, y2: 442,  thickness: 30, ceilY: 486, roof: true },
     ],
-    // 3 Exact Painted Vertical Wooden Ladders (Ground -> Tier 1)!
+    // 3 Exact Painted Vertical Wooden Ladders (Center Ground -> Tier 1 + 2 Upper Tier 2 -> Tier 3; side bottom ladders replaced by outer tree roots!)
     ladders: [
-      { x: 558,  w: 54, topY: 948, botY: 1234, style: 'painted' },
       { x: 1200, w: 54, topY: 948, botY: 1234, style: 'painted' },
-      { x: 1842, w: 54, topY: 948, botY: 1234, style: 'painted' },
+      { x: 882,  w: 54, topY: 396, botY: 668,  style: 'painted' },
+      { x: 1518, w: 54, topY: 396, botY: 668,  style: 'painted' },
     ],
     // Exact Painted Waist-High Marble Barricades & Central Golden Altar Stone
     covers: [
@@ -279,13 +276,12 @@ export const MAPS = {
       { x: 1468, y: 1188, w: 252, h: 46 },
       { x: 1102, y: 350,  w: 196, h: 46 },
     ],
-    // Natural Golden Tree Roots handle ALL vertical traversal seamlessly — no artificial jump pads needed!
     jumpPads: [],
     lights: [
       { x: 806,  y: 306, color: '#fbbf24', r: 130, kind: 'brazier' },
       { x: 1594, y: 306, color: '#fbbf24', r: 130, kind: 'brazier' },
-      { x: 534,  y: 520, color: '#fde68a', r: 88,  kind: 'lantern' },
-      { x: 1866, y: 520, color: '#fde68a', r: 88,  kind: 'lantern' },
+      { x: 552,  y: 526, color: '#fde68a', r: 88,  kind: 'lantern' },
+      { x: 1848, y: 526, color: '#fde68a', r: 88,  kind: 'lantern' },
     ],
     pickupLeft:  [{ x: 420, y: 912 }, { x: 650, y: 632 }, { x: 800, y: 1198 }, { x: 1020, y: 360 }],
     pickupRight: [{ x: 1980, y: 912 }, { x: 1750, y: 632 }, { x: 1600, y: 1198 }, { x: 1380, y: 360 }],
