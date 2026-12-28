@@ -300,15 +300,15 @@ export function resetMatchWorld(slots, mode, mapId, durationMin) {
     // Clean, 100% solid floor Practice positions per team (supports any 0..3 Blue & 0..3 Red custom Practice lobby setup!)
     const presets = {
       liurnia: {
-        blue: [{ x: 460, y: 1020 }, { x: 320, y: 1020 }, { x: 600, y: 1020 }],
-        red:  [{ x: 1120, y: 1020 }, { x: 1260, y: 1020 }, { x: 1380, y: 1020 }],
+        blue: [{ x: 420, y: 1054 }, { x: 290, y: 1054 }, { x: 580, y: 1054 }],
+        red:  [{ x: 1040, y: 962 }, { x: 1120, y: 962 }, { x: 1280, y: 962 }],
       },
       altus: {
-        blue: [{ x: 420, y: 1118 }, { x: 300, y: 1118 }, { x: 540, y: 1118 }],
-        red:  [{ x: 1140, y: 1122 }, { x: 1220, y: 1122 }, { x: 1300, y: 1122 }],
+        blue: [{ x: 400, y: 1118 }, { x: 280, y: 1118 }, { x: 520, y: 1118 }],
+        red:  [{ x: 1080, y: 1126 }, { x: 1160, y: 1126 }, { x: 1380, y: 1036 }],
       },
       erdtree: {
-        blue: [{ x: 460, y: 948 }, { x: 380, y: 948 }, { x: 560, y: 948 }],
+        blue: [{ x: 460, y: 902 }, { x: 360, y: 902 }, { x: 560, y: 902 }],
         red:  [{ x: 1120, y: 870 }, { x: 1200, y: 870 }, { x: 1280, y: 870 }],
       },
       village: {
@@ -316,12 +316,12 @@ export function resetMatchWorld(slots, mode, mapId, durationMin) {
         red:  [{ x: 1080, y: 951 }, { x: 1350, y: 983 }, { x: 1690, y: 718 }],
       },
       mountaintop: {
-        blue: [{ x: 650, y: 755 }, { x: 540, y: 755 }, { x: 760, y: 755 }],
-        red:  [{ x: 1120, y: 1035 }, { x: 1200, y: 1035 }, { x: 1280, y: 1035 }],
+        blue: [{ x: 380, y: 980 }, { x: 250, y: 980 }, { x: 560, y: 980 }],
+        red:  [{ x: 1160, y: 1052 }, { x: 1240, y: 1052 }, { x: 1380, y: 1052 }],
       },
       farum: {
-        blue: [{ x: 420, y: 1002 }, { x: 300, y: 1002 }, { x: 580, y: 1002 }],
-        red:  [{ x: 1140, y: 1002 }, { x: 1260, y: 1002 }, { x: 1850, y: 1002 }],
+        blue: [{ x: 420, y: 1032 }, { x: 280, y: 1032 }, { x: 560, y: 1032 }],
+        red:  [{ x: 1180, y: 954 }, { x: 1260, y: 954 }, { x: 1850, y: 972 }],
       },
     };
     const spots = presets[map.id] || presets.village;
