@@ -1,0 +1,210 @@
+﻿{
+    "skeleton":  {
+                     "images":  "./",
+                     "spine":  "4.1",
+                     "name":  "archer_blue"
+                 },
+    "bones":  [
+                  {
+                      "name":  "root"
+                  },
+                  {
+                      "y":  29.4,
+                      "parent":  "root",
+                      "name":  "hips",
+                      "x":  0
+                  },
+                  {
+                      "y":  0,
+                      "parent":  "hips",
+                      "name":  "torso",
+                      "x":  0
+                  },
+                  {
+                      "y":  17.7,
+                      "parent":  "torso",
+                      "name":  "head",
+                      "x":  0.1
+                  },
+                  {
+                      "y":  13.8,
+                      "parent":  "torso",
+                      "name":  "arm_f_upper",
+                      "x":  -10.1
+                  },
+                  {
+                      "y":  -8.6,
+                      "parent":  "arm_f_upper",
+                      "name":  "arm_f_lower",
+                      "x":  -3.3
+                  },
+                  {
+                      "y":  0,
+                      "parent":  "arm_f_lower",
+                      "name":  "weapon_socket",
+                      "x":  10
+                  },
+                  {
+                      "y":  12.6,
+                      "parent":  "torso",
+                      "name":  "arm_b",
+                      "x":  8.9
+                  },
+                  {
+                      "y":  -6.9,
+                      "parent":  "hips",
+                      "name":  "leg_f",
+                      "x":  -4.6
+                  },
+                  {
+                      "y":  -6.9,
+                      "parent":  "hips",
+                      "name":  "leg_b",
+                      "x":  5.2
+                  },
+                  {
+                      "y":  15.1,
+                      "parent":  "torso",
+                      "name":  "cape_cloth",
+                      "x":  -12
+                  }
+              ],
+    "slots":  [
+                  {
+                      "attachment":  "cape_cloth",
+                      "name":  "cape_cloth",
+                      "bone":  "cape_cloth"
+                  },
+                  {
+                      "attachment":  "arm_b",
+                      "name":  "arm_b",
+                      "bone":  "arm_b"
+                  },
+                  {
+                      "attachment":  "leg_b",
+                      "name":  "leg_b",
+                      "bone":  "leg_b"
+                  },
+                  {
+                      "attachment":  "torso",
+                      "name":  "torso",
+                      "bone":  "torso"
+                  },
+                  {
+                      "attachment":  "leg_f",
+                      "name":  "leg_f",
+                      "bone":  "leg_f"
+                  },
+                  {
+                      "attachment":  "head",
+                      "name":  "head",
+                      "bone":  "head"
+                  },
+                  {
+                      "attachment":  "arm_f_upper",
+                      "name":  "arm_f_upper",
+                      "bone":  "arm_f_upper"
+                  },
+                  {
+                      "attachment":  "arm_f_lower",
+                      "name":  "arm_f_lower",
+                      "bone":  "arm_f_lower"
+                  }
+              ],
+    "skins":  [
+                  {
+                      "attachments":  {
+                                          "arm_f_lower":  {
+                                                              "arm_f_lower":  {
+                                                                                  "y":  -6.6,
+                                                                                  "width":  11.6,
+                                                                                  "name":  "arm_f_lower",
+                                                                                  "height":  20.1,
+                                                                                  "x":  0.6
+                                                                              }
+                                                          },
+                                          "leg_f":  {
+                                                        "leg_f":  {
+                                                                      "y":  -8.6,
+                                                                      "width":  15.5,
+                                                                      "name":  "leg_f",
+                                                                      "height":  30.7,
+                                                                      "x":  -1.4
+                                                                  }
+                                                    },
+                                          "arm_b":  {
+                                                        "arm_b":  {
+                                                                      "y":  -8.8,
+                                                                      "width":  13.4,
+                                                                      "name":  "arm_b",
+                                                                      "height":  27.2,
+                                                                      "x":  2.8
+                                                                  }
+                                                    },
+                                          "cape_cloth":  {
+                                                             "cape_cloth":  {
+                                                                                "y":  2.5,
+                                                                                "width":  18.1,
+                                                                                "name":  "cape_cloth",
+                                                                                "height":  27.1,
+                                                                                "x":  -1.6
+                                                                            }
+                                                         },
+                                          "torso":  {
+                                                        "torso":  {
+                                                                      "y":  5.5,
+                                                                      "width":  21.4,
+                                                                      "name":  "torso",
+                                                                      "height":  34.8,
+                                                                      "x":  0.6
+                                                                  }
+                                                    },
+                                          "arm_f_upper":  {
+                                                              "arm_f_upper":  {
+                                                                                  "y":  -2.9,
+                                                                                  "width":  14.8,
+                                                                                  "name":  "arm_f_upper",
+                                                                                  "height":  18.5,
+                                                                                  "x":  -0.7
+                                                                              }
+                                                          },
+                                          "head":  {
+                                                       "head":  {
+                                                                    "y":  11.4,
+                                                                    "width":  29.7,
+                                                                    "name":  "head",
+                                                                    "height":  33.9,
+                                                                    "x":  0.1
+                                                                }
+                                                   },
+                                          "leg_b":  {
+                                                        "leg_b":  {
+                                                                      "y":  -7.9,
+                                                                      "width":  15.8,
+                                                                      "name":  "leg_b",
+                                                                      "height":  29.2,
+                                                                      "x":  2.1
+                                                                  }
+                                                    }
+                                      },
+                      "name":  "default"
+                  }
+              ],
+    "animations":  {
+                       "run":  {
+
+                               },
+                       "roll":  {
+
+                                },
+                       "idle":  {
+
+                                },
+                       "crouch":  {
+
+                                  },
+                       "jump":  {
+
+                                }
+                   }
+}

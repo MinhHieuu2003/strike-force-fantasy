@@ -1,15 +1,56 @@
-// v10 Summoner Creatures Module — Full Visual Redesign (Sculpted Runic Golem, Crisp Undead Skeletons, Massive Epic Mythic Dragon!)
-// - Spirit Wolf removed (replaced by Trượng Q Dove/Raven Flock!)
+// v14 Summoner Creatures Module — Authentic Multi-Frame GIF Animations & Frame-Synced Skill VFX!
+// - Regular Q Golem (golem Q.png), Colossus R Golem (58-frame Golem .gif w/ smash arc & erupting stone wave)
+// - Skeleton Melee (53-frame skeleton 2.gif w/ walk/jump/overhead sword slash/bone-collapse death)
+// - Skeleton Archer (59-frame skeleton.gif w/ quiver->nock->draw->release bow shot synced on exact frame F54!)
+// - Team-Specific Summoner R Dragons: Blue Team -> 20-frame Sky Dragon (Blue), Red Team -> 9-frame Drake (Red)!
 // - Command Mark (4.0s): ALL summons enter Spectral Flight & fly straight THROUGH walls/floors/roofs directly to the marked enemy!
-// - Enforces Summoner balance rules: Max 1 primary Q summon family (+25% Mana refund on swap), finite lifespan + visible HP bar,
-//   killer +15 TL/+20 MP reward (0 Kill score), owner death dissolves minions in 0.5s, smart abyss/lava avoidance when patrolling.
 
-import { WORLD_W, GRAVITY, INK, CLASSES } from './constants.js';
+import { profile, WORLD_W, GRAVITY, INK, CLASSES } from './constants.js';
 import { getMap, getPlatformYAt } from './maps.js';
 import { state } from './state.js';
 import { clamp, getPlatformBottomY, hitTerrainSegment, findSupportYBelow } from './physics.js';
+import { getVfx, getCreatureSheet, drawSheetFrame, CREATURE_SHEET_DEFAULTS } from './assets2d.js';
 
 let nextSummonId = 1;
+
+function getClipMeta(family, clipName) {
+  const def = CREATURE_SHEET_DEFAULTS[family];
+  if (!def || !def.clips) return null;
+  return def.clips[clipName] || def.clips.idle || def.clips.fly || null;
+}
+
+// Exact dorsal-spine riding platform of Summoner's Winged Dragon (1:1 synced with Blue sky_dragon & Red drake_red!)
+export function getSummonDragonRideDeck(s) {
+  if (!s || s.kind !== 'drake' || s.hp <= 0 || s.dying || s.descending || s.ascending) return null;
+  const sc = s.scale || 1.16;
+  const halfW = s.team === 'blue' ? 66 * sc : 54 * sc;
+  return {
+    id: `summon_${s.id}`,
+    x: s.x,
+    prevX: s.prevX !== undefined ? s.prevX : s.x,
+    topY: s.y - 58 * sc,
+    prevTopY: (s.prevY !== undefined ? s.prevY : s.y) - 58 * sc,
+    halfW,
+  };
+}
+
+// Shared pixel-calibrated roaring-mouth local coordinates (1:1 synced with HD 246x310 sky_dragon_blue_sheet & drake_red_sheet!)
+function getSummonDragonMouthLocal(isBlue) {
+  return isBlue ? { x: 94, y: -40.5 } : { x: 66, y: -23.5 };
+}
+
+// Exact roaring-mouth world position synced 1:1 with Blue sky_dragon_blue_sheet & Red drake_red_sheet!
+export function getSummonDragonMouth(s, time = state.time) {
+  const sc = s.scale || 1.16;
+  const isBlue = s.team === 'blue';
+  const flapSpeed = (s.ascending || s.descending) ? 14.0 : 10.5;
+  const bob = Math.cos(time * flapSpeed + s.id) * 2.0;
+  const m = getSummonDragonMouthLocal(isBlue);
+  return {
+    x: s.x + s.facing * m.x * sc,
+    y: s.y + (m.y + bob) * sc,
+  };
+}
 
 export function getSummonBox(s) {
   const sc = s.scale || 1;
@@ -38,8 +79,9 @@ export function dissolveOwnerPrimarySummons(owner, api, refundManaCost = 0, keep
   let swappedOtherFamily = false;
   for (let i = state.summons.length - 1; i >= 0; i--) {
     const s = state.summons[i];
-    if (s.ownerId === owner.id && !s.isUlt) {
+    if (s.ownerId === owner.id && !s.isUlt && !s.dying) {
       if (keepFamilyKinds.length > 0 && !keepFamilyKinds.includes(s.kind)) swappedOtherFamily = true;
+      if (beginSummonDeath(s, api, true)) continue;
       if (api?.spawnParticles) api.spawnParticles(s.x, s.y - 26, 8, s.team === 'blue' ? '#38bdf8' : '#f43f5e', 110, 3.2, -50);
       state.summons.splice(i, 1);
     }
@@ -50,13 +92,42 @@ export function dissolveOwnerPrimarySummons(owner, api, refundManaCost = 0, keep
   }
 }
 
-// Rule 3: Owner death -> all summons dissolve within 0.5s!
+// Rule 3: Owner death -> all summons dissolve within 0.5s (triggering GIF death collapse!)
 export function dissolveOwnerAllSummons(ownerId) {
   for (const s of state.summons) {
-    if (s.ownerId === ownerId) {
-      s.life = Math.min(s.life, 0.5);
+    if (s.ownerId === ownerId && !s.dying) {
+      s.life = Math.min(s.life, 0.35);
     }
   }
+}
+
+function beginSummonDeath(s, api = null, isExpiry = false) {
+  if (s.dying) return true;
+  const family = s.kind === 'skel_melee' ? 'skel_melee'
+    : (s.kind === 'skel_archer' ? 'skel_archer'
+    : (s.kind === 'golem' ? 'golem_colossus' : null));
+  if (!family) return false;
+  const clip = getClipMeta(family, 'death');
+  const fps = clip ? (clip.fps || 12) : 12;
+  // On duration expiry for Golem, skip frame 0 white hit-flash so it crumbles directly into stones!
+  const skipFlash = (isExpiry && family === 'golem_colossus') ? (1 / fps) : 0;
+  s.dying = true;
+  s.hp = 0;
+  s.shield = 0;
+  s.vx *= 0.25;
+  s.isCommandFlying = false;
+  s.attackPending = false;
+  s.animState = 'death';
+  s.animTime = skipFlash;
+  const remainDur = clip ? Math.max(0.35, clip.count / fps - skipFlash) : 0.72;
+  s.deathTimer = remainDur + 0.26;
+  if (api?.spawnParticles) {
+    const pCol = s.kind === 'golem'
+      ? (s.team === 'blue' ? '#93c5fd' : '#fca5a5')
+      : (s.team === 'blue' ? '#cbd5e1' : '#fecdd3');
+    api.spawnParticles(s.x, s.y - 26, s.kind === 'golem' ? 14 : 10, pCol, 135, 3.6, 150);
+  }
+  return true;
 }
 
 export function spawnSummon(owner, kind, x, y, opts = {}) {
@@ -66,11 +137,12 @@ export function spawnSummon(owner, kind, x, y, opts = {}) {
   const sx = clamp(x, minX, maxX);
   const sy = opts.descending ? -110 : (opts.flying ? clamp(y, 130, map.groundY - 120) : findSupportYBelow(sx, y - 16, state.activeMapId));
 
+  const isBlue = owner.team === 'blue';
   const presets = {
-    golem:       { hp: 185, life: 16,   speed: 122, halfW: 23, height: 68, scale: 1.05, isUlt: false, flying: false, attackCd: 1.15 },
-    skel_melee:  { hp: 80,  life: 14,   speed: 265, halfW: 15, height: 56, scale: 1.0,  isUlt: false, flying: false, attackCd: 0.82 },
-    skel_archer: { hp: 80,  life: 14,   speed: 220, halfW: 15, height: 56, scale: 1.0,  isUlt: false, flying: false, attackCd: 1.25 },
-    drake:       { hp: 190, life: 12.0, speed: 275, halfW: 36, height: 64, scale: 1.28, isUlt: true,  flying: true,  attackCd: 1.40 },
+    golem:       { hp: 185, life: 16,   speed: 122, halfW: 26, height: 70, scale: 1.05, isUlt: false, flying: false, attackCd: 1.25 },
+    skel_melee:  { hp: 80,  life: 14,   speed: 265, halfW: 16, height: 64, scale: 1.0,  isUlt: false, flying: false, attackCd: 1.05 },
+    skel_archer: { hp: 80,  life: 14,   speed: 220, halfW: 16, height: 64, scale: 1.0,  isUlt: false, flying: false, attackCd: 1.45 },
+    drake:       { hp: 190, life: 12.0, speed: 275, halfW: isBlue ? 56 : 48, height: 74, scale: isBlue ? 1.15 : 1.18, isUlt: true, flying: true, attackCd: 1.40 },
   };
   const cfg = presets[kind] || presets.golem;
   const isColossus = !!opts.isColossus;
@@ -91,11 +163,11 @@ export function spawnSummon(owner, kind, x, y, opts = {}) {
     maxHp,
     shield: 0,
     shieldTimer: 0,
-    scale: isColossus ? 1.42 : cfg.scale,
+    scale: (isColossus ? 1.32 : cfg.scale) * profile.pet,
     isColossus,
     isUlt: isColossus ? true : cfg.isUlt,
     flying: cfg.flying,
-    isCommandFlying: false, // Flies straight THROUGH walls/floors/roofs when chasing a Command-Marked enemy!
+    isCommandFlying: false,
     halfW: cfg.halfW,
     height: cfg.height,
     speed: cfg.speed,
@@ -105,7 +177,17 @@ export function spawnSummon(owner, kind, x, y, opts = {}) {
     attackCd: kind === 'drake' ? (opts.descending ? 0.22 : 0.55) : 0.42,
     baseAttackCd: cfg.attackCd,
     attackAnim: 0,
+    attackDuration: 0.45,
+    attackPending: false,
+    attackTargetId: null,
+    attackDmgMult: 1.0,
+    attackMarked: false,
+    animState: cfg.flying ? 'fly' : 'idle',
+    animTime: Math.random() * 0.6,
+    dying: false,
+    deathTimer: 0,
     hitFlash: 0,
+    hitAnimTimer: 0,
     runPhase: Math.random() * 6,
     frenzyTimer: 0,
     breathCount: 0,
@@ -128,7 +210,7 @@ export function spawnSummon(owner, kind, x, y, opts = {}) {
 
 // Damage a summon (with Golem shield soak + Killer +15 TL / +20 MP counterplay reward, 0 match Kill score!)
 export function damageSummon(s, attacker, rawDmg, api, knockX = 0, knockY = 0) {
-  if (!s || s.hp <= 0) return 0;
+  if (!s || s.hp <= 0 || s.dying) return 0;
   let dmg = Math.max(1, Math.round(rawDmg));
 
   if (s.shield > 0) {
@@ -138,6 +220,11 @@ export function damageSummon(s, attacker, rawDmg, api, knockX = 0, knockY = 0) {
   }
   s.hp = Math.max(0, s.hp - dmg);
   s.hitFlash = 0.16;
+  if (s.animState !== 'attack' && !s.flying) {
+    s.hitAnimTimer = 0.32;
+    s.animState = 'hit';
+    s.animTime = 0;
+  }
 
   if (knockX) s.vx += knockX * (s.kind === 'golem' ? 0.55 : 1.0);
   if (knockY && !s.flying && !s.isCommandFlying) { s.vy = Math.min(s.vy, knockY * 0.85); s.onGround = false; }
@@ -153,8 +240,9 @@ export function damageSummon(s, attacker, rawDmg, api, knockX = 0, knockY = 0) {
       if (api?.spawnParticles) api.spawnParticles(attacker.x, attacker.y - 36, 7, '#fde047', 95, 3, -60);
     }
     if (api?.spawnParticles) {
-      api.spawnParticles(s.x, s.y - 28, 14, s.team === 'blue' ? '#38bdf8' : '#f43f5e', 160, 4.0, 120);
+      api.spawnParticles(s.x, s.y - 28, 12, s.team === 'blue' ? '#38bdf8' : '#f43f5e', 150, 3.8, 120);
     }
+    beginSummonDeath(s, api, false);
   }
   return rawDmg;
 }
@@ -220,27 +308,106 @@ function stepSummonPhysics(s, dt, mapId, api) {
   } else {
     let bestY = Infinity;
     for (const p of map.platforms) {
-      if (s.x + hW * 0.55 < p.x1 || s.x - hW * 0.55 > p.x2) continue;
+      const reach = p.continuous ? 0 : hW * 0.55;
+      if (s.x + reach < p.x1 || s.x - reach > p.x2) continue;
       const prevSurf = getPlatformYAt(p, clamp(prevX, p.x1, p.x2));
       const nextSurf = getPlatformYAt(p, clamp(s.x, p.x1, p.x2));
-      if (prevY <= prevSurf + 26 && s.y >= nextSurf - 2 && nextSurf < bestY) bestY = nextSurf;
+      const followDeck = p.continuous && Math.abs(prevY - prevSurf) < 1 && s.vy < 260;
+      if (prevY <= prevSurf + 26 && (s.y >= nextSurf - 2 || followDeck) && nextSurf < bestY) bestY = nextSurf;
     }
     if (bestY < Infinity) { s.y = bestY; s.vy = 0; s.onGround = true; }
   }
 
   // Environmental Abyss / Lava Death (if knocked off by enemy!)
   if (map.hasBottomVoid && s.y >= map.groundY) {
-    s.hp = 0;
+    s.hp = 0; s.dying = false;
     api.spawnParticles(s.x, map.groundY - 12, 12, '#6366f1', 150, 3.8, -80);
     return;
   }
   if (map.lavaPit && s.x > map.lavaPit.x1 + 8 && s.x < map.lavaPit.x2 - 8 && s.y >= map.lavaPit.deathY) {
-    s.hp = 0;
+    s.hp = 0; s.dying = false;
     api.spawnParticles(s.x, map.lavaPit.deathY - 12, 14, '#f97316', 170, 4.0, -120);
     return;
   }
   if (!map.hasBottomVoid && s.y >= map.groundY) {
     s.y = map.groundY; s.vy = 0; s.onGround = true;
+  }
+}
+
+// Execute frame-exact attack impact synced to each creature's GIF impact frame!
+function fireSummonAttackImpact(s, owner, target, api) {
+  const dmgMult = s.attackDmgMult || 1.0;
+  const col = s.team === 'blue' ? '#38bdf8' : '#f97316';
+
+  if (s.kind === 'golem') {
+    const sc = s.scale || 1.05;
+    if (s.isColossus) {
+      // Syncs directly to Golem .gif F66 smash arc -> F67..F72 erupting stone spike wave ahead!
+      api.playSfx('golem_slam');
+      if (state.myHero && Math.abs(state.myHero.x - s.x) < 520) state.screenShake = Math.max(state.screenShake, 5);
+      api.addShockwave({ x: s.x + s.facing * 60 * sc, y: s.y - 6, r: 12, maxR: 118 * sc, flat: true, color: col, life: 0.28, maxLife: 0.28 });
+      api.spawnParticles(s.x + s.facing * 64 * sc, s.y - 10, 12, col, 165, 3.8, 220);
+      state.heroes.forEach(en => {
+        if (en.team !== s.team && !en.downed && en.spawnPrepTimer <= 0) {
+          const dxFront = (en.x - s.x) * s.facing;
+          if (dxFront >= -24 && dxFront <= 158 * sc && Math.abs(en.y - s.y) <= 78 * sc) {
+            const m = (en.commandMark > 0 && en.commandMarkOwnerId === s.ownerId) ? 1.15 : 1.0;
+            api.applyDamage(en, owner, Math.round(34 * m), {
+              knockX: s.facing * 165,
+              knockY: -120,
+              color: s.team === 'blue' ? '#7dd3fc' : '#fb923c',
+            });
+          }
+        }
+      });
+    } else {
+      const slamX = s.x + s.facing * 30 * sc;
+      api.playSfx('hammer');
+      api.addShockwave({ x: slamX, y: s.y - 8, r: 10, maxR: 78 * sc, flat: true, color: col, life: 0.24, maxLife: 0.24 });
+      api.spawnParticles(slamX, s.y - 10, 8, col, 125, 3.4, 200);
+      state.heroes.forEach(en => {
+        if (en.team !== s.team && !en.downed && en.spawnPrepTimer <= 0 && Math.hypot(en.x - slamX, en.y - s.y) <= 84 * sc) {
+          const m = (en.commandMark > 0 && en.commandMarkOwnerId === s.ownerId) ? 1.15 : 1.0;
+          api.applyDamage(en, owner, Math.round(24 * m), {
+            knockX: (en.x >= s.x ? 1 : -1) * 145,
+            color: s.team === 'blue' ? '#7dd3fc' : '#fb923c',
+          });
+        }
+      });
+    }
+  } else if (s.kind === 'skel_melee') {
+    // Syncs directly to skeleton 2.gif F44 overhead greatsword slash arc!
+    const slashX = s.x + s.facing * 36;
+    api.playSfx('sword');
+    api.spawnParticles(slashX, s.y - 32, 7, s.team === 'blue' ? '#7dd3fc' : '#fb7185', 135, 3.0, 40);
+    let hitAny = false;
+    state.heroes.forEach(en => {
+      if (en.team !== s.team && !en.downed && en.spawnPrepTimer <= 0 && Math.hypot(en.x - slashX, (en.y - 30) - (s.y - 30)) <= 62) {
+        hitAny = true;
+        const m = (en.commandMark > 0 && en.commandMarkOwnerId === s.ownerId) ? 1.15 : 1.0;
+        api.applyDamage(en, owner, Math.round(18 * m), { knockX: s.facing * 75, color: '#cbd5e1' });
+      }
+    });
+    if (!hitAny && target && !target.downed && Math.hypot(target.x - s.x, target.y - s.y) <= 88) {
+      api.applyDamage(target, owner, Math.round(18 * dmgMult), { knockX: s.facing * 75, color: '#cbd5e1' });
+    }
+  } else if (s.kind === 'skel_archer') {
+    // Syncs directly to skeleton.gif F54 bowstring release — arrow spawns straight off the exact bowtip shaft!
+    const bowX = s.x + s.facing * 34;
+    const bowY = s.y - 48;
+    const tgt = (target && !target.downed) ? target : null;
+    const ang = tgt
+      ? Math.atan2((tgt.y - 36 * profile.scale) - bowY, tgt.x - bowX)
+      : (s.facing > 0 ? 0 : Math.PI);
+    api.playSfx('arrow');
+    api.spawnParticles(bowX, bowY, 4, s.team === 'blue' ? '#7dd3fc' : '#fb7185', 90, 2.4, 10);
+    state.projectiles.push({
+      kind: 'bone_arrow', team: s.team, owner, ownerId: s.ownerId,
+      x: bowX, y: bowY,
+      vx: Math.cos(ang) * 720, vy: Math.sin(ang) * 720,
+      gravity: 42, r: 5, dmg: Math.round(15 * dmgMult),
+      color: s.team === 'blue' ? '#7dd3fc' : '#fb7185', life: 1.5, blocksOnTerrain: !s.attackMarked,
+    });
   }
 }
 
@@ -250,7 +417,7 @@ export function updateSummons(dt, api) {
   // 1. Summoner Passive: Hộ Mệnh Cộng Sinh (-12% dmg taken if any living summon within 300px!)
   for (const h of state.heroes) {
     if (h.cls === 'summoner' && !h.downed) {
-      h.summonTetherActive = state.summons.some(s => s.ownerId === h.id && s.hp > 0 && Math.hypot(s.x - h.x, s.y - h.y) <= 300);
+      h.summonTetherActive = state.summons.some(s => s.ownerId === h.id && s.hp > 0 && !s.dying && Math.hypot(s.x - h.x, s.y - h.y) <= 300);
     } else {
       h.summonTetherActive = false;
     }
@@ -271,11 +438,26 @@ export function updateSummons(dt, api) {
     }
   }
 
-  // 3. Tick Every Living Summon!
+  // 3. Tick Every Living (or Playing-Death-Animation) Summon!
   for (let i = state.summons.length - 1; i >= 0; i--) {
     const s = state.summons[i];
+    s.prevX = s.x;
+    s.prevY = s.y;
+
+    // Handle real GIF death collapse animation (Golem crumble / Skeleton bone scatter!)
+    if (s.dying) {
+      s.deathTimer -= dt;
+      s.animTime += dt;
+      s.vx *= 0.84;
+      stepSummonPhysics(s, dt, mapId, api);
+      if (s.deathTimer <= 0) state.summons.splice(i, 1);
+      continue;
+    }
+
     s.life -= dt;
+    s.animTime = (s.animTime || 0) + dt;
     if (s.hitFlash > 0) s.hitFlash = Math.max(0, s.hitFlash - dt);
+    if (s.hitAnimTimer > 0) s.hitAnimTimer = Math.max(0, s.hitAnimTimer - dt);
     if (s.attackAnim > 0) s.attackAnim = Math.max(0, s.attackAnim - dt);
     if (s.attackCd > 0) s.attackCd = Math.max(0, s.attackCd - dt);
     if (s.frenzyTimer > 0) s.frenzyTimer = Math.max(0, s.frenzyTimer - dt);
@@ -288,6 +470,10 @@ export function updateSummons(dt, api) {
     if (!owner || owner.downed) s.life = Math.min(s.life, 0.5);
 
     if (s.life <= 0 || s.hp <= 0) {
+      const isExpiry = s.hp > 0 && s.life <= 0;
+      if (beginSummonDeath(s, api, isExpiry)) {
+        continue;
+      }
       state.summons.splice(i, 1);
       continue;
     }
@@ -307,12 +493,9 @@ export function updateSummons(dt, api) {
     const spdMult = s.frenzyTimer > 0 ? 1.2 : 1.0;
     const dmgMult = isMarkedTarget ? 1.15 : 1.0;
 
-    // --- v13 ELEMENTAL WINGED DRAGON 3-PHASE WALL-PIERCING AI ---
-    // 0. Rapid Sky Dive straight down onto Marked / Nearest enemy!
-    // 1. Wall-Piercing Fire Meteor (100% Burn) -> 2. 2.0s Wall-Piercing Escalating Ice Breath (100% Freeze) -> 3. Ascend to Sky leaving Half-Width Wall-Piercing Thundercloud!
+    // --- v14 TEAM-SPECIFIC ELEMENTAL WINGED DRAGON (Blue: 20f Sky Dragon Blue, Red: 9f Drake Red!) ---
     if (s.kind === 'drake') {
-      const dSc = s.scale || 1.28;
-
+      s.animState = 'fly';
       // Phase 0: Swoop rapidly down from the sky to engage target!
       if (s.descending) {
         const diveDir = target ? (target.x >= s.x ? 1 : -1) : s.facing;
@@ -338,7 +521,7 @@ export function updateSummons(dt, api) {
         }
         continue;
       }
-      // If lifespan nearly over while still alive, gracefully ascend into the sky!
+
       if (!s.ascending && s.iceBreathTimer <= 0 && s.life <= 0.95) {
         s.ascending = true;
         s.ascendTimer = 0;
@@ -363,8 +546,7 @@ export function updateSummons(dt, api) {
       }
 
       s.isCommandFlying = isMarkedTarget;
-      const mouthX = s.x + s.facing * 46 * dSc;
-      const mouthY = s.y - 42 * dSc;
+      const mouth = getSummonDragonMouth(s, state.time);
 
       // Active Phase 2: Continuous 2.0s Escalating Wall-Piercing Ice Breath pouring straight from the Dragon's mouth!
       if (s.iceBreathTimer > 0) {
@@ -373,56 +555,64 @@ export function updateSummons(dt, api) {
         s.attackAnim = 0.28;
         s.runPhase += dt * 7.5;
 
-        // Position smoothly within comfortable cone distance of target
-        const holdX = target ? (target.x - Math.sign(target.x - s.x || s.facing) * 140) : s.x;
+        const holdX = target ? (target.x - Math.sign(target.x - s.x || s.facing) * 145) : s.x;
         const holdY = target ? Math.max(145, target.y - 120) : s.hoverY;
         s.vx = clamp((holdX - s.x) * 2.4, -220, 220);
         s.vy = clamp((holdY - s.y) * 2.4, -190, 190);
         if (target) {
-          if (Math.abs(target.x - s.x) > 22) s.facing = target.x >= s.x ? 1 : -1;
-          const curMX = s.x + s.facing * 46 * dSc;
-          const curMY = s.y - 42 * dSc;
-          const desiredAng = Math.atan2((target.y - 34) - curMY, target.x - curMX);
-          let diff = desiredAng - s.iceBreathAngle;
-          while (diff > Math.PI) diff -= Math.PI * 2;
-          while (diff < -Math.PI) diff += Math.PI * 2;
-          s.iceBreathAngle += diff * Math.min(1, dt * 14);
+          const prevFacing = s.facing;
+          if (Math.abs(target.x - s.x) > 26) s.facing = target.x >= s.x ? 1 : -1;
+          const curMouth = getSummonDragonMouth(s, state.time);
+          const rawAng = Math.atan2((target.y - 34 * profile.scale) - curMouth.y, target.x - curMouth.x);
+          // Clamp aim cleanly inside the dragon's forward hemisphere (±1.12 rad of facing) so breath NEVER sweeps backward through its own neck!
+          const fwdAng = s.facing > 0 ? 0 : Math.PI;
+          let rel = rawAng - fwdAng;
+          while (rel > Math.PI) rel -= Math.PI * 2;
+          while (rel < -Math.PI) rel += Math.PI * 2;
+          const clampedAng = fwdAng + clamp(rel, -1.12, 1.12);
+          if (s.facing !== prevFacing) {
+            s.iceBreathAngle = clampedAng;
+          } else {
+            let diff = clampedAng - s.iceBreathAngle;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            s.iceBreathAngle += diff * Math.min(1, dt * 14);
+          }
         }
 
-        // Stream frosty blizzard sparks out of mouth along cone!
-        if (Math.random() < 0.72) {
-          const spread = (Math.random() - 0.5) * 0.62;
+        if (Math.random() < 0.85) {
+          const spread = (Math.random() - 0.5) * 0.54;
           const bAng = s.iceBreathAngle + spread;
-          const spd = 310 + Math.random() * 260;
-          if (state.particles.length < 140) {
+          const spd = 340 + Math.random() * 300;
+          if (state.particles.length < 155) {
+            const rnd = Math.random();
             state.particles.push({
-              x: mouthX, y: mouthY,
+              x: mouth.x + Math.cos(s.iceBreathAngle) * (10 + Math.random() * 28),
+              y: mouth.y + Math.sin(s.iceBreathAngle) * (10 + Math.random() * 28),
               vx: Math.cos(bAng) * spd, vy: Math.sin(bAng) * spd,
-              size: 3.4 + Math.random() * 2.4,
-              color: Math.random() < 0.5 ? '#e0f2fe' : '#38bdf8',
-              gravity: 30, life: 0.42, maxLife: 0.42,
+              size: 2.6 + Math.random() * 3.4,
+              color: rnd < 0.34 ? '#e0fcff' : (rnd < 0.72 ? '#22d3ee' : '#2563eb'),
+              gravity: -18, life: 0.36 + Math.random() * 0.16, maxLife: 0.52,
             });
           }
         }
 
         s.iceBreathTick -= dt;
         if (s.iceBreathTick <= 0) {
-          s.iceBreathTick = 0.33; // 6 crisp escalating damage ticks over 2.0s!
+          s.iceBreathTick = 0.33;
           if (!s.iceBreathFrozenIds) s.iceBreathFrozenIds = new Set();
-          const curMouthX = s.x + s.facing * 46 * dSc;
-          const curMouthY = s.y - 42 * dSc;
-          const coneLen = 510;  // Longer than trigger distance so targets NEVER sit just outside the breath!
-          const coneHalf = 0.56; // Generous ~32-deg half-angle matching visual mist cone!
+          const curMouth = getSummonDragonMouth(s, state.time);
+          const coneLen = 510;
+          const coneHalf = 0.56;
           const prog = clamp((s.iceBreathElapsed || 0) / 2.0, 0, 1);
-          const tickDmg = Math.round((8 + prog * 15) * dmgMult); // Escalates 8 -> 23 dmg/tick!
+          const tickDmg = Math.round((8 + prog * 15) * dmgMult);
 
-          // Pierce straight through ALL terrain, walls & roofs!
           state.heroes.forEach(en => {
             if (en.team === s.team || en.downed || en.spawnPrepTimer > 0) return;
-            const dxE = en.x - curMouthX, dyE = (en.y - 34) - curMouthY;
+            const dxE = en.x - curMouth.x, dyE = (en.y - 34 * profile.scale) - curMouth.y;
             const distE = Math.hypot(dxE, dyE);
             if (distE > coneLen) return;
-            const closeBubble = Math.hypot(en.x - s.x, (en.y - 34) - (s.y - 24)) <= 105;
+            const closeBubble = Math.hypot(en.x - s.x, (en.y - 34 * profile.scale) - (s.y - 24)) <= 105;
             if (!closeBubble) {
               let aDiff = Math.atan2(dyE, dxE) - s.iceBreathAngle;
               while (aDiff > Math.PI) aDiff -= Math.PI * 2;
@@ -434,9 +624,9 @@ export function updateSummons(dt, api) {
             const firstHit = !s.iceBreathFrozenIds.has(en.id);
             if (firstHit) {
               s.iceBreathFrozenIds.add(en.id);
-              en.freeze = Math.max(en.freeze, 1.35); // 100% Guaranteed Freeze!
+              en.freeze = Math.max(en.freeze, 1.35);
               api.playSfx('freeze');
-              api.spawnParticles(en.x, en.y - 34, 14, '#bae6fd', 140, 4.0, 50);
+              api.spawnParticles(en.x, en.y - 34 * profile.scale, 14, '#bae6fd', 140, 4.0, 50);
             }
             api.applyDamage(en, owner, tickDmg, {
               pierceShield: true,
@@ -444,10 +634,9 @@ export function updateSummons(dt, api) {
               color: prog > 0.55 ? '#38bdf8' : '#7dd3fc',
             });
           });
-          // Also chill enemy summons inside the wall-piercing frost cone
           state.summons.forEach(sm => {
-            if (sm.team === s.team || sm.hp <= 0) return;
-            const dxS = sm.x - curMouthX, dyS = (sm.y - 26) - curMouthY;
+            if (sm.team === s.team || sm.hp <= 0 || sm.dying) return;
+            const dxS = sm.x - curMouth.x, dyS = (sm.y - 26) - curMouth.y;
             if (Math.hypot(dxS, dyS) > coneLen) return;
             let aDiff = Math.atan2(dyS, dxS) - s.iceBreathAngle;
             while (aDiff > Math.PI) aDiff -= Math.PI * 2;
@@ -456,9 +645,7 @@ export function updateSummons(dt, api) {
           });
         }
 
-        if (s.iceBreathTimer <= 0) {
-          s.attackCd = 0.65;
-        }
+        if (s.iceBreathTimer <= 0) s.attackCd = 0.65;
         stepSummonPhysics(s, dt, mapId, api);
         continue;
       }
@@ -472,17 +659,15 @@ export function updateSummons(dt, api) {
       if (target) s.facing = target.x >= s.x ? 1 : -1;
       s.runPhase += dt * 9.0;
 
-      const curMouthX = s.x + s.facing * 46 * dSc;
-      const curMouthY = s.y - 42 * dSc;
+      const curMouth = getSummonDragonMouth(s, state.time);
 
       if (s.breathCount === 2 && s.attackCd <= 0) {
-        // PHASE 3: Dragon Ascends into the Sky leaving a HALF-WIDTH Thunderstorm Cloud (260px span, 3 wall-piercing bolts)!
         s.breathCount = 3;
         s.lastElement = 3;
         s.ascending = true;
         s.ascendTimer = 0;
         const stormCenter = clamp(target ? target.x : s.x, 180, WORLD_W - 180);
-        const stormSpan = 260; // Exactly HALF of Mage's 520px Sấm Sét!
+        const stormSpan = 260;
         const halfSpan = stormSpan * 0.5;
         const cloudY = clamp((target ? target.y - 310 : s.y - 60), 115, 290);
         const gid = Date.now() + s.id * 17;
@@ -497,7 +682,7 @@ export function updateSummons(dt, api) {
             owner,
             x: clamp(bx, 110, WORLD_W - 110),
             cloudY,
-            cloudW: 290, // Visually HALF the width of Mage's 560px supercell thunderhead!
+            cloudW: 290,
             groupId: gid,
             delay: 0.18 + b * 0.17,
             warnDuration: 0.20,
@@ -509,54 +694,68 @@ export function updateSummons(dt, api) {
           });
         }
       } else if (target && s.attackCd <= 0) {
-        const distToTgt = Math.hypot(target.x - curMouthX, (target.y - 34) - curMouthY);
+        const distToTgt = Math.hypot(target.x - curMouth.x, (target.y - 34 * profile.scale) - curMouth.y);
         if (s.breathCount === 0 && distToTgt <= 580) {
-          // SHOT 1: Wall-Piercing Blazing Fire Meteor -> Explodes w/ 100% Guaranteed Burn!
           s.breathCount = 1;
           s.lastElement = 1;
           s.attackCd = 1.45 / spdMult;
           s.attackAnim = 0.44;
-          const ang = Math.atan2((target.y - 36) - curMouthY, target.x - curMouthX);
+          const ang = Math.atan2((target.y - 36 * profile.scale) - curMouth.y, target.x - curMouth.x);
           api.playSfx('fireball');
           api.playSfx('drake_breath');
-          api.spawnParticles(curMouthX, curMouthY, 12, '#fde047', 140, 3.8, -20);
+          api.spawnParticles(curMouth.x, curMouth.y, 12, '#fde047', 140, 3.8, -20);
           state.projectiles.push({
             kind: 'drake_meteor', team: s.team, owner, ownerId: s.ownerId,
-            x: curMouthX, y: curMouthY,
-            startX: curMouthX, startY: curMouthY, maxDist: 780,
+            x: curMouth.x, y: curMouth.y,
+            startX: curMouth.x, startY: curMouth.y, maxDist: 780,
             vx: Math.cos(ang) * 800, vy: Math.sin(ang) * 800,
             r: 16, dmg: Math.round(40 * dmgMult), color: '#f97316',
-            life: 2.0, blocksOnTerrain: false, // Xuyên địa hình hoàn toàn!
+            life: 2.0, blocksOnTerrain: false,
           });
         } else if (s.breathCount === 1 && distToTgt <= 470) {
-          // SHOT 2: Continuous 2.0s Wall-Piercing Escalating Ice Breath Cone -> 100% Guaranteed Freeze!
           s.breathCount = 2;
           s.lastElement = 2;
           s.iceBreathTimer = 2.0;
           s.iceBreathElapsed = 0;
           s.iceBreathTick = 0.04;
           s.iceBreathFrozenIds = new Set();
-          s.iceBreathAngle = Math.atan2((target.y - 34) - curMouthY, target.x - curMouthX);
+          s.iceBreathAngle = Math.atan2((target.y - 34 * profile.scale) - curMouth.y, target.x - curMouth.x);
           api.playSfx('blizzard');
-          api.spawnParticles(curMouthX, curMouthY, 14, '#bae6fd', 155, 4.0, 0);
+          api.spawnParticles(curMouth.x, curMouth.y, 14, '#bae6fd', 155, 4.0, 0);
         }
       }
       stepSummonPhysics(s, dt, mapId, api);
       continue;
     }
 
-    // --- v10 COMMAND-MARK SPECTRAL FLIGHT (ANY Summon flies straight THROUGH terrain to marked enemy!) ---
+    // --- GROUND & SPECTRAL-FLIGHT SUMMONS (Golem, Colossus, Skeleton Melee, Skeleton Archer) ---
     const dx = target ? target.x - s.x : (owner ? owner.x - s.x : 0);
     const dy = target ? target.y - s.y : 0;
     const dist = target ? Math.hypot(dx, dy) : 9999;
+    const isAttacking = s.attackAnim > 0;
 
-    const desiredStandDist = s.kind === 'skel_archer' ? 195 : (s.kind === 'golem' ? 52 * s.scale : 42);
-    if (isMarkedTarget && target && (dist > desiredStandDist + 16 || Math.abs(dy) > 38)) {
+    // Fire frame-exact impact halfway through the attack clip (aligned 1:1 with GIF F66 / F44 / F54!)
+    if (isAttacking && s.attackPending) {
+      const elapsed = Math.max(0, (s.attackDuration || 0.45) - s.attackAnim);
+      const family = s.kind === 'skel_melee' ? 'skel_melee'
+        : (s.kind === 'skel_archer' ? 'skel_archer'
+        : (s.kind === 'golem' && s.isColossus ? 'golem_colossus' : null));
+      const clip = family ? getClipMeta(family, 'attack') : null;
+      const impactTime = clip ? ((clip.impactIdx || 0) / clip.fps) : 0.16;
+      if (elapsed >= impactTime) {
+        s.attackPending = false;
+        const lockedTarget = state.heroes.find(e => e.id === s.attackTargetId && !e.downed) || target;
+        fireSummonAttackImpact(s, owner, lockedTarget, api);
+      }
+    }
+
+    const desiredStandDist = s.kind === 'skel_archer' ? 195 : (s.kind === 'golem' ? (s.isColossus ? 84 * s.scale : 54 * s.scale) : 44);
+    if (isMarkedTarget && target && !isAttacking && (dist > desiredStandDist + 16 || Math.abs(dy) > 38)) {
       s.isCommandFlying = true;
       s.facing = dx >= 0 ? 1 : -1;
       const goalX = s.kind === 'skel_archer'
         ? (target.x - Math.sign(dx || 1) * 185)
-        : (target.x - Math.sign(dx || 1) * (s.kind === 'golem' ? 46 : 36));
+        : (target.x - Math.sign(dx || 1) * (s.kind === 'golem' ? 54 : 38));
       const goalY = target.y;
       const gdx = goalX - s.x, gdy = goalY - s.y;
       const gd = Math.hypot(gdx, gdy) || 1;
@@ -571,7 +770,11 @@ export function updateSummons(dt, api) {
     } else {
       s.isCommandFlying = false;
       let desiredDir = 0;
-      if (s.kind === 'skel_archer') {
+      if (isAttacking) {
+        // Plant feet firmly during windup/slash/draw-bow so GIF footwork & arcs stay grounded and crisp!
+        desiredDir = 0;
+        if (target && s.attackPending && Math.abs(dx) > 12) s.facing = dx >= 0 ? 1 : -1;
+      } else if (s.kind === 'skel_archer') {
         if (target) {
           s.facing = dx >= 0 ? 1 : -1;
           if (dist > 310) desiredDir = Math.sign(dx);
@@ -579,7 +782,7 @@ export function updateSummons(dt, api) {
         }
       } else if (target) {
         s.facing = dx >= 0 ? 1 : -1;
-        if (Math.abs(dx) > (s.kind === 'golem' ? 46 : 32)) desiredDir = Math.sign(dx);
+        if (Math.abs(dx) > (s.kind === 'golem' ? (s.isColossus ? 72 : 46) : 36)) desiredDir = Math.sign(dx);
       } else if (owner && Math.abs(owner.x - s.x) > 85) {
         desiredDir = Math.sign(owner.x - s.x);
         s.facing = desiredDir;
@@ -591,48 +794,76 @@ export function updateSummons(dt, api) {
       }
 
       const moveV = desiredDir * s.speed * spdMult;
-      s.vx += (moveV - s.vx) * Math.min(1, dt * 11);
+      s.vx += (moveV - s.vx) * Math.min(1, dt * (isAttacking ? 16 : 11));
       if (Math.abs(s.vx) > 20 && s.onGround) s.runPhase += dt * (Math.abs(s.vx) * 0.05);
 
       stepSummonPhysics(s, dt, mapId, api);
     }
 
-    if (s.hp <= 0) { state.summons.splice(i, 1); continue; }
-    if (!target || s.attackCd > 0) continue;
+    if (s.hp <= 0) {
+      if (s.kind === 'skel_melee' || s.kind === 'skel_archer' || (s.kind === 'golem' && s.isColossus)) {
+        beginSummonDeath(s);
+      } else {
+        state.summons.splice(i, 1);
+      }
+      continue;
+    }
 
-    // --- SUMMON ATTACKS ---
-    if (s.kind === 'golem' && dist <= 82 * s.scale) {
-      s.attackCd = s.baseAttackCd;
-      s.attackAnim = 0.38;
-      const slamX = s.x + s.facing * 28 * s.scale;
-      api.playSfx('hammer');
-      api.addShockwave({ x: slamX, y: s.y - 8, r: 10, maxR: 76 * s.scale, color: s.team === 'blue' ? '#38bdf8' : '#f97316', life: 0.24, maxLife: 0.24 });
-      state.heroes.forEach(en => {
-        if (en.team !== s.team && !en.downed && en.spawnPrepTimer <= 0 && Math.hypot(en.x - slamX, en.y - s.y) <= 84 * s.scale) {
-          const m = (en.commandMark > 0 && en.commandMarkOwnerId === s.ownerId) ? 1.15 : 1.0;
-          api.applyDamage(en, owner, Math.round((s.isColossus ? 34 : 24) * m), {
-            knockX: (en.x >= s.x ? 1 : -1) * 145,
-            color: s.team === 'blue' ? '#7dd3fc' : '#fb923c',
-          });
-        }
-      });
-    } else if (s.kind === 'skel_melee' && dist <= 64) {
-      s.attackCd = s.baseAttackCd;
-      s.attackAnim = 0.26;
-      api.playSfx('sword');
-      api.applyDamage(target, owner, Math.round(18 * dmgMult), { knockX: s.facing * 65, color: '#cbd5e1' });
-    } else if (s.kind === 'skel_archer' && dist <= 450 && (isMarkedTarget || !hitTerrainSegment(s.x, s.y - 34, target.x, target.y - 36, mapId, true))) {
-      s.attackCd = s.baseAttackCd;
-      s.attackAnim = 0.26;
-      const ang = Math.atan2((target.y - 36) - (s.y - 34), target.x - s.x);
-      api.playSfx('arrow');
-      state.projectiles.push({
-        kind: 'bone_arrow', team: s.team, owner, ownerId: s.ownerId,
-        x: s.x + s.facing * 16, y: s.y - 34,
-        vx: Math.cos(ang) * 700, vy: Math.sin(ang) * 700,
-        gravity: 45, r: 5, dmg: Math.round(15 * dmgMult),
-        color: s.team === 'blue' ? '#7dd3fc' : '#c084fc', life: 1.5, blocksOnTerrain: !isMarkedTarget,
-      });
+    // Update ground summon animation state cleanly!
+    if (s.attackAnim > 0) {
+      if (s.animState !== 'attack') { s.animState = 'attack'; s.animTime = 0; }
+    } else if (s.hitAnimTimer > 0) {
+      if (s.animState !== 'hit') { s.animState = 'hit'; s.animTime = 0; }
+    } else if (!s.onGround && !s.isCommandFlying && (s.kind === 'skel_melee' || s.kind === 'skel_archer')) {
+      if (s.animState !== 'jump') { s.animState = 'jump'; s.animTime = 0; }
+    } else if (Math.abs(s.vx) > 18 || s.isCommandFlying) {
+      if (s.animState !== 'walk') { s.animState = 'walk'; s.animTime = 0; }
+    } else {
+      if (s.animState !== 'idle') { s.animState = 'idle'; s.animTime = 0; }
+    }
+
+    if (!target || s.attackCd > 0 || s.attackAnim > 0) continue;
+
+    // --- START FRAME-SYNCED SUMMON ATTACKS ---
+    if (s.kind === 'golem' && dist <= (s.isColossus ? 128 * s.scale : 84 * s.scale) && Math.abs(dy) <= 84 * s.scale) {
+      s.facing = dx >= 0 ? 1 : -1;
+      const clip = s.isColossus ? getClipMeta('golem_colossus', 'attack') : null;
+      const dur = clip ? (clip.count / clip.fps) : 0.44;
+      s.attackDuration = dur;
+      s.attackAnim = dur;
+      s.attackCd = Math.max(dur + 0.25, s.baseAttackCd / spdMult);
+      s.attackPending = true;
+      s.attackTargetId = target.id;
+      s.attackDmgMult = dmgMult;
+      s.attackMarked = isMarkedTarget;
+      s.animState = 'attack';
+      s.animTime = 0;
+    } else if (s.kind === 'skel_melee' && dist <= 76 && Math.abs(dy) <= 68) {
+      s.facing = dx >= 0 ? 1 : -1;
+      const clip = getClipMeta('skel_melee', 'attack');
+      const dur = clip ? (clip.count / clip.fps) : 0.83;
+      s.attackDuration = dur;
+      s.attackAnim = dur;
+      s.attackCd = Math.max(dur + 0.14, s.baseAttackCd / spdMult);
+      s.attackPending = true;
+      s.attackTargetId = target.id;
+      s.attackDmgMult = dmgMult;
+      s.attackMarked = isMarkedTarget;
+      s.animState = 'attack';
+      s.animTime = 0;
+    } else if (s.kind === 'skel_archer' && dist <= 460 && (isMarkedTarget || !hitTerrainSegment(s.x, s.y - 38, target.x, target.y - 36 * profile.scale, mapId, true))) {
+      s.facing = dx >= 0 ? 1 : -1;
+      const clip = getClipMeta('skel_archer', 'attack');
+      const dur = clip ? (clip.count / clip.fps) : 1.18;
+      s.attackDuration = dur;
+      s.attackAnim = dur;
+      s.attackCd = Math.max(dur + 0.20, s.baseAttackCd / spdMult);
+      s.attackPending = true;
+      s.attackTargetId = target.id;
+      s.attackDmgMult = dmgMult;
+      s.attackMarked = isMarkedTarget;
+      s.animState = 'attack';
+      s.animTime = 0;
     }
   }
 }
@@ -641,8 +872,20 @@ export function triggerColossusSlam(golem, owner, api) {
   const col = golem.team === 'blue' ? '#38bdf8' : '#f97316';
   api.playSfx('golem_slam');
   if (state.myHero && Math.abs(state.myHero.x - golem.x) < 650) state.screenShake = Math.max(state.screenShake, 12);
-  api.addShockwave({ x: golem.x, y: golem.y - 6, r: 16, maxR: 260, color: col, life: 0.44, maxLife: 0.44 });
+  api.addShockwave({ x: golem.x, y: golem.y - 6, r: 16, maxR: 260, flat: true, color: col, life: 0.44, maxLife: 0.44 });
   api.spawnParticles(golem.x, golem.y - 10, 26, col, 240, 5.2, 310);
+
+  // Start Colossus immediately on frame 9 (F66 smash impact -> erupting boulder wave!)
+  const clip = getClipMeta('golem_colossus', 'attack');
+  if (clip) {
+    const impactSec = (clip.impactIdx || 9) / clip.fps;
+    const totalSec = clip.count / clip.fps;
+    golem.animState = 'attack';
+    golem.animTime = impactSec;
+    golem.attackDuration = totalSec;
+    golem.attackAnim = Math.max(0.1, totalSec - impactSec);
+    golem.attackPending = false;
+  }
 
   state.heroes.forEach(en => {
     if (en.team !== golem.team && !en.downed && en.spawnPrepTimer <= 0 && Math.hypot(en.x - golem.x, en.y - golem.y) <= 260) {
@@ -659,23 +902,34 @@ export function triggerColossusSlam(golem, owner, api) {
   });
 }
 
+function resolveClipFrame(meta, clipName, animTime, timeFallback) {
+  const clip = (meta.clips && (meta.clips[clipName] || meta.clips.idle || meta.clips.fly)) || { start: 0, count: meta.frameCount, fps: 10, loop: true };
+  const t = typeof animTime === 'number' ? Math.max(0, animTime) : timeFallback;
+  const rawIdx = Math.floor(t * (clip.fps || 10));
+  const localIdx = clip.loop
+    ? (rawIdx % Math.max(1, clip.count))
+    : Math.min(clip.count - 1, rawIdx);
+  return clip.start + localIdx;
+}
+
 // =========================================================================
-// v10 FULL ART REDESIGN — HAND-INKED 2D CEL-SHADED GOLEM, SKELETONS & GIANT DRAGON!
+// v14 AUTHENTIC MULTI-FRAME GIF RENDERER — GOLEM, COLOSSUS, SKELETONS & TEAM DRAGONS!
 // =========================================================================
 export function drawSummon2D(ctx, s, time, glows) {
   const isBlue = s.team === 'blue';
   const runeCol = isBlue ? '#38bdf8' : '#f97316';
-  const runeHot = isBlue ? '#e0f2fe' : '#fef08a';
   const glowSpr = isBlue ? glows.cyan : glows.orange;
   const sc = s.scale || 1;
-  const swing = s.attackAnim > 0 ? Math.sin((s.attackAnim / 0.36) * Math.PI) : 0;
-  const fade = Math.min(1, s.life * 2.2);
+  const hasDeathClip = (s.kind === 'golem' || s.kind === 'skel_melee' || s.kind === 'skel_archer');
+  const fade = s.dying
+    ? Math.min(1, (s.deathTimer || 0) * 3.4)
+    : (hasDeathClip ? 1.0 : Math.min(1, s.life * 2.2));
 
   ctx.save();
   ctx.globalAlpha = fade;
 
   // Spectral Command-Mark Flight Aura when flying through walls to a marked target!
-  if (s.isCommandFlying && glowSpr) {
+  if (s.isCommandFlying && !s.dying && glowSpr) {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     ctx.globalAlpha = 0.65 * fade;
@@ -687,9 +941,9 @@ export function drawSummon2D(ctx, s, time, glows) {
 
   // Ground contact shadow
   if (!s.flying && !s.isCommandFlying) {
-    ctx.fillStyle = 'rgba(9,13,22,0.46)';
+    ctx.fillStyle = 'rgba(9,13,22,0.44)';
     ctx.beginPath();
-    ctx.ellipse(s.x, s.y + 1, (s.halfW || 16) * sc * 1.2, 5.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(s.x, s.y + 1, (s.halfW || 16) * sc * 1.25, 5.5, 0, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -697,700 +951,465 @@ export function drawSummon2D(ctx, s, time, glows) {
   ctx.scale(s.facing * sc, sc);
 
   // -------------------------------------------------------------------------
-  // 1. SCULPTED RUNIC STONE GOLEM (Matches summoner_weapons_summons_sheet!)
+  // 1A. COLOSSUS GOLEM R — AUTHENTIC 58-FRAME `Golem .gif` SPRITE SHEET!
+  //     Idle, heavy stomping walk, hit flash, overhead smash + erupting boulder wave, rock collapse death!
   // -------------------------------------------------------------------------
-  if (s.kind === 'golem') {
-    const bob = Math.abs(Math.sin(s.runPhase || 0)) * 3.5;
-    const rockHi   = isBlue ? '#cbd5e1' : '#57534e';
-    const rockMain = isBlue ? '#8b9cb2' : '#3f3b38';
-    const rockDark = isBlue ? '#526277' : '#262321';
+  if (s.kind === 'golem' && s.isColossus) {
+    const sheet = getCreatureSheet('golem_colossus', isBlue ? 'golem_colossus_blue_sheet' : 'golem_colossus_red_sheet');
+    if (glowSpr && !s.dying) {
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.36;
+      ctx.drawImage(glowSpr, -46, -86, 92, 82); ctx.restore();
+    }
+    if (sheet) {
+      const { bmp, meta } = sheet;
+      const clipName = s.dying ? 'death' : (s.animState || 'idle');
+      const fIdx = resolveClipFrame(meta, clipName, s.animTime, time + s.id);
+      const targetBodyH = 84;
+      const drawH = targetBodyH / Math.max(0.2, meta.bodyHNorm || 0.888);
+      const drawW = drawH * (meta.frameW / Math.max(1, meta.frameH));
+      const dx = -drawW * (meta.anchorXNorm || 0.308);
+      const dy = -drawH * (meta.footYNorm || 1.0) + 2;
+      drawSheetFrame(ctx, bmp, meta, fIdx, dx, dy, drawW, drawH, true);
+    } else {
+      const gTex = getVfx(isBlue ? 'golem_colossus_blue' : 'golem_colossus_red');
+      if (gTex) {
+        const drawH = 84, drawW = drawH * (gTex.width / Math.max(1, gTex.height));
+        ctx.drawImage(gTex, -drawW * 0.5, -drawH + 2, drawW, drawH);
+      }
+    }
+    if (s.shield > 0 && !s.dying) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = '#fde047'; ctx.lineWidth = 3.5;
+      ctx.beginPath(); ctx.arc(0, -40, 44, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = 'rgba(253,224,71,0.12)';
+      ctx.beginPath(); ctx.arc(0, -40, 44, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+  }
+  // -------------------------------------------------------------------------
+  // 1B. REGULAR GOLEM Q — CRISP PIXEL-ART `golem Q.png` w/ WINDUP->PUNCH IMPACT
+  //     + Authentic GIF Stone-Crumble Collapse when dying or expiring!
+  // -------------------------------------------------------------------------
+  else if (s.kind === 'golem') {
+    if (s.dying) {
+      const sheet = getCreatureSheet('golem_colossus', isBlue ? 'golem_colossus_blue_sheet' : 'golem_colossus_red_sheet');
+      if (sheet) {
+        const { bmp, meta } = sheet;
+        const fIdx = resolveClipFrame(meta, 'death', s.animTime, time + s.id);
+        const targetBodyH = 74;
+        const drawH = targetBodyH / Math.max(0.2, meta.bodyHNorm || 0.888);
+        const drawW = drawH * (meta.frameW / Math.max(1, meta.frameH));
+        const dx = -drawW * (meta.anchorXNorm || 0.308);
+        const dy = -drawH * (meta.footYNorm || 1.0) + 2;
+        drawSheetFrame(ctx, bmp, meta, fIdx, dx, dy, drawW, drawH, true);
+      }
+    } else {
+    const isMov = Math.abs(s.vx || 0) > 16;
+    const bob = isMov ? Math.abs(Math.sin(s.runPhase || 0)) * 3.6 : Math.sin(time * 3.4 + s.id) * 1.1;
+    // Crisp 2-stage punch curve: 0..0.36 windup pullback -> 0.36..1.0 explosive forward smash!
+    let punchTilt = 0, punchX = 0, sqX = 1, sqY = 1;
+    if (s.attackAnim > 0) {
+      const p = 1 - clamp(s.attackAnim / Math.max(0.1, s.attackDuration || 0.44), 0, 1);
+      if (p < 0.36) {
+        const w = p / 0.36;
+        punchTilt = -0.14 * w;
+        punchX = -4.5 * w;
+        sqX = 1 - 0.05 * w;
+        sqY = 1 + 0.06 * w;
+      } else {
+        const f = (p - 0.36) / 0.64;
+        const thrust = Math.sin(f * Math.PI);
+        punchTilt = 0.22 * thrust;
+        punchX = 10.5 * thrust;
+        sqX = 1 + 0.09 * thrust;
+        sqY = 1 - 0.06 * thrust;
+      }
+    }
+    const tilt = (isMov ? Math.sin(s.runPhase || 0) * 0.055 : 0) + punchTilt;
+    const gTex = getVfx(isBlue ? 'golem_blue' : 'golem_red');
 
-    // Ambient runic core halo
     if (glowSpr) {
-      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.42;
-      ctx.drawImage(glowSpr, -38, -68 - bob, 76, 72); ctx.restore();
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.30;
+      ctx.drawImage(glowSpr, -40, -72 - bob, 80, 72); ctx.restore();
     }
 
-    // 3 Orbiting Carved Floating Boulder Shards around shoulders!
-    for (let k = 0; k < 3; k++) {
-      const a = time * 2.8 + k * (Math.PI * 2 / 3);
-      const ox = Math.cos(a) * 32;
-      const oy = -52 + Math.sin(a) * 9 - bob;
-      ctx.fillStyle = k === 0 ? rockHi : rockMain; ctx.strokeStyle = INK; ctx.lineWidth = 2.0;
-      ctx.beginPath();
-      ctx.moveTo(ox - 5, oy - 3); ctx.lineTo(ox + 1, oy - 6); ctx.lineTo(ox + 6, oy - 1);
-      ctx.lineTo(ox + 3, oy + 5); ctx.lineTo(ox - 4, oy + 4); ctx.closePath();
-      ctx.fill(); ctx.stroke();
+    if (gTex) {
+      const drawH = 74;
+      const drawW = drawH * (gTex.width / Math.max(1, gTex.height));
+      const prevSmooth = ctx.imageSmoothingEnabled;
+      ctx.imageSmoothingEnabled = false;
+      ctx.save();
+      ctx.translate(punchX, -bob);
+      ctx.rotate(tilt);
+      ctx.scale(sqX, sqY);
+      ctx.drawImage(gTex, -drawW * 0.5, -drawH + 2, drawW, drawH);
+      ctx.restore();
+      ctx.imageSmoothingEnabled = prevSmooth;
+    } else {
+      ctx.fillStyle = isBlue ? '#64748b' : '#57534e'; ctx.strokeStyle = INK; ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.roundRect(-24, -66 - bob, 48, 66, 8); ctx.fill(); ctx.stroke();
     }
 
-    // Back massive stone arm
-    ctx.fillStyle = rockDark; ctx.strokeStyle = INK; ctx.lineWidth = 2.4;
-    ctx.beginPath(); ctx.roundRect(-24, -44 - bob, 14, 28, 5); ctx.fill(); ctx.stroke();
-
-    // Heavy faceted stone legs + knee stones
-    const stride = Math.sin(s.runPhase || 0) * 5;
-    ctx.fillStyle = rockDark;
-    ctx.beginPath(); ctx.roundRect(-16 - stride * 0.4, -20, 13, 20, 4); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = rockMain;
-    ctx.beginPath(); ctx.roundRect(4 + stride * 0.4, -20, 14, 20, 4); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = rockHi;
-    ctx.fillRect(7 + stride * 0.4, -15, 7, 5);
-
-    // Broad sculpted hexagonal stone chest & mossy/magma waist plates
-    ctx.fillStyle = rockMain; ctx.strokeStyle = INK; ctx.lineWidth = 2.6;
-    ctx.beginPath();
-    ctx.moveTo(-22, -48 - bob); ctx.lineTo(-14, -56 - bob); ctx.lineTo(14, -56 - bob);
-    ctx.lineTo(22, -46 - bob); ctx.lineTo(16, -20 - bob); ctx.lineTo(-16, -20 - bob);
-    ctx.closePath(); ctx.fill(); ctx.stroke();
-    // Cel-shaded stone bevel highlight
-    ctx.fillStyle = rockHi;
-    ctx.beginPath(); ctx.moveTo(-12, -54 - bob); ctx.lineTo(12, -54 - bob); ctx.lineTo(17, -45 - bob); ctx.lineTo(-6, -45 - bob); ctx.closePath(); ctx.fill();
-
-    // Glowing carved Arcane Chest Rune Cracks!
-    ctx.strokeStyle = runeCol; ctx.lineWidth = 2.8; ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(-6, -46 - bob); ctx.lineTo(4, -39 - bob); ctx.lineTo(-4, -30 - bob); ctx.lineTo(6, -25 - bob);
-    ctx.moveTo(4, -39 - bob); ctx.lineTo(12, -43 - bob);
-    ctx.stroke();
-    ctx.strokeStyle = runeHot; ctx.lineWidth = 1.2; ctx.stroke();
-
-    // Sculpted Shoulder Boulders w/ diamond rune!
-    ctx.fillStyle = rockHi; ctx.strokeStyle = INK; ctx.lineWidth = 2.4;
-    ctx.beginPath(); ctx.roundRect(-24, -56 - bob, 14, 15, 4); ctx.fill(); ctx.stroke();
-    ctx.beginPath(); ctx.roundRect(11, -56 - bob, 15, 15, 4); ctx.fill(); ctx.stroke();
-    ctx.strokeStyle = runeCol; ctx.lineWidth = 1.8;
-    ctx.strokeRect(15, -52 - bob, 6, 6);
-
-    // Heavy Angular Stone Head w/ furrowed brow & fierce recessed glowing eyes!
-    ctx.fillStyle = rockMain; ctx.strokeStyle = INK; ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.moveTo(-10, -54 - bob); ctx.lineTo(-12, -65 - bob); ctx.lineTo(-5, -70 - bob);
-    ctx.lineTo(7, -70 - bob); ctx.lineTo(12, -64 - bob); ctx.lineTo(10, -54 - bob);
-    ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#0f172a'; ctx.fillRect(0, -64 - bob, 10, 4.5);
-    ctx.fillStyle = runeHot; ctx.fillRect(1.5, -63 - bob, 3.5, 2.5); ctx.fillRect(6.5, -63 - bob, 2.5, 2.5);
-
-    // Massive Articulated Punching Forearm & Knuckle Fist!
-    ctx.save();
-    ctx.translate(15, -42 - bob);
-    ctx.rotate(-0.2 + swing * 1.35);
-    ctx.fillStyle = rockMain; ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
-    ctx.beginPath(); ctx.roundRect(-5, -4, 16, 16, 4); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = rockHi;
-    ctx.beginPath(); ctx.roundRect(-4, 10, 19, 17, 5); ctx.fill(); ctx.stroke();
-    // Glowing rune veins on giant fist!
-    ctx.strokeStyle = runeCol; ctx.lineWidth = 2.2;
-    ctx.beginPath(); ctx.moveTo(2, 14); ctx.lineTo(9, 18); ctx.lineTo(4, 24); ctx.stroke();
-    ctx.restore();
-
-    // Q2 Recast Golden Runic Stone Shield Dome!
     if (s.shield > 0) {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       ctx.strokeStyle = '#fde047'; ctx.lineWidth = 3.5;
-      ctx.beginPath(); ctx.arc(0, -36, 37, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, -38, 40, 0, Math.PI * 2); ctx.stroke();
       ctx.fillStyle = 'rgba(253,224,71,0.12)';
-      ctx.beginPath(); ctx.arc(0, -36, 37, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(0, -38, 40, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
+    }
     }
   }
   // -------------------------------------------------------------------------
-  // 2. v11 HAND-INKED CEL-SHADED CHIBI SKELETON (Faithful to Reference Image 3!)
-  //    Oversized ivory skull w/ cracks & freckles, huge dark hollow sockets,
-  //    3 plump rib pairs, 3-toed feet, spiked steel shoulder/wrist/knee armor & beveled broadsword!
+  // 2. SKELETON MELEE (53-frame `skeleton 2.gif`) & SKELETON ARCHER (59-frame `skeleton.gif`)!
+  //    Real idle, walk, jump, overhead sword slash arc / quiver-draw-shoot bow, hit flash, bone-scatter death!
   // -------------------------------------------------------------------------
   else if (s.kind === 'skel_melee' || s.kind === 'skel_archer') {
-    const stride = Math.sin(s.runPhase || 0) * 6.5;
-    const bob = Math.abs(Math.cos(s.runPhase || 0)) * 1.8;
-    const boneInk  = '#3b2b20';
-    const boneMain = '#f8f1e7';
-    const boneShad = '#e2ccb8';
-    const steelDk  = '#475569';
-    const steelMid = '#7b8896';
-    const steelHi  = '#cbd5e1';
-    const teamGlint = isBlue ? '#38bdf8' : '#f43f5e';
-
-    // Back hanging bone arm + chunky clenched 3-fingered bone fist!
-    const armSwing = -stride * 0.4;
-    ctx.strokeStyle = boneInk; ctx.lineWidth = 2.0; ctx.lineJoin = 'round';
-    ctx.fillStyle = boneMain;
-    ctx.beginPath(); ctx.roundRect(-14 + armSwing * 0.3, -24 - bob, 5.2, 11, 2.5); ctx.fill(); ctx.stroke();
-    // Chunky clenched skeletal fist
-    ctx.beginPath(); ctx.roundRect(-16 + armSwing * 0.4, -15 - bob, 9.5, 7.5, 3); ctx.fill(); ctx.stroke();
-    ctx.strokeStyle = boneInk; ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.moveTo(-13 + armSwing * 0.4, -14.5 - bob); ctx.lineTo(-13 + armSwing * 0.4, -8 - bob);
-    ctx.moveTo(-10 + armSwing * 0.4, -14.5 - bob); ctx.lineTo(-10 + armSwing * 0.4, -8 - bob);
-    ctx.stroke();
-
-    // Short sturdy bone legs + chunky 3-toed skeletal feet!
-    const lx1 = -5 - stride * 0.55;
-    const lx2 = 4 + stride * 0.55;
-    ctx.strokeStyle = boneInk; ctx.lineWidth = 2.0;
-    // Back leg + 3-toed foot
-    ctx.fillStyle = boneShad;
-    ctx.beginPath(); ctx.roundRect(lx1 - 2.2, -15, 4.6, 12.5, 2.2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = boneMain;
-    ctx.beginPath(); ctx.roundRect(lx1 - 3.5, -4.2, 10.5, 4.2, 2); ctx.fill(); ctx.stroke();
-    ctx.strokeStyle = boneInk; ctx.lineWidth = 1.1;
-    ctx.beginPath(); ctx.moveTo(lx1 + 2.5, -3.5); ctx.lineTo(lx1 + 2.5, -0.3); ctx.moveTo(lx1 + 5.0, -3.5); ctx.lineTo(lx1 + 5.0, -0.3); ctx.stroke();
-    // Front leg + 3-toed foot
-    ctx.strokeStyle = boneInk; ctx.lineWidth = 2.0;
-    ctx.fillStyle = boneMain;
-    ctx.beginPath(); ctx.roundRect(lx2 - 2.2, -15, 4.6, 12.5, 2.2); ctx.fill(); ctx.stroke();
-    ctx.beginPath(); ctx.roundRect(lx2 - 3.0, -4.2, 10.5, 4.2, 2); ctx.fill(); ctx.stroke();
-    ctx.strokeStyle = boneInk; ctx.lineWidth = 1.1;
-    ctx.beginPath(); ctx.moveTo(lx2 + 3.0, -3.5); ctx.lineTo(lx2 + 3.0, -0.3); ctx.moveTo(lx2 + 5.4, -3.5); ctx.lineTo(lx2 + 5.4, -0.3); ctx.stroke();
-
-    // Spiked Steel Knee Band on front leg (exact detail from Image 3!)
-    ctx.fillStyle = steelMid; ctx.strokeStyle = boneInk; ctx.lineWidth = 1.7;
-    ctx.beginPath(); ctx.roundRect(lx2 - 3.6, -12.5, 7.6, 4.0, 1.5); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = steelHi;
-    ctx.beginPath(); ctx.moveTo(lx2 + 3.4, -12.0); ctx.lineTo(lx2 + 7.2, -10.5); ctx.lineTo(lx2 + 3.4, -9.0); ctx.closePath(); ctx.fill(); ctx.stroke();
-
-    // Compact Chibi Pelvis + Neck Vertebra + 3 Plump Rounded Rib Pairs!
-    ctx.fillStyle = boneShad; ctx.strokeStyle = boneInk; ctx.lineWidth = 2.0;
-    ctx.beginPath(); ctx.roundRect(-2.5, -33 - bob, 5.5, 6, 2); ctx.fill(); ctx.stroke();
-    // Pelvic rounded bone bowl
-    ctx.fillStyle = boneMain;
-    ctx.beginPath(); ctx.moveTo(-7.5, -18 - bob); ctx.lineTo(7.5, -18 - bob); ctx.quadraticCurveTo(6.5, -12 - bob, 0, -12.5 - bob); ctx.quadraticCurveTo(-6.5, -12 - bob, -7.5, -18 - bob); ctx.closePath(); ctx.fill(); ctx.stroke();
-    // 3 Neat Pairs of Rounded Ribs (left & right with warm cel shading!)
-    for (let r = 0; r < 3; r++) {
-      const ry = -28.5 + r * 3.8 - bob;
-      ctx.fillStyle = boneShad;
-      ctx.beginPath(); ctx.roundRect(-8.0, ry, 7.5, 3.8, 1.9); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = boneMain;
-      ctx.beginPath(); ctx.roundRect(0.4, ry, 7.8, 3.8, 1.9); ctx.fill(); ctx.stroke();
-    }
-
-    // Spiked Metallic Grey Layered Shoulder Pauldron on Back Shoulder (exact Image 3 silhouette!)
-    ctx.save();
-    ctx.translate(-9.5, -26 - bob);
-    ctx.fillStyle = steelDk; ctx.strokeStyle = boneInk; ctx.lineWidth = 2.0;
-    ctx.beginPath();
-    ctx.moveTo(-2, -6.5); ctx.quadraticCurveTo(5.5, -5.5, 7, 1.5);
-    ctx.lineTo(2.5, 7.5); ctx.lineTo(-7.5, 4.5); ctx.quadraticCurveTo(-6, -2.5, -2, -6.5);
-    ctx.closePath(); ctx.fill(); ctx.stroke();
-    // Upper steel bevel plate + team accent trim
-    ctx.fillStyle = steelMid;
-    ctx.beginPath();
-    ctx.moveTo(-1.5, -5.5); ctx.quadraticCurveTo(4.2, -4.5, 5.2, 0.5);
-    ctx.lineTo(1.5, 3.8); ctx.lineTo(-5.5, 1.8); ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.strokeStyle = teamGlint; ctx.lineWidth = 1.4;
-    ctx.beginPath(); ctx.moveTo(-5.5, 3.8); ctx.lineTo(2.0, 6.2); ctx.stroke();
-    // Bold sharp steel shoulder spike jutting out!
-    ctx.fillStyle = steelHi; ctx.strokeStyle = boneInk; ctx.lineWidth = 1.7;
-    ctx.beginPath(); ctx.moveTo(-3.2, -2.2); ctx.lineTo(-10.5, -4.2); ctx.lineTo(-4.0, 1.6); ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.restore();
-
-    // HUGE ICONIC OVERSIZED CHIBI IVORY SKULL (~50% of total height!)
-    ctx.save();
-    ctx.translate(0.5, -45.5 - bob);
-    ctx.fillStyle = boneMain; ctx.strokeStyle = boneInk; ctx.lineWidth = 2.3;
-    ctx.beginPath();
-    ctx.moveTo(-13.5, -2);
-    ctx.bezierCurveTo(-14.5, -14.5, -6, -18.5, 3.5, -17.5);
-    ctx.bezierCurveTo(13, -16.5, 16.5, -8, 15.2, 3.5);
-    // Cheekbone dip into classic square jaw!
-    ctx.quadraticCurveTo(14.5, 8.5, 11.8, 9.2);
-    ctx.lineTo(11.2, 13.8);
-    ctx.quadraticCurveTo(6.5, 15.5, 2.0, 13.6);
-    ctx.lineTo(0.2, 10.5);
-    ctx.quadraticCurveTo(-5.5, 13.2, -10.5, 8.8);
-    ctx.bezierCurveTo(-13.5, 6.0, -13.2, 1.5, -13.5, -2);
-    ctx.closePath(); ctx.fill();
-
-    // Warm cel-shaded beige crescent on back-left cranium (clipped cleanly inside skull!)
-    ctx.save(); ctx.clip();
-    ctx.fillStyle = boneShad;
-    ctx.beginPath(); ctx.ellipse(-11.5, -2, 10.5, 18.5, -0.15, 0, Math.PI * 2); ctx.fill();
-    // 4 Tiny warm-tan bone freckles on lower-left cheek (Image 3 signature detail!)
-    ctx.fillStyle = '#c8a789';
-    ctx.beginPath();
-    ctx.arc(-8.2, 5.2, 1.1, 0, Math.PI * 2);
-    ctx.arc(-5.6, 7.6, 0.9, 0, Math.PI * 2);
-    ctx.arc(-9.8, 2.2, 0.8, 0, Math.PI * 2);
-    ctx.arc(-3.5, 9.2, 0.75, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-    // Crisp bold skull outer outline + chin teeth ticks + hairline forehead cracks!
-    ctx.strokeStyle = boneInk; ctx.lineWidth = 2.3; ctx.stroke();
-    ctx.lineWidth = 1.3;
-    ctx.beginPath();
-    // Forehead & brow hairline cracks
-    ctx.moveTo(4.5, -14.2); ctx.lineTo(6.5, -10.8);
-    ctx.moveTo(-7.2, -6.2); ctx.lineTo(-4.0, -7.2); ctx.lineTo(-2.5, -5.8);
-    // Square jaw teeth dividers
-    ctx.moveTo(5.2, 11.2); ctx.lineTo(5.2, 14.3);
-    ctx.moveTo(8.4, 11.2); ctx.lineTo(8.4, 14.0);
-    ctx.stroke();
-
-    // Subtle ranger bandana accent ONLY on skel_archer so Melee vs Archer reads instantly!
-    if (s.kind === 'skel_archer') {
-      ctx.fillStyle = isBlue ? '#1e3a8a' : '#7f1d1d'; ctx.strokeStyle = boneInk; ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.moveTo(-13.5, -8.5); ctx.quadraticCurveTo(2, -12.5, 14.2, -7.8);
-      ctx.lineTo(13.5, -4.2); ctx.quadraticCurveTo(2, -8.2, -13.2, -4.8);
-      ctx.closePath(); ctx.fill(); ctx.stroke();
-      // Fluttering bandana tails behind skull
-      ctx.beginPath(); ctx.moveTo(-13.2, -6.8); ctx.lineTo(-21, -9.5); ctx.lineTo(-19, -5.2); ctx.closePath(); ctx.fill(); ctx.stroke();
-    }
-
-    // Two HUGE Rounded-Trapezoid Dark Hollow Eye Sockets!
-    ctx.fillStyle = '#241a12'; ctx.strokeStyle = boneInk; ctx.lineWidth = 1.6;
-    // Near (left) large eye socket
-    ctx.beginPath();
-    ctx.moveTo(-4.8, -4.8); ctx.quadraticCurveTo(0.8, -6.2, 4.8, -3.5);
-    ctx.quadraticCurveTo(5.2, 2.2, 2.8, 4.5); ctx.quadraticCurveTo(-2.2, 4.8, -5.2, 2.2);
-    ctx.quadraticCurveTo(-5.8, -1.8, -4.8, -4.8); ctx.closePath(); ctx.fill(); ctx.stroke();
-    // Far (right) slightly narrower eye socket
-    ctx.beginPath();
-    ctx.moveTo(8.2, -4.2); ctx.quadraticCurveTo(12.2, -6.2, 14.2, -3.5);
-    ctx.quadraticCurveTo(14.8, 1.5, 13.2, 3.8); ctx.quadraticCurveTo(9.8, 4.4, 8.0, 2.6);
-    ctx.quadraticCurveTo(7.4, -1.2, 8.2, -4.2); ctx.closePath(); ctx.fill(); ctx.stroke();
-    // Subtle small faction gleam inside dark hollow sockets for instant Blue/Red team readability
-    ctx.fillStyle = teamGlint;
-    ctx.beginPath(); ctx.arc(0.5, -0.5, 1.5, 0, Math.PI * 2); ctx.arc(11.4, -0.5, 1.25, 0, Math.PI * 2); ctx.fill();
-
-    // Distinct Dark Upside-Down Tear / Triangle Nasal Cavity!
-    ctx.fillStyle = '#241a12';
-    ctx.beginPath();
-    ctx.moveTo(6.8, 3.5); ctx.lineTo(9.6, 8.4); ctx.quadraticCurveTo(6.8, 10.2, 4.2, 8.4);
-    ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.restore();
-
-    // FRONT WEAPON ARM + SPIKED STEEL WRIST BRACER + CHUNKY BEVELED BROADSWORD (or BONE BOW)!
-    if (s.kind === 'skel_melee') {
-      ctx.save();
-      ctx.translate(8.5, -24 - bob);
-      ctx.rotate(-0.18 + swing * 1.85);
-      // Front upper bone arm
-      ctx.fillStyle = boneMain; ctx.strokeStyle = boneInk; ctx.lineWidth = 2.0;
-      ctx.beginPath(); ctx.roundRect(-2.2, -2.5, 11, 5.2, 2.5); ctx.fill(); ctx.stroke();
-      // Spiked steel wrist bracer (3 little sharp metallic spikes!)
-      ctx.fillStyle = steelMid;
-      ctx.beginPath(); ctx.roundRect(5.2, -4.5, 5.8, 9.0, 2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = steelHi; ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.moveTo(6.2, -4.5); ctx.lineTo(4.0, -8.5); ctx.lineTo(9.2, -4.5);
-      ctx.moveTo(6.2, 4.5); ctx.lineTo(4.0, 8.5); ctx.lineTo(9.2, 4.5);
-      ctx.fill(); ctx.stroke();
-
-      // Chunky Beveled Silver Broadsword held upright-forward (exact Image 3 sword!)
-      ctx.save();
-      ctx.translate(12.5, -1.0);
-      ctx.rotate(0.42);
-      // Dark brown hilt grip + rounded pommel
-      ctx.fillStyle = '#5c3416'; ctx.strokeStyle = boneInk; ctx.lineWidth = 1.9;
-      ctx.beginPath(); ctx.roundRect(-2.4, -1, 4.8, 11.5, 2.2); ctx.fill(); ctx.stroke();
-      // Wide beveled silver-grey blade w/ dark outer bevel + bright silver ridge + edge nicks!
-      ctx.fillStyle = steelDk; ctx.lineWidth = 2.0;
-      ctx.beginPath();
-      ctx.moveTo(-4.8, -5); ctx.lineTo(-4.2, -29); ctx.lineTo(0, -35); ctx.lineTo(4.2, -29); ctx.lineTo(4.8, -5);
-      ctx.closePath(); ctx.fill(); ctx.stroke();
-      // Bright silver inner beveled facets
-      ctx.fillStyle = '#cbd5e1';
-      ctx.beginPath(); ctx.moveTo(-3.0, -5.5); ctx.lineTo(-2.6, -28.2); ctx.lineTo(0, -32.6); ctx.lineTo(0, -5.5); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = '#f1f5f9';
-      ctx.beginPath(); ctx.moveTo(0, -5.5); ctx.lineTo(0, -32.6); ctx.lineTo(2.6, -28.2); ctx.lineTo(3.0, -5.5); ctx.closePath(); ctx.fill();
-      // Battle notch chips on sword edge
-      ctx.strokeStyle = boneInk; ctx.lineWidth = 1.2;
-      ctx.beginPath(); ctx.moveTo(-4.3, -22); ctx.lineTo(-2.1, -21); ctx.moveTo(-4.5, -16); ctx.lineTo(-2.6, -15.5); ctx.stroke();
-      // Chunky rectangular warm-brown/bronze crossguard w/ white highlight gleam!
-      ctx.fillStyle = '#b45309'; ctx.strokeStyle = boneInk; ctx.lineWidth = 2.0;
-      ctx.beginPath(); ctx.roundRect(-9.2, -6.8, 18.4, 5.2, 1.5); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#fef3c7';
-      ctx.beginPath(); ctx.ellipse(0, -4.2, 2.6, 0.9, 0, 0, Math.PI * 2); ctx.fill();
-      // Chunky clenched 4-knuckle bone hand gripping hilt!
-      ctx.fillStyle = boneMain; ctx.strokeStyle = boneInk; ctx.lineWidth = 1.8;
-      ctx.beginPath(); ctx.roundRect(-3.8, -1.2, 7.6, 8.2, 2.8); ctx.fill(); ctx.stroke();
-      ctx.strokeStyle = boneInk; ctx.lineWidth = 1.1;
-      ctx.beginPath(); ctx.moveTo(-3.4, 1.5); ctx.lineTo(3.4, 1.5); ctx.moveTo(-3.4, 4.2); ctx.lineTo(3.4, 4.2); ctx.stroke();
-      ctx.restore();
-      ctx.restore();
+    const family = s.kind;
+    const sheetKey = `${family}_${isBlue ? 'blue' : 'red'}_sheet`;
+    const sheet = getCreatureSheet(family, sheetKey);
+    if (sheet) {
+      const { bmp, meta } = sheet;
+      const clipName = s.dying ? 'death' : (s.animState || 'idle');
+      const fIdx = resolveClipFrame(meta, clipName, s.animTime, time + s.id);
+      const targetBodyH = 66;
+      const drawH = targetBodyH / Math.max(0.2, meta.bodyHNorm || 0.72);
+      const drawW = drawH * (meta.frameW / Math.max(1, meta.frameH));
+      const dx = -drawW * (meta.anchorXNorm || 0.45);
+      const dy = -drawH * (meta.footYNorm || 0.98) + 2;
+      drawSheetFrame(ctx, bmp, meta, fIdx, dx, dy, drawW, drawH, true);
     } else {
-      // Skel Archer: Front arm + spiked steel bracer + Chunky Hand-Inked Ivory Bone Recurve Bow!
-      ctx.fillStyle = boneMain; ctx.strokeStyle = boneInk; ctx.lineWidth = 2.0;
-      ctx.beginPath(); ctx.roundRect(7, -26 - bob, 10, 4.8, 2.2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = steelMid;
-      ctx.beginPath(); ctx.roundRect(12, -28 - bob, 5, 8.5, 1.8); ctx.fill(); ctx.stroke();
-      // Carved Bone Recurve Bow
-      ctx.strokeStyle = boneInk; ctx.lineWidth = 5.4; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(15, -40 - bob); ctx.quadraticCurveTo(27, -24 - bob, 15, -8 - bob); ctx.stroke();
-      ctx.strokeStyle = boneMain; ctx.lineWidth = 2.8;
-      ctx.beginPath(); ctx.moveTo(15, -40 - bob); ctx.quadraticCurveTo(27, -24 - bob, 15, -8 - bob); ctx.stroke();
-      // Taut string + glowing faction arrow!
-      ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 1.2;
-      ctx.beginPath(); ctx.moveTo(15, -40 - bob); ctx.lineTo(9, -24 - bob); ctx.lineTo(15, -8 - bob); ctx.stroke();
-      ctx.strokeStyle = teamGlint; ctx.lineWidth = 2.4;
-      ctx.beginPath(); ctx.moveTo(9, -24 - bob); ctx.lineTo(30, -24 - bob); ctx.stroke();
+      const skTex = getVfx(`${family}_${isBlue ? 'blue' : 'red'}`);
+      if (skTex) {
+        const drawH = 66, drawW = drawH * (skTex.width / Math.max(1, skTex.height));
+        ctx.drawImage(skTex, -drawW * 0.46, -drawH + 2, drawW, drawH);
+      }
     }
   }
   // -------------------------------------------------------------------------
-  // 3. v11 HAND-INKED CEL-SHADED WESTERN WINGED DRAGON (Faithful to Reference Image 2!)
-  //    Huge twin 5-ribbed bat wings w/ thumb-claws & comic ink hatch lines,
-  //    S-curved neck w/ dorsal spines & segmented belly scutes, multi-horned roaring head w/ fangs,
-  //    4 muscular clawed legs, long S-loop spiked whip tail & 2s Volumetric Ice Breath Cone!
+  // 3. TEAM-SPECIFIC SUMMONER R DRAGONS (REQ #3)!
+  //    - BLUE TEAM SUMMONER -> 20-frame REAL GIF `sky_dragon_blue_sheet` (`Dragon.gif` recolored Blue!)
+  //    - RED TEAM SUMMONER  ->  9-frame REAL GIF `drake_red_sheet` (`Dragon in Map thiên Không.gif` recolored Red!)
+  //    Dorsal spine locked 1:1 at local y = -58 so heroes on Đảo Thiên Không can RIDE on its back!
   // -------------------------------------------------------------------------
   else if (s.kind === 'drake') {
-    const flapSpeed = (s.ascending || s.descending) ? 17 : 10.5;
-    const flap = Math.sin(time * flapSpeed + s.id) * 16;
-    const bodyBob = Math.cos(time * flapSpeed + s.id) * 3.5;
-    const tailWave = Math.sin(time * 8 + s.id) * 5;
-    const mouthOpen = (s.iceBreathTimer > 0) ? 1.0 : (0.35 + swing * 0.65);
-
-    // Exact Image 2 Crimson-Gold palette (Red) & matching Frost-Sapphire palette (Blue)
-    const dDark   = isBlue ? '#0c4a6e' : '#7f1d1d';
-    const dScale  = isBlue ? '#0284c7' : '#c8261d';
-    const dHi     = isBlue ? '#38bdf8' : '#f59e0b';
-    const dHead   = isBlue ? '#7dd3fc' : '#f5a623';
-    const dBelly  = isBlue ? '#e0f2fe' : '#fde68a';
-    const dBellyS = isBlue ? '#7dd3fc' : '#eab308';
-    const dWing1  = isBlue ? '#0369a1' : '#dc2626';
-    const dWing2  = isBlue ? '#38bdf8' : '#f97316';
-    const dHorn   = isBlue ? '#bae6fd' : '#d97706';
+    const family = isBlue ? 'sky_dragon' : 'drake';
+    const sheetKey = isBlue ? 'sky_dragon_blue_sheet' : 'drake_red_sheet';
+    const sheet = getCreatureSheet(family, sheetKey);
+    const flapFps = isBlue
+      ? ((s.ascending || s.descending) ? 18 : 13)
+      : ((s.ascending || s.descending) ? 15 : 11);
+    const bodyBob = Math.cos(time * ((s.ascending || s.descending) ? 14.0 : 10.5) + s.id) * 2.0;
 
     ctx.save();
-    if (s.ascending) ctx.rotate(-0.42);
-    else if (s.descending) ctx.rotate(0.42);
+    if (s.ascending) ctx.rotate(-0.34);
+    else if (s.descending) ctx.rotate(0.34);
     ctx.translate(0, bodyBob);
 
-    // Subtle radiant draconic aura behind wings
     if (glowSpr) {
-      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.42;
-      ctx.drawImage(glowSpr, -66, -78, 132, 108); ctx.restore();
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.34;
+      ctx.drawImage(glowSpr, -88, -94, 176, 128); ctx.restore();
     }
 
-    // 1. BACK / FAR SWEEPING BAT WING (rising forward-up behind S-neck, just like Image 2!)
-    const bwTipX = 50, bwTipY = -74 + flap * 0.55;
-    const bwElbX = 24, bwElbY = -56 + flap * 0.35;
-    ctx.save();
-    const bwGrad = ctx.createLinearGradient(8, -32, bwTipX, bwTipY);
-    bwGrad.addColorStop(0, dDark); bwGrad.addColorStop(0.55, dWing1); bwGrad.addColorStop(1, dWing2);
-    ctx.fillStyle = bwGrad; ctx.strokeStyle = INK; ctx.lineWidth = 2.2; ctx.lineJoin = 'round';
-    ctx.beginPath();
-    ctx.moveTo(8, -32);
-    ctx.lineTo(bwElbX, bwElbY);
-    ctx.lineTo(bwTipX, bwTipY);
-    ctx.quadraticCurveTo(38, -60 + flap * 0.3, 39, -52 + flap * 0.25);
-    ctx.quadraticCurveTo(29, -46 + flap * 0.15, 22, -40);
-    ctx.quadraticCurveTo(14, -36, 10, -28);
-    ctx.closePath(); ctx.fill(); ctx.stroke();
-    // Back wing thumb-claw spur + 3 radiating ribs
-    ctx.fillStyle = dHorn;
-    ctx.beginPath(); ctx.moveTo(bwElbX - 1, bwElbY); ctx.lineTo(bwElbX + 7, bwElbY + 3); ctx.lineTo(bwElbX + 1, bwElbY + 5); ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.strokeStyle = INK; ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(bwElbX, bwElbY); ctx.lineTo(39, -52 + flap * 0.25);
-    ctx.moveTo(bwElbX, bwElbY); ctx.lineTo(22, -40);
-    ctx.moveTo(bwElbX, bwElbY); ctx.lineTo(bwTipX, bwTipY);
-    ctx.stroke();
-    ctx.restore();
+    if (sheet) {
+      const { bmp, meta } = sheet;
+      const fIdx = Math.floor(time * flapFps + s.id * 3) % meta.frameCount;
+      const drawW = isBlue ? 202 : 148;
+      const drawH = drawW * (meta.frameH / Math.max(1, meta.frameW));
+      const dx = -drawW * (meta.anchorXNorm || 0.5);
+      const spineY = isBlue ? (meta.spineNormY || 0.454) : Math.max(meta.spineNormY || 0.431, 0.455);
+      const dy = -58 - drawH * spineY;
+      drawSheetFrame(ctx, bmp, meta, fIdx, dx, dy, drawW, drawH, false);
 
-    // 2. LONG GRACEFUL S-LOOP SPIKED WHIP TAIL (curving down-left & looping under, exact Image 2!)
-    ctx.save();
-    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    // Tapered muscular tail silhouette
-    ctx.fillStyle = dScale; ctx.strokeStyle = INK; ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.moveTo(-12, -20);
-    ctx.bezierCurveTo(-32, -10, -48, -1, -44, 10);
-    ctx.bezierCurveTo(-41, 18, -26, 15, -28, 22);
-    ctx.bezierCurveTo(-30, 27, -42, 27 + tailWave * 0.5, -52, 24 + tailWave);
-    ctx.bezierCurveTo(-40, 30 + tailWave * 0.6, -24, 29, -23, 20);
-    ctx.bezierCurveTo(-22, 12, -36, 12, -37, 6);
-    ctx.bezierCurveTo(-38, -2, -24, -6, -8, -12);
-    ctx.closePath(); ctx.fill(); ctx.stroke();
-    // Fine sharp dorsal tail spines along the sweeping curve!
-    ctx.fillStyle = dDark; ctx.strokeStyle = INK; ctx.lineWidth = 1.3;
-    const tailSpines = [
-      [-18, -17, -22, -22], [-25, -13, -30, -17], [-32, -8, -38, -11],
-      [-39, -2, -45, -3], [-44, 6, -49, 8], [-39, 14, -43, 19],
-      [-28, 19, -23, 21], [-34, 25, -32, 30], [-42, 26 + tailWave * 0.4, -42, 31 + tailWave * 0.4],
-    ];
-    tailSpines.forEach(([sx0, sy0, sx1, sy1]) => {
-      ctx.beginPath(); ctx.moveTo(sx0 - 1.5, sy0 - 1); ctx.lineTo(sx1, sy1); ctx.lineTo(sx0 + 1.5, sy0 + 1.5); ctx.closePath(); ctx.fill(); ctx.stroke();
-    });
-    ctx.restore();
+      // Subtle dorsal wind-rune aura over rideable saddle on Đảo Thiên Không!
+      if (state.activeMapId === 'farum' && !s.descending && !s.ascending && glowSpr) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = 0.22;
+        ctx.drawImage(glowSpr, -32, -68, 64, 18);
+        ctx.restore();
+      }
+    } else {
+      const fallbackTex = getVfx(isBlue ? 'sky_dragon_0' : 'drake_red_0');
+      if (fallbackTex) {
+        const drawW = isBlue ? 202 : 148;
+        const drawH = drawW * (fallbackTex.height / Math.max(1, fallbackTex.width));
+        ctx.drawImage(fallbackTex, -drawW * 0.5, -58 - drawH * 0.44, drawW, drawH);
+      }
+    }
 
-    // 3. FAR HIND LEG & FAR FRONT LEG (darker shaded depth pass, 3-clawed paws!)
-    ctx.fillStyle = dDark; ctx.strokeStyle = INK; ctx.lineWidth = 2.0; ctx.lineJoin = 'round';
-    // Far hind leg
-    ctx.beginPath();
-    ctx.moveTo(-4, -14); ctx.lineTo(-10, -3); ctx.lineTo(-14, 4); ctx.lineTo(-9, 6); ctx.lineTo(-4, -1); ctx.lineTo(0, -12);
-    ctx.closePath(); ctx.fill(); ctx.stroke();
-    // Far front arm reaching forward-down
-    ctx.fillStyle = dScale;
-    ctx.beginPath();
-    ctx.moveTo(14, -22); ctx.lineTo(22, -13); ctx.lineTo(20, -4); ctx.lineTo(15, -5); ctx.lineTo(17, -12); ctx.lineTo(10, -19);
-    ctx.closePath(); ctx.fill(); ctx.stroke();
-
-    // 4. MUSCULAR TORSO + S-CURVED MAJESTIC NECK + SEGMENTED BELLY PLATES + DORSAL SPINES!
-    const bodyGrad = ctx.createLinearGradient(-14, -14, 30, -42);
-    bodyGrad.addColorStop(0, dScale); bodyGrad.addColorStop(0.55, dHi); bodyGrad.addColorStop(1, dHead);
-    ctx.fillStyle = bodyGrad; ctx.strokeStyle = INK; ctx.lineWidth = 2.4; ctx.lineJoin = 'round';
-    ctx.beginPath();
-    ctx.moveTo(-14, -18);
-    ctx.quadraticCurveTo(-4, -28, 10, -31);
-    // Graceful S-curved neck back crest
-    ctx.bezierCurveTo(18, -33, 24, -46, 33, -47);
-    ctx.lineTo(34, -39);
-    // Curved throat & puffed dragon chest
-    ctx.bezierCurveTo(27, -38, 25, -24, 15, -16);
-    ctx.quadraticCurveTo(2, -9, -12, -12);
-    ctx.closePath(); ctx.fill(); ctx.stroke();
-
-    // Sharp jagged dorsal neck & back spines!
-    ctx.fillStyle = dDark; ctx.strokeStyle = INK; ctx.lineWidth = 1.5;
-    const neckSpines = [[13, -31, 10, -37], [18, -35, 16, -42], [23, -41, 21, -48], [28, -45, 27, -51]];
-    neckSpines.forEach(([x0, y0, x1, y1]) => {
-      ctx.beginPath(); ctx.moveTo(x0 - 2, y0 + 1); ctx.lineTo(x1, y1); ctx.lineTo(x0 + 2.5, y0 - 1); ctx.closePath(); ctx.fill(); ctx.stroke();
-    });
-
-    // Iconic Segmented Pale-Gold / Pale-Ice Curved Belly & Throat Armor Scutes!
-    ctx.fillStyle = dBelly; ctx.strokeStyle = INK; ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.moveTo(33, -40);
-    ctx.bezierCurveTo(27, -38, 25, -24, 15, -16);
-    ctx.quadraticCurveTo(5, -10, -4, -12);
-    ctx.quadraticCurveTo(5, -16, 13, -21);
-    ctx.bezierCurveTo(20, -27, 23, -39, 31, -42);
-    ctx.closePath(); ctx.fill(); ctx.stroke();
-    // Crisp horizontal ink plate dividers across segmented belly scutes!
-    ctx.strokeStyle = INK; ctx.lineWidth = 1.5;
-    const scutes = [
-      [29, -39, 32, -38], [25, -35, 29, -34], [22, -31, 27, -30],
-      [19, -26, 25, -25], [15, -22, 22, -20], [10, -18, 17, -16], [4, -15, 11, -13],
-    ];
-    ctx.beginPath();
-    scutes.forEach(([x1, y1, x2, y2]) => { ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); });
-    ctx.stroke();
-
-    // 5. NEAR HIND LEG & NEAR MUSCULAR FRONT LEG (prominently dangling w/ curved talons!)
-    ctx.fillStyle = dScale; ctx.strokeStyle = INK; ctx.lineWidth = 2.2;
-    // Near muscular hind thigh, knee & 3-clawed foot
-    ctx.beginPath();
-    ctx.moveTo(-13, -18); ctx.quadraticCurveTo(-20, -10, -14, -3);
-    ctx.lineTo(-22, 3); ctx.lineTo(-27, 6); ctx.lineTo(-21, 8); ctx.lineTo(-16, 4);
-    ctx.lineTo(-10, -2); ctx.quadraticCurveTo(-5, -8, -7, -17);
-    ctx.closePath(); ctx.fill(); ctx.stroke();
-    // Near front shoulder, elbow spur & grasping 3-clawed paw
-    ctx.fillStyle = dHi;
-    ctx.beginPath();
-    ctx.moveTo(6, -24); ctx.quadraticCurveTo(2, -16, 7, -9);
-    ctx.lineTo(12, -2); ctx.lineTo(8, 3); ctx.lineTo(12, 4); ctx.lineTo(16, 1);
-    ctx.lineTo(14, -7); ctx.quadraticCurveTo(14, -14, 12, -22);
-    ctx.closePath(); ctx.fill(); ctx.stroke();
-    // White-gold talons on front paw
-    ctx.strokeStyle = INK; ctx.lineWidth = 1.6;
-    ctx.beginPath(); ctx.moveTo(8, 2); ctx.lineTo(6, 5); ctx.moveTo(11, 3); ctx.lineTo(10, 6); ctx.moveTo(14, 2); ctx.lineTo(14, 5); ctx.stroke();
-
-    // 6. FIERCE MULTI-HORNED ROARING DRAGON HEAD (with open jaws & crisp white fangs!)
-    ctx.save();
-    ctx.translate(33, -44);
-    // Swept-back twin main horns + cheek frill spikes!
-    ctx.fillStyle = dHorn; ctx.strokeStyle = INK; ctx.lineWidth = 1.9;
-    ctx.beginPath(); ctx.moveTo(0, -4); ctx.lineTo(-13, -13); ctx.lineTo(-3, -1); ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(3, -5); ctx.lineTo(-6, -14); ctx.lineTo(4, -2); ctx.closePath(); ctx.fill(); ctx.stroke();
-    // Cheek frill spikes
-    ctx.fillStyle = dBellyS;
-    ctx.beginPath(); ctx.moveTo(-1, 2); ctx.lineTo(-7, 5); ctx.lineTo(-1, 5); ctx.lineTo(-5, 8); ctx.lineTo(2, 6); ctx.closePath(); ctx.fill(); ctx.stroke();
-    // Dark crimson interior roaring mouth cavity
-    const jawDrop = 3.5 + mouthOpen * 5.2;
-    ctx.fillStyle = '#450a0a'; ctx.strokeStyle = INK; ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.moveTo(5, 1); ctx.lineTo(17, 1); ctx.lineTo(14, 4 + jawDrop); ctx.lineTo(3, 4 + jawDrop * 0.5);
-    ctx.closePath(); ctx.fill(); ctx.stroke();
-    // Upper snout & sculpted cranial ridge + tiny nose horn!
-    ctx.fillStyle = dHead; ctx.strokeStyle = INK; ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.moveTo(-2, -4); ctx.lineTo(6, -5.5); ctx.lineTo(14, -2.5); ctx.lineTo(17.5, -4.5); // nose horn
-    ctx.lineTo(18.5, 0.5); ctx.lineTo(16.5, 2.5); ctx.lineTo(5, 1.5); ctx.lineTo(-2, 2.5);
-    ctx.closePath(); ctx.fill(); ctx.stroke();
-    // Sharp white upper fangs!
-    ctx.fillStyle = '#ffffff'; ctx.strokeStyle = INK; ctx.lineWidth = 1.0;
-    ctx.beginPath();
-    ctx.moveTo(15.5, 2.0); ctx.lineTo(14.8, 5.2); ctx.lineTo(13.4, 2.0);
-    ctx.moveTo(12.2, 1.8); ctx.lineTo(11.4, 4.4); ctx.lineTo(10.2, 1.8);
-    ctx.moveTo(9.0, 1.6); ctx.lineTo(8.4, 3.8); ctx.lineTo(7.4, 1.6);
-    ctx.fill(); ctx.stroke();
-    // Lower roaring jaw + barbed chin spike + lower fangs!
-    ctx.fillStyle = dBellyS; ctx.strokeStyle = INK; ctx.lineWidth = 2.0;
-    ctx.beginPath();
-    ctx.moveTo(2, 3.5); ctx.lineTo(14.5, 4.5 + jawDrop); ctx.lineTo(12.5, 7.5 + jawDrop);
-    ctx.lineTo(7.5, 8.2 + jawDrop * 0.85); ctx.lineTo(0, 5.5);
-    ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#ffffff'; ctx.strokeStyle = INK; ctx.lineWidth = 1.0;
-    ctx.beginPath();
-    ctx.moveTo(13.2, 4.8 + jawDrop); ctx.lineTo(12.4, 2.2 + jawDrop); ctx.lineTo(11.2, 4.6 + jawDrop);
-    ctx.moveTo(10.0, 4.6 + jawDrop * 0.85); ctx.lineTo(9.4, 2.4 + jawDrop * 0.85); ctx.lineTo(8.2, 4.4 + jawDrop * 0.85);
-    ctx.fill(); ctx.stroke();
-    // Fierce narrow predatory eye under dark furrowed brow!
-    ctx.fillStyle = INK; ctx.beginPath(); ctx.ellipse(7.5, -2.0, 3.2, 1.7, -0.15, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#fef08a'; ctx.beginPath(); ctx.ellipse(7.8, -2.0, 1.7, 0.9, -0.15, 0, Math.PI * 2); ctx.fill();
-
-    // Elemental Mouth Charge Glow (Fire Gold / Ice Cyan / Lightning Violet)!
-    if (s.iceBreathTimer > 0 || swing > 0.08) {
-      const mCol = s.iceBreathTimer > 0 ? '#e0f2fe' : (s.lastElement === 3 ? '#e879f9' : '#fde047');
-      ctx.save(); ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = mCol;
-      ctx.beginPath(); ctx.arc(13, 3 + jawDrop * 0.4, s.iceBreathTimer > 0 ? 7.5 : 7 * swing, 0, Math.PI * 2); ctx.fill();
+    // Elemental Mouth Charge Glow right at the exact roaring snout (shared 1:1 with getSummonDragonMouth!)
+    const mouthLoc = getSummonDragonMouthLocal(isBlue);
+    const mouthLocalX = mouthLoc.x;
+    const mouthLocalY = mouthLoc.y;
+    const atkPulse = s.attackAnim > 0 ? Math.sin((s.attackAnim / 0.44) * Math.PI) : 0;
+    if (s.iceBreathTimer > 0 || atkPulse > 0.08) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      if (s.iceBreathTimer > 0) {
+        const fl = getIceFlameSprites();
+        const pulse = 0.88 + Math.sin(time * 28 + s.id) * 0.12;
+        if (fl) {
+          ctx.globalAlpha = 0.72 * pulse;
+          ctx.drawImage(fl.cobaltCloud, mouthLocalX - 38, mouthLocalY - 34, 72, 68);
+          ctx.globalAlpha = 0.92 * pulse;
+          ctx.drawImage(fl.whiteCore, mouthLocalX - 20, mouthLocalY - 18, 40, 36);
+        }
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(mouthLocalX, mouthLocalY, 9.5 * pulse, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        const mCol = s.lastElement === 3 ? '#e879f9' : '#fde047';
+        ctx.fillStyle = mCol;
+        ctx.beginPath();
+        ctx.arc(mouthLocalX, mouthLocalY, 7.5 * atkPulse, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
     }
     ctx.restore();
-
-    // 7. MASSIVE FRONT 5-RIBBED BAT WING (Exact iconic silhouette of Image 2!)
-    const wElbX = -10, wElbY = -42 + flap * 0.25;
-    const wWriX = 2,   wWriY = -66 + flap * 0.65;
-    const ribTips = [
-      [-64, -76 + flap * 1.15],
-      [-66, -54 + flap * 0.92],
-      [-55, -36 + flap * 0.62],
-      [-37, -24 + flap * 0.36],
-      [-18, -19 + flap * 0.14],
-    ];
-    ctx.save();
-    // Rich gradient wing membrane
-    const fwGrad = ctx.createLinearGradient(wWriX, wWriY, ribTips[1][0], ribTips[3][1]);
-    fwGrad.addColorStop(0, dDark); fwGrad.addColorStop(0.35, dWing1); fwGrad.addColorStop(0.85, dWing2); fwGrad.addColorStop(1, dWing1);
-    ctx.fillStyle = fwGrad; ctx.strokeStyle = INK; ctx.lineWidth = 2.4; ctx.lineJoin = 'round';
-    ctx.beginPath();
-    ctx.moveTo(8, -28); // shoulder root
-    ctx.lineTo(wElbX, wElbY);
-    ctx.lineTo(wWriX, wWriY);
-    // Upper leading edge arching to outer wingtip!
-    ctx.quadraticCurveTo(-30, -78 + flap * 0.98, ribTips[0][0], ribTips[0][1]);
-    // Scalloped bat-membrane trailing edges between all 5 finger ribs!
-    ctx.quadraticCurveTo(-53, -63 + flap * 0.98, ribTips[1][0], ribTips[1][1]);
-    ctx.quadraticCurveTo(-52, -45 + flap * 0.72, ribTips[2][0], ribTips[2][1]);
-    ctx.quadraticCurveTo(-42, -31 + flap * 0.46, ribTips[3][0], ribTips[3][1]);
-    ctx.quadraticCurveTo(-25, -24 + flap * 0.22, ribTips[4][0], ribTips[4][1]);
-    ctx.quadraticCurveTo(-6, -24, 5, -24);
-    ctx.closePath(); ctx.fill(); ctx.stroke();
-
-    // Wing arm muscular ridge highlight (golden-orange / sky-blue)
-    ctx.strokeStyle = dHi; ctx.lineWidth = 4.2; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(8, -28); ctx.lineTo(wElbX, wElbY); ctx.lineTo(wWriX, wWriY); ctx.stroke();
-    ctx.strokeStyle = INK; ctx.lineWidth = 2.2;
-    ctx.beginPath(); ctx.moveTo(8, -28); ctx.lineTo(wElbX, wElbY); ctx.lineTo(wWriX, wWriY); ctx.stroke();
-
-    // Double Hooked Wing Wrist Thumb-Claws (signature detail of Image 2!)
-    ctx.fillStyle = dHorn; ctx.strokeStyle = INK; ctx.lineWidth = 1.9;
-    ctx.beginPath(); ctx.moveTo(wWriX - 2, wWriY + 1); ctx.quadraticCurveTo(wWriX - 1, wWriY - 12, wWriX - 9, wWriY - 11); ctx.quadraticCurveTo(wWriX - 5, wWriY - 4, wWriX + 1, wWriY - 1); ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(wWriX + 1, wWriY); ctx.quadraticCurveTo(wWriX + 8, wWriY - 3, wWriX + 9, wWriY + 4); ctx.quadraticCurveTo(wWriX + 4, wWriY + 2, wWriX, wWriY + 3); ctx.closePath(); ctx.fill(); ctx.stroke();
-
-    // 5 Crisp Curved Wing-Finger Bone Ribs + Subtle Comic Ink Membrane Hatch Lines!
-    ctx.strokeStyle = INK; ctx.lineWidth = 2.1;
-    ribTips.forEach(([tx, ty], idx) => {
-      ctx.beginPath();
-      ctx.moveTo(wWriX, wWriY);
-      const midX = (wWriX + tx) * 0.5 + (idx === 0 ? 4 : -2);
-      const midY = (wWriY + ty) * 0.5 - 4;
-      ctx.quadraticCurveTo(midX, midY, tx, ty);
-      ctx.stroke();
-      // Comic-ink hatching marks along membrane folds!
-      if (idx < 4) {
-        ctx.lineWidth = 1.15;
-        ctx.beginPath();
-        ctx.moveTo(midX - 4, midY + 5); ctx.lineTo(midX - 9, midY + 10);
-        ctx.moveTo(midX - 10, midY + 4); ctx.lineTo(midX - 14, midY + 8);
-        ctx.stroke();
-        ctx.lineWidth = 2.1;
-      }
-    });
-    ctx.restore();
-    ctx.restore();
   }
 
-  // Hit flash overlay
-  if (s.hitFlash > 0) {
+  // Hit flash overlay (only for non-GIF sprites that lack built-in white flash frames)
+  if (s.hitFlash > 0 && !s.dying && (s.kind === 'drake' || (s.kind === 'golem' && !s.isColossus))) {
     ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = 0.55;
+    ctx.globalAlpha = 0.45;
     ctx.fillStyle = '#ffffff';
-    ctx.beginPath(); ctx.arc(0, -28, 24, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(0, -34, 26, 0, Math.PI * 2); ctx.fill();
   }
 
   ctx.restore();
 
   // -------------------------------------------------------------------------
-  // v11 DRAGON PHASE 2: VOLUMETRIC 2.0s ICE BREATH CONE POURING FROM MOUTH!
-  // (Rendered in world space straight out of the open fanged mouth along s.iceBreathAngle!)
+  // DRAGON PHASE 2: ROARING BLUE ICE-FLAME TORRENT POURING FROM EXACT JAWS!
+  //   Pressurized white-hot glacial core jet erupting into turbulent electric
+  //   cyan & deep sapphire-cobalt dragonfire billows (zero shadowBlur, 60 FPS!)
   // -------------------------------------------------------------------------
-  if (s.kind === 'drake' && s.iceBreathTimer > 0 && !s.ascending) {
-    const dSc = s.scale || 1.28;
-    const bodyBob = Math.cos(time * 10.5 + s.id) * 3.5;
-    const mx = s.x + s.facing * 46 * dSc;
-    const my = s.y + (-42 + bodyBob) * dSc;
-    const coneLen = 495;
-    const halfSpread = 185;
-    const breathAlpha = Math.min(1, s.iceBreathTimer * 2.2) * fade;
+  if (s.kind === 'drake' && s.iceBreathTimer > 0 && !s.ascending && !s.dying) {
+    const mouth = getSummonDragonMouth(s, time);
+    const breathAlpha = Math.min(1, s.iceBreathTimer * 2.4) * Math.min(1, ((s.iceBreathElapsed || 0.2) + 0.08) * 6.0) * fade;
+    drawDragonIceFlameBreath(ctx, mouth.x, mouth.y, s.iceBreathAngle || 0, time, breathAlpha, s.id || 1);
+  }
+}
 
-    ctx.save();
-    ctx.translate(mx, my);
-    ctx.rotate(s.iceBreathAngle || 0);
-    ctx.globalCompositeOperation = 'lighter';
+let iceFlameSprites = null;
+function getIceFlameSprites() {
+  if (iceFlameSprites || typeof document === 'undefined') return iceFlameSprites;
 
-    // Outer swirling arctic cyan frost mist cone
-    const outerGrad = ctx.createLinearGradient(0, 0, coneLen, 0);
-    outerGrad.addColorStop(0, `rgba(224, 242, 254, ${0.88 * breathAlpha})`);
-    outerGrad.addColorStop(0.32, `rgba(125, 211, 252, ${0.58 * breathAlpha})`);
-    outerGrad.addColorStop(0.75, `rgba(56, 189, 248, ${0.30 * breathAlpha})`);
-    outerGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
-    ctx.fillStyle = outerGrad;
-    ctx.beginPath();
-    ctx.moveTo(0, -8);
-    ctx.quadraticCurveTo(coneLen * 0.45, -halfSpread * 0.48, coneLen, -halfSpread);
-    ctx.quadraticCurveTo(coneLen + 22, 0, coneLen, halfSpread);
-    ctx.quadraticCurveTo(coneLen * 0.45, halfSpread * 0.48, 0, 8);
-    ctx.closePath();
-    ctx.fill();
-
-    // Bright freezing white-blue core stream jetting out of the jaws!
-    const coreGrad = ctx.createLinearGradient(0, 0, coneLen * 0.72, 0);
-    coreGrad.addColorStop(0, `rgba(255, 255, 255, ${0.95 * breathAlpha})`);
-    coreGrad.addColorStop(0.45, `rgba(186, 230, 253, ${0.55 * breathAlpha})`);
-    coreGrad.addColorStop(1, 'rgba(186, 230, 253, 0)');
-    ctx.fillStyle = coreGrad;
-    ctx.beginPath();
-    ctx.moveTo(0, -4);
-    ctx.lineTo(coneLen * 0.72, -halfSpread * 0.36);
-    ctx.lineTo(coneLen * 0.72, halfSpread * 0.36);
-    ctx.lineTo(0, 4);
-    ctx.closePath();
-    ctx.fill();
-
-    // Animated billowing cold vapor streams & spinning 6-point snowflakes blasting outward!
-    for (let k = 0; k < 14; k++) {
-      const prog = ((time * 2.1 + k * 0.071) % 1.0);
-      const px = 14 + prog * (coneLen - 20);
-      const sway = Math.sin(k * 2.3 + time * 7) * (10 + prog * halfSpread * 0.72);
-      const a = Math.sin(prog * Math.PI) * breathAlpha;
-      // Soft icy glow puff (using pre-baked glow sprite, zero shadowBlur!)
-      if (glows?.cyan && k % 2 === 0) {
-        const gs = 26 + prog * 48;
-        ctx.globalAlpha = a * 0.55;
-        ctx.drawImage(glows.cyan, px - gs * 0.5, sway - gs * 0.5, gs, gs);
+  // High-turbulence multi-lobed organic fire-cloud generator (creates dense rolling dragonfire texture, ZERO geometric circles!)
+  const makeOrganicCloud = (size, lobes, stops) => {
+    const c = document.createElement('canvas');
+    c.width = size; c.height = size;
+    const g = c.getContext('2d');
+    const half = size * 0.5;
+    for (const [ox, oy, radFrac, alphaMul] of lobes) {
+      const cx = half + ox * half;
+      const cy = half + oy * half;
+      const r = half * radFrac;
+      const grad = g.createRadialGradient(cx, cy, 0, cx, cy, r);
+      for (const [pos, rgba] of stops) {
+        grad.addColorStop(pos, rgba(alphaMul));
       }
-      // Crisp spinning 6-point snowflake!
+      g.fillStyle = grad;
+      g.beginPath();
+      g.arc(cx, cy, r, 0, Math.PI * 2);
+      g.fill();
+    }
+    return c;
+  };
+
+  const billowA = [
+    [0.00, 0.00, 0.62, 1.00],
+    [-0.24, -0.15, 0.46, 0.84],
+    [0.24, -0.14, 0.44, 0.80],
+    [-0.20, 0.18, 0.46, 0.82],
+    [0.22, 0.16, 0.42, 0.78],
+    [-0.40, 0.02, 0.34, 0.60],
+    [0.38, -0.02, 0.34, 0.62],
+    [0.02, -0.34, 0.36, 0.66],
+    [-0.04, 0.34, 0.35, 0.62],
+  ];
+  const billowB = [
+    [0.00, 0.00, 0.58, 1.00],
+    [-0.28, 0.10, 0.44, 0.84],
+    [0.25, -0.16, 0.45, 0.82],
+    [0.14, 0.24, 0.42, 0.78],
+    [-0.14, -0.25, 0.40, 0.76],
+    [0.40, 0.05, 0.32, 0.58],
+    [-0.36, -0.12, 0.30, 0.56],
+  ];
+  const curlLobes = [
+    [-0.38, 0.06, 0.38, 0.94],
+    [-0.14, -0.02, 0.44, 0.90],
+    [0.12, -0.08, 0.38, 0.78],
+    [0.36, -0.14, 0.28, 0.60],
+    [0.54, -0.22, 0.20, 0.42],
+  ];
+
+  iceFlameSprites = {
+    // Rich deep-royal-blue atmospheric fire shroud (source-over -> keeps fiery blue silhouette vivid on bright Farum skies!)
+    deepSmoke: makeOrganicCloud(144, billowA, [
+      [0.00, a => `rgba(8, 76, 224, ${(0.76 * a).toFixed(3)})`],
+      [0.38, a => `rgba(5, 48, 176, ${(0.52 * a).toFixed(3)})`],
+      [0.72, a => `rgba(3, 24, 108, ${(0.20 * a).toFixed(3)})`],
+      [1.00, () => 'rgba(2, 12, 56, 0)'],
+    ]),
+    // Electric royal-cobalt & sky-blue mid-fire billows
+    cobaltCloud: makeOrganicCloud(144, billowB, [
+      [0.00, a => `rgba(64, 206, 255, ${(0.72 * a).toFixed(3)})`],
+      [0.36, a => `rgba(16, 134, 255, ${(0.52 * a).toFixed(3)})`],
+      [0.70, a => `rgba(6, 62, 224, ${(0.20 * a).toFixed(3)})`],
+      [1.00, () => 'rgba(4, 24, 118, 0)'],
+    ]),
+    // Luminous glacial-cyan roaring flame body
+    cyanFlame: makeOrganicCloud(144, billowA, [
+      [0.00, a => `rgba(228, 252, 255, ${(0.82 * a).toFixed(3)})`],
+      [0.32, a => `rgba(82, 232, 255, ${(0.62 * a).toFixed(3)})`],
+      [0.65, a => `rgba(16, 148, 255, ${(0.26 * a).toFixed(3)})`],
+      [1.00, () => 'rgba(6, 54, 198, 0)'],
+    ]),
+    // Blinding incandescent white-hot ice-fire core
+    whiteCore: makeOrganicCloud(112, billowB, [
+      [0.00, a => `rgba(255, 255, 255, ${(0.96 * a).toFixed(3)})`],
+      [0.38, a => `rgba(218, 252, 255, ${(0.76 * a).toFixed(3)})`],
+      [0.72, a => `rgba(86, 224, 255, ${(0.24 * a).toFixed(3)})`],
+      [1.00, () => 'rgba(20, 140, 255, 0)'],
+    ]),
+    // Swept curling flame wisp hugging the roaring plume border
+    wispTongue: makeOrganicCloud(128, curlLobes, [
+      [0.00, a => `rgba(156, 244, 255, ${(0.74 * a).toFixed(3)})`],
+      [0.42, a => `rgba(34, 182, 255, ${(0.48 * a).toFixed(3)})`],
+      [0.78, a => `rgba(10, 86, 236, ${(0.16 * a).toFixed(3)})`],
+      [1.00, () => 'rgba(4, 30, 130, 0)'],
+    ]),
+  };
+  return iceFlameSprites;
+}
+
+function drawDragonIceFlameBreath(ctx, mx, my, angle, time, alpha, seed) {
+  if (alpha <= 0.01) return;
+  const fl = getIceFlameSprites();
+  const coneLen = 505;
+  const t = time;
+
+  // Authentic Viserion Blue Ice-Flame silhouette profile (matches reference 1:1):
+  // Focused pressurized throat jet (0..28%), rapidly erupting into a massive cohesive billowing inferno (28..100%)!
+  const plumeR = (u) => {
+    const base = 15 + u * 44;
+    const swell = u > 0.18 ? Math.pow((u - 0.18) / 0.82, 1.24) * 86 : 0;
+    const tipTaper = u > 0.86 ? (1 - ((u - 0.86) / 0.14) * 0.22) : 1;
+    return (base + swell) * tipTaper;
+  };
+  const coreR = (u) => {
+    const base = 9 + u * 20;
+    const swell = u > 0.22 ? Math.pow((u - 0.22) / 0.78, 1.18) * 44 : 0;
+    const tipFade = u > 0.74 ? Math.max(0.18, 1 - (u - 0.74) / 0.26) : 1;
+    return (base + swell) * tipFade;
+  };
+
+  ctx.save();
+  ctx.translate(mx, my);
+  ctx.rotate(angle);
+
+  // 1. FEATHERY SOURCE-OVER DEEP ROYAL-BLUE BILLOWING FIRE SHROUD (100% cloudy organic outer edges, ZERO sharp vector boundary!)
+  //    Provides rich royal-cobalt fire contrast on BOTH dark arenas AND bright golden Farum skies (ZERO wash-out, ZERO gaps!)
+  ctx.globalCompositeOperation = 'source-over';
+  if (fl) {
+    // Tightly overlapping feathered royal-cobalt outer billows along the ENTIRE spine + shoulders (no hard edges, no dark gaps!)
+    for (let k = 0; k < 30; k++) {
+      const u = ((t * 1.75 + k / 30 + seed * 0.07) % 1.0);
+      const px = 4 + u * (coneLen - 10);
+      const lane = (((k * 37) % 11) / 10 - 0.5) * 0.92;
+      const py = lane * plumeR(u) * (u < 0.24 ? 0.24 : 0.54) + Math.sin(u * 11 - t * 17 + k * 1.9) * (2 + u * 9);
+      const env = Math.min(1, u * 10.0) * Math.pow(1 - u, 0.36);
+      const w = (58 + u * 178) * (1.30 + (k % 3) * 0.12);
+      const h = (38 + u * 124) * (0.96 + ((k * 7) % 3) * 0.10);
+      ctx.globalAlpha = env * 0.78 * alpha;
+      ctx.drawImage(fl.deepSmoke, px - w * 0.5, py - h * 0.5, w, h);
+    }
+  }
+
+  // 2. ADDITIVE ROARING ELECTRIC-BLUE & GLACIAL-CYAN TURBULENT FIRE BILLOWS!
+  ctx.globalCompositeOperation = 'lighter';
+
+  if (fl) {
+    // 2A. Dense cohesive surging cyan & cobalt flame clouds (continuous roaring torrent, ZERO forked splits!)
+    for (let k = 0; k < 28; k++) {
+      const u = ((t * 2.35 + k / 28 + seed * 0.11) % 1.0);
+      const px = 4 + u * (coneLen - 8);
+      const lane = (((k * 61) % 13) / 12 - 0.5) * 1.25;
+      const spreadLim = u < 0.24 ? (4 + u * 22) : (plumeR(u) * 0.54);
+      const turb = Math.sin(u * 14 - t * 24 + k * 1.6) * (2 + u * 12);
+      const py = lane * spreadLim + turb;
+      const env = Math.min(1, u * 10.0) * Math.pow(1 - u, 0.42);
+      const w = (48 + u * 164) * (1.34 + (k % 3) * 0.14);
+      const h = (32 + u * 110) * (0.92 + ((k * 11) % 4) * 0.08);
+      const useCyan = Math.abs(lane) < 0.42;
+      ctx.globalAlpha = env * (useCyan ? 0.66 : 0.56) * alpha;
+      ctx.drawImage(useCyan ? fl.cyanFlame : fl.cobaltCloud, px - w * 0.5, py - h * 0.5, w, h);
+    }
+
+    // 2B. Organic licking flame-wisp curls hugging upper & lower edges of the roaring torrent!
+    for (let l = 0; l < 16; l++) {
+      const u = ((t * 2.05 + l / 16 + seed * 0.17) % 1.0);
+      if (u < 0.08 || u > 0.94) continue;
+      const side = (l % 2 === 0 ? -1 : 1);
+      const px = u * coneLen;
+      const py = side * (plumeR(u) * (0.52 + ((l * 19) % 5) * 0.045)) + Math.sin(t * 18 + l * 2.3) * 5;
+      const rot = side * (0.14 + u * 0.16 + Math.sin(t * 16 + l) * 0.08);
+      const w = 60 + u * 114;
+      const h = 30 + u * 56;
+      const env = Math.sin(((u - 0.08) / 0.86) * Math.PI);
       ctx.save();
-      ctx.translate(px, sway);
-      ctx.rotate(time * 6 + k);
-      ctx.globalAlpha = a * 0.92;
-      ctx.strokeStyle = '#f0f9ff';
-      ctx.lineWidth = 1.7;
-      const r = 3.5 + prog * 4.5;
-      for (let arm = 0; arm < 3; arm++) {
-        ctx.rotate(Math.PI / 3);
-        ctx.beginPath(); ctx.moveTo(-r, 0); ctx.lineTo(r, 0); ctx.stroke();
-      }
+      ctx.translate(px, py);
+      ctx.rotate(rot);
+      ctx.globalAlpha = env * 0.58 * alpha;
+      ctx.drawImage(fl.wispTongue, -w * 0.42, -h * 0.5, w, h);
       ctx.restore();
     }
-
-    // Intense freezing muzzle burst right at the Dragon's roaring fangs
-    if (glows?.cyan) {
-      ctx.globalAlpha = 0.85 * breathAlpha;
-      ctx.drawImage(glows.cyan, -28, -28, 56, 56);
-    }
-    ctx.restore();
   }
+
+  // 3. BLINDING WHITE-HOT / PALE ICE-CYAN BILLOWING PLASMA CORE (100% feathered organic fire billows, ZERO hard tube edge!)
+  if (fl) {
+    // Pressurized incandescent throat jet (0..38%) flaring seamlessly into billowing white-cyan fire clouds (25..88%)!
+    for (let k = 0; k < 28; k++) {
+      const u = ((t * 2.85 + k / 28 + seed * 0.23) % 1.0) * 0.86;
+      const px = 2 + u * coneLen;
+      const lane = (((k * 29) % 9) / 8 - 0.5) * 0.72;
+      const py = lane * coreR(u) * (u < 0.26 ? 0.18 : 0.58) + Math.sin(u * 15 - t * 26 + k * 2.1) * (1.2 + u * 9);
+      const env = Math.min(1, u * 18.0 + 0.35) * Math.pow(1 - u / 0.88, 0.44);
+      const w = (36 + u * 144) * 1.42;
+      const h = (18 + u * 84) * (0.88 + (k % 3) * 0.12);
+      ctx.globalAlpha = env * 0.84 * alpha;
+      ctx.drawImage(fl.whiteCore, px - w * 0.5, py - h * 0.5, w, h);
+    }
+  }
+
+  // 4. FINE GLACIAL EMBERS & ELECTRIC SPARKS PEELING OFF THE ROARING STREAM
+  for (let k = 0; k < 16; k++) {
+    const u = ((t * (2.6 + (k % 4) * 0.32) + k / 16 + seed * 0.13) % 1.0);
+    const px = 18 + u * (coneLen - 14);
+    const spread = (((k * 43) % 17) / 16 - 0.5) * 1.85;
+    const py = spread * (10 + plumeR(u) * 0.78) + Math.sin(t * 20 + k) * 5;
+    const aS = Math.sin(u * Math.PI) * 0.84 * alpha;
+    const rad = (k % 3 === 0) ? 2.3 : 1.5;
+    ctx.fillStyle = (k % 3 === 0) ? `rgba(255, 255, 255, ${aS.toFixed(3)})` : `rgba(128, 240, 255, ${aS.toFixed(3)})`;
+    ctx.beginPath();
+    ctx.ellipse(px, py, rad * 2.5, rad * 0.82, spread * 0.12, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 5. BLAZING VISERION JAWS / THROAT IGNITION RADIANCE RIGHT AT (0, 0)
+  if (fl) {
+    const mp = 0.90 + Math.sin(t * 32 + seed) * 0.10;
+    ctx.globalAlpha = 0.90 * alpha * mp;
+    ctx.drawImage(fl.cobaltCloud, -44, -40, 108, 80);
+    ctx.globalAlpha = 1.0 * alpha * mp;
+    ctx.drawImage(fl.whiteCore, -22, -22, 68, 44);
+  }
+
+  ctx.restore();
 }

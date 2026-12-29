@@ -1,6 +1,6 @@
 // Centralized Client, Network, Match, Entity & FX State (v8 — 2D Painted Maps, Ladders, Dropped Hammers, Permanent Cleric HP)
 
-import { CLASSES, SPAWN_PREP_TIME } from './constants.js';
+import { WORLD_W, CLASSES, SPAWN_PREP_TIME } from './constants.js';
 import { getMap } from './maps.js';
 
 let nextHeroId = 1;
@@ -37,14 +37,15 @@ export const state = {
   matchOver: false,
   time: 0,
   screenShake: 0,
-  cam: { x: 1200, y: 740, zoom: 1.0, targetZoom: 1.0 },
+  cam: { x: WORLD_W / 2, y: 740, zoom: 1.0, targetZoom: 1.0 },
 
   projectiles: [],
   droppedHammers: [], // v8: Thrown Vanguard Q Hammers lying on ground waiting to be picked up for -50% CD!
   mageClones: [],     // v10 Mage Q: Arcane blink clone left at origin that explodes after 1.0s!
   smokeZones: [],     // v9 Assassin Q: Smoke Bomb clouds (r=170, 3.0s, stealth + enemy blur + 25% slow!)
   katanaRifts: [],    // v9 Assassin Katana R: Delayed 0.45s 3-slash dimensional rifts along dash line!
-  summons: [],        // v10 Summoner: Active Golem, Skeletons, Giant Mythic Dragon!
+  summons: [],        // v14 Summoner: Authentic GIF Golem, Colossus, Skeletons, Blue Sky Dragon & Red Drake!
+  skyDragons: [],     // v14 Farum Azula: 2 Random Cross-Map Rideable Dragons (Drake & Sky) flying across tiers!
   golemDrops: [],     // v9 Summoner Runestone R: 0.55s warning telegraph before Colossus Golem crashes down!
   necroPortals: [],   // (kept empty for net backwards-compat)
   healCircles: [],
@@ -61,10 +62,11 @@ export const state = {
   announcerBanner: null,
   outgoingNetEvents: [],
   mapHazardTimer: 4.5,
+  skyDragonTimer: 2.0,
 
   keys: {},
   tabHeld: false,
-  mouse: { sx: 640, sy: 360, wx: 1200, wy: 740, down: false, rightDown: false },
+  mouse: { sx: 640, sy: 360, wx: WORLD_W / 2, wy: 740, down: false, rightDown: false },
   pendingActions: {
     q: false, r: false, rRelease: false, f: false,
     tapAttack: false, bowRelease: false, jumpTap: false, dropTap: false,
@@ -125,6 +127,7 @@ export function createHero(slot, mapId = state.activeMapId, withSpawnPrep = fals
     aimAngle: slot.team === 'blue' ? 0 : Math.PI,
     onGround: false,
     onLadder: false,
+    padLaunch: false,
     ridingDragonId: null,
     activeStair: null,
     wantStairUp: false,
@@ -258,6 +261,7 @@ export function createHero(slot, mapId = state.activeMapId, withSpawnPrep = fals
 }
 
 export function resetMatchWorld(slots, mode, mapId, durationMin) {
+  state.time = 0;
   state.playMode = mode;
   state.activeMapId = mapId || 'village';
   state.matchTimeLeft = (durationMin || 10) * 60;
@@ -271,6 +275,7 @@ export function resetMatchWorld(slots, mode, mapId, durationMin) {
   state.smokeZones = [];
   state.katanaRifts = [];
   state.summons = [];
+  state.skyDragons = [];
   state.golemDrops = [];
   state.necroPortals = [];
   state.healCircles = [];
@@ -285,6 +290,7 @@ export function resetMatchWorld(slots, mode, mapId, durationMin) {
   state.announcerBanner = null;
   state.outgoingNetEvents = [];
   state.mapHazardTimer = mapId === 'farum' ? 3.8 : 5.0;
+  state.skyDragonTimer = mapId === 'farum' ? 1.8 : 999;
   state.remoteInputs.clear();
   state.healthPickups = [
     spawnPickupOnSide('left', state.activeMapId),
@@ -297,34 +303,13 @@ export function resetMatchWorld(slots, mode, mapId, durationMin) {
 
   if (mode === 'practice') {
     const map = getMap(state.activeMapId);
-    // Clean, 100% solid floor Practice positions per team (supports any 0..3 Blue & 0..3 Red custom Practice lobby setup!)
-    const presets = {
-      liurnia: {
-        blue: [{ x: 420, y: 1054 }, { x: 290, y: 1054 }, { x: 580, y: 1054 }],
-        red:  [{ x: 1040, y: 962 }, { x: 1120, y: 962 }, { x: 1280, y: 962 }],
-      },
-      altus: {
-        blue: [{ x: 400, y: 1118 }, { x: 280, y: 1118 }, { x: 520, y: 1118 }],
-        red:  [{ x: 1080, y: 1126 }, { x: 1160, y: 1126 }, { x: 1380, y: 1036 }],
-      },
-      erdtree: {
-        blue: [{ x: 460, y: 902 }, { x: 360, y: 902 }, { x: 560, y: 902 }],
-        red:  [{ x: 1120, y: 870 }, { x: 1200, y: 870 }, { x: 1280, y: 870 }],
-      },
-      village: {
-        blue: [{ x: 480, y: 826 }, { x: 340, y: 855 }, { x: 640, y: 792 }],
-        red:  [{ x: 1080, y: 951 }, { x: 1350, y: 983 }, { x: 1690, y: 718 }],
-      },
-      mountaintop: {
-        blue: [{ x: 380, y: 980 }, { x: 250, y: 980 }, { x: 560, y: 980 }],
-        red:  [{ x: 1160, y: 1052 }, { x: 1240, y: 1052 }, { x: 1380, y: 1052 }],
-      },
-      farum: {
-        blue: [{ x: 420, y: 1032 }, { x: 280, y: 1032 }, { x: 560, y: 1032 }],
-        red:  [{ x: 1180, y: 954 }, { x: 1260, y: 954 }, { x: 1850, y: 972 }],
-      },
-    };
-    const spots = presets[map.id] || presets.village;
+    // Place practice teams on the same supported decks as regular matches.
+    const spots = {};
+    for (const [team, zone] of [['blue', map.spawnBlue], ['red', map.spawnRed]]) {
+      spots[team] = [0.5, 0.12, 0.88].map(t => ({
+        x: zone.xMin + (zone.xMax - zone.xMin) * t, y: zone.y,
+      }));
+    }
     let bi = 0, ri = 0;
     state.heroes.forEach(h => {
       const pool = h.team === 'blue' ? spots.blue : spots.red;

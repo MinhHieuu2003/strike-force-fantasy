@@ -1,0 +1,51 @@
+﻿{
+    "frameW":  214,
+    "frameH":  220,
+    "cols":  8,
+    "rows":  8,
+    "frameCount":  59,
+    "anchorXNorm":  0.3587,
+    "footYNorm":  0.9894,
+    "bodyHNorm":  0.6761,
+    "bodyWNorm":  0.4783,
+    "spineNormY":  0.45,
+    "clips":  {
+                  "idle":  {
+                               "start":  0,
+                               "count":  4,
+                               "fps":  7,
+                               "loop":  true
+                           },
+                  "walk":  {
+                               "start":  4,
+                               "count":  8,
+                               "fps":  10,
+                               "loop":  true
+                           },
+                  "attack":  {
+                                 "start":  12,
+                                 "count":  26,
+                                 "fps":  22,
+                                 "loop":  false,
+                                 "impactIdx":  18
+                             },
+                  "jump":  {
+                               "start":  38,
+                               "count":  7,
+                               "fps":  10,
+                               "loop":  false
+                           },
+                  "hit":  {
+                              "start":  45,
+                              "count":  4,
+                              "fps":  12,
+                              "loop":  false
+                          },
+                  "death":  {
+                                "start":  49,
+                                "count":  10,
+                                "fps":  13,
+                                "loop":  false
+                            }
+              }
+}

@@ -110,7 +110,8 @@ function updateWorld(dt) {
 }
 
 // --- KEYBOARD & MOUSE INPUTS ---
-let lastDownTapTs = 0;
+let lastDownTapTs = -Infinity;
+let lastDownHero = null;
 window.addEventListener('keydown', (e) => {
   if (state.screen !== 'game') return;
 
@@ -141,10 +142,11 @@ window.addEventListener('keydown', (e) => {
   }
   if ((e.code === 'KeyS' || e.code === 'ArrowDown') && !e.repeat) {
     const now = performance.now();
-    if (now - lastDownTapTs <= 320) {
+    if (lastDownHero === state.myHero && now - lastDownTapTs <= 320) {
       state.pendingActions.dropTap = true;
-      lastDownTapTs = 0;
+      lastDownTapTs = -Infinity;
     } else {
+      lastDownHero = state.myHero;
       lastDownTapTs = now;
     }
   }
@@ -164,6 +166,8 @@ window.addEventListener('keyup', (e) => {
 });
 
 window.addEventListener('blur', () => {
+  lastDownTapTs = -Infinity;
+  state.pendingActions.dropTap = false;
   if (state.keys['KeyR']) state.pendingActions.rRelease = true;
   Object.keys(state.keys).forEach(k => state.keys[k] = false);
   state.mouse.down = false;
@@ -180,10 +184,24 @@ function updateMouse(e) {
   syncMouseWorld();
 }
 
-hudCanvas.addEventListener('mousemove', updateMouse);
-hudCanvas.addEventListener('contextmenu', e => e.preventDefault());
-hudCanvas.addEventListener('mousedown', (e) => {
+// Listen on window so aiming NEVER stalls/blocks when dragging cursor over HUD bars, corners, top/bottom floors!
+window.addEventListener('mousemove', (e) => {
   if (state.screen !== 'game') return;
+  updateMouse(e);
+});
+
+window.addEventListener('contextmenu', (e) => {
+  if (state.screen === 'game') e.preventDefault();
+});
+
+window.addEventListener('mousedown', (e) => {
+  if (state.screen !== 'game') return;
+  // Let actual interactive HUD controls (top buttons, practice toolbar, spawn picker) handle left-click normally
+  if (e.button === 0 && e.target && typeof e.target.closest === 'function') {
+    const interactive = e.target.closest('button, select, input, a, #spawnPrepOverlay, #centerBanner');
+    if (interactive) return;
+  }
+  e.preventDefault();
   audio.unlock();
   updateMouse(e);
   if (e.button === 2) state.mouse.rightDown = true;

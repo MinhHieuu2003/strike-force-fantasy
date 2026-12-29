@@ -1,6 +1,6 @@
 // Autonomous Bot AI (v8 — Ladder Climbing, Hazard Gap Jumping & Updated v8 Vanguard/Mage/Archer/Cleric Skills!)
 
-import { CLASSES, HERO_SHOULDER_STAND, HERO_STAND_H, HERO_CROUCH_H, HERO_HALF_W, JUMP_VEL } from './constants.js';
+import { profile, CLASSES, HERO_SHOULDER_STAND, HERO_STAND_H, HERO_CROUCH_H, HERO_HALF_W, JUMP_VEL } from './constants.js';
 import { getMap, getPlatformYAt, getRideDragonState, isWindCurrentActive } from './maps.js';
 import { state } from './state.js';
 import { clamp, hasLowCeilingAbove, findTouchingLadder, findBranchStairToEnter } from './physics.js';
@@ -9,12 +9,19 @@ import {
   launchVanguardSpearUlt, findVanguardUltTarget, findAssassinShadowTarget, findSummonerSoulTarget,
 } from './combat.js';
 
+const LEDGE_PROBE = 58;
 function hasSolidAhead(x, y, mapId) {
   const map = getMap(mapId);
   for (const p of map.platforms) {
     if (x >= p.x1 && x <= p.x2) {
       const sy = getPlatformYAt(p, x);
-      if (Math.abs(sy - y) < 85) return true;
+      const rise = p.steps ? LEDGE_PROBE * Math.abs(p.y2 - p.y1) / (p.x2 - p.x1) : 0;
+      if (Math.abs(sy - y) <= Math.max(85, rise + 1)) return true;
+    }
+  }
+  if (map.id === 'farum' && state.skyDragons && state.skyDragons.length > 0) {
+    for (const d of state.skyDragons) {
+      if (Math.abs(x - d.x) <= (d.halfW || 78) + 14 && Math.abs(d.topY - y) < 80) return true;
     }
   }
   if (map.rideDragons) {
@@ -25,7 +32,7 @@ function hasSolidAhead(x, y, mapId) {
   }
   if (map.windCurrents) {
     for (const wc of map.windCurrents) {
-      if (isWindCurrentActive(wc, state.time) >= 0.4 && Math.abs(x - wc.x) <= wc.w * 0.65 && y >= wc.topY && y <= wc.botY + 30) return true;
+      if (isWindCurrentActive(wc, state.time) >= 0.4 && Math.abs(x - wc.x) <= wc.w * 0.56 && y >= wc.topY && y <= wc.botY) return true;
     }
   }
   if (!map.hasBottomVoid) {
@@ -74,7 +81,7 @@ export function updateBotAI(h, dt) {
   const dy = nearestEnemy.y - h.y;
   const dist = Math.hypot(dx, dy);
   const shoulderY = h.y - HERO_SHOULDER_STAND;
-  h.aimAngle = Math.atan2((nearestEnemy.y - 36) - shoulderY, nearestEnemy.x - h.x);
+  h.aimAngle = Math.atan2((nearestEnemy.y - 36 * profile.scale) - shoulderY, nearestEnemy.x - h.x);
   if (h.swordSpinTimer <= 0) h.facing = dx >= 0 ? 1 : -1;
 
   // Pick up dropped Hammer if Vanguard has one lying nearby!
@@ -96,7 +103,11 @@ export function updateBotAI(h, dt) {
 
   // Smart Vertical Navigation: seek active Wind Updraft Columns, Rideable Blue Wind Dragons, or Painted Ladders!
   const map = getMap(state.activeMapId);
-  if (Math.abs(dy) > 125 && Math.abs(moveTargetX - nearestEnemy.x) <= 40) {
+  // Commit to crossing the caldera before matching a distant opponent's floor.
+  // Otherwise two bots on opposite ladders keep reversing in response to each other.
+  const crossPit = map.lavaPit && ((h.x < map.lavaPit.x1 && nearestEnemy.x > map.lavaPit.x2) ||
+    (h.x > map.lavaPit.x2 && nearestEnemy.x < map.lavaPit.x1));
+  if (!crossPit && Math.abs(dy) > 125 && Math.abs(moveTargetX - nearestEnemy.x) <= 40) {
     if (dy < -125) {
       let bestNavX = null, bestNavDist = 640;
       if (map.windCurrents) {
@@ -104,6 +115,14 @@ export function updateBotAI(h, dt) {
           if (isWindCurrentActive(wc, state.time) >= 0.45 && h.y >= wc.topY + 40 && h.y <= wc.botY + 50) {
             const d = Math.abs(wc.x - h.x);
             if (d < bestNavDist) { bestNavDist = d; bestNavX = wc.x; }
+          }
+        }
+      }
+      if (map.id === 'farum' && state.skyDragons && state.skyDragons.length > 0) {
+        for (const d of state.skyDragons) {
+          if (Math.abs(d.topY - h.y) < 165) {
+            const distDrg = Math.abs(d.x - h.x);
+            if (distDrg < bestNavDist) { bestNavDist = distDrg; bestNavX = d.x; }
           }
         }
       }
@@ -146,7 +165,7 @@ export function updateBotAI(h, dt) {
     h.spearUltCharge = Math.min(1.0, h.spearUltCharge + dt * 0.9);
     const reqCharge = clamp((dist - CLASSES.vanguard.spearMinRange) / (CLASSES.vanguard.spearMaxRange - CLASSES.vanguard.spearMinRange), 0.15, 0.9);
     if (h.spearUltCharge >= reqCharge || h.spearUltCharge >= 0.95) {
-      launchVanguardSpearUlt(h, nearestEnemy.x, nearestEnemy.y - 36);
+      launchVanguardSpearUlt(h, nearestEnemy.x, nearestEnemy.y - 36 * profile.scale);
     }
     return;
   }
@@ -169,16 +188,30 @@ export function updateBotAI(h, dt) {
 
   // Smart Vertical Ladder Climbing when target is on a higher/lower floor!
   const lad = findTouchingLadder(h, state.activeMapId);
-  if (lad && Math.abs(dy) > 95) {
-    if (dy < -85 && h.y > lad.topY + 6) {
+  if (lad && h.onLadder && h.aiClimbDir) {
+    const end = h.aiClimbDir < 0 ? (lad.landingY ?? lad.topY) : lad.botY;
+    if ((end - h.y) * h.aiClimbDir > 5) {
+      h.vx = 0;
+      h.vy = h.aiClimbDir * 250 * profile.climb / 325;
+      return;
+    }
+    h.y = end;
+    h.vy = 0;
+    h.onLadder = false;
+    h.onGround = true;
+    h.aiClimbDir = 0;
+  } else if (!crossPit && lad && Math.abs(dy) > 95) {
+    if (dy < -85 && h.y > (lad.landingY ?? lad.topY) + 6) {
       h.onLadder = true;
       h.vx = 0;
-      h.vy = -250;
+      h.aiClimbDir = -1;
+      h.vy = -250 * profile.climb / 325;
       return;
     } else if (dy > 95 && h.y < lad.botY - 6) {
       h.onLadder = true;
       h.vx = 0;
-      h.vy = 260;
+      h.aiClimbDir = 1;
+      h.vy = 260 * profile.climb / 325;
       return;
     }
   } else if (h.onLadder) {
@@ -194,7 +227,7 @@ export function updateBotAI(h, dt) {
     : (h.cls === 'assassin' ? (h.weaponIdx === 1 ? 280 : (h.weaponIdx === 2 ? 88 : 58))
     : (h.cls === 'summoner' ? 320
     : (h.cls === 'archer' ? 370 : (h.cls === 'cleric' ? 250 : 320))));
-  const baseBotSpd = h.cls === 'assassin' ? 305 : 260;
+  const baseBotSpd = h.cls === 'assassin' ? 305 * profile.assassin / 348 : 260 * profile.walk / 325;
   const moveSpd = (h.cls === 'vanguard' && h.qEmpowerTimer > 0) ? 380
     : (h.swordSpinTimer > 0 ? 275
     : (h.katanaCounterTimer > 0 ? 150
@@ -213,7 +246,8 @@ export function updateBotAI(h, dt) {
 
   // Hazard gap check for Liurnia abyss & Altus lava pit!
   if (h.onGround && Math.abs(desiredDir) > 0.1) {
-    const probeX = h.x + Math.sign(desiredDir) * 58;
+    const probe = map.id === 'liurnia' ? 30 : LEDGE_PROBE;
+    const probeX = h.x + Math.sign(desiredDir) * probe;
     if (!hasSolidAhead(probeX, h.y, state.activeMapId)) {
       if (h.aiJumpCd <= 0) {
         h.vy = JUMP_VEL;
@@ -257,14 +291,14 @@ export function updateBotAI(h, dt) {
     }
     if (h.cdR <= 0) {
       if (wId === 'sword' && dist < 130) {
-        triggerUltR(h, nearestEnemy.x, nearestEnemy.y - 36);
+        triggerUltR(h, nearestEnemy.x, nearestEnemy.y - 36 * profile.scale);
       } else if (wId === 'spear' && dist < CLASSES.vanguard.spearMaxRange && dist > 120) {
-        triggerUltR(h, nearestEnemy.x, nearestEnemy.y - 36);
+        triggerUltR(h, nearestEnemy.x, nearestEnemy.y - 36 * profile.scale);
       } else if (wId === 'hammer' && dist < CLASSES.vanguard.ultRange && dist > 110) {
         triggerUltR(h, nearestEnemy.x, nearestEnemy.y - 30);
       }
     }
-    if (dist < (wId === 'spear' ? 168 : 115) && Math.abs(dy) < 75 && !h.blocking && h.swordSpinTimer <= 0) triggerAttack(h);
+    if (dist < (wId === 'spear' ? 168 : 115)*profile.reach && Math.abs(dy) < 75 && !h.blocking && h.swordSpinTimer <= 0) triggerAttack(h);
   } else if (h.cls === 'mage') {
     if (dist < 130 && h.cdQ <= 0 && h.res >= 25) triggerSkillQ(h, { dx: -Math.sign(dx), dy: -0.4 });
     if (dist < 490 && h.cdR <= 0 && h.res >= 50 && Math.random() < 0.04) triggerUltR(h, nearestEnemy.x, nearestEnemy.y - 30);
@@ -284,7 +318,7 @@ export function updateBotAI(h, dt) {
     const critAlly = allies.find(a => !a.downed && a.hp < a.maxHp * 0.42);
     if ((downedAlly || critAlly) && h.cdR <= 0 && h.hp > 65) {
       const target = downedAlly || critAlly;
-      triggerUltR(h, target.x, target.y - 36);
+      triggerUltR(h, target.x, target.y - 36 * profile.scale);
     }
     const hurtNear = allies.find(a => !a.downed && a.hp < a.maxHp * 0.72 && Math.hypot(a.x - h.x, a.y - h.y) < 180);
     if ((hurtNear || h.hp < h.maxHp * 0.65) && h.cdQ <= 0 && h.res >= 25) triggerSkillQ(h);
@@ -296,12 +330,12 @@ export function updateBotAI(h, dt) {
       else if (wId !== 'katana' && (dist < 220 || h.hp < h.maxHp * 0.65) && Math.random() < 0.06) triggerSkillQ(h);
     }
     if (h.cdR <= 0) {
-      if (wId === 'daggers' && dist < CLASSES.assassin.ultRange && findAssassinShadowTarget(h, nearestEnemy.x, nearestEnemy.y - 34)) {
-        triggerUltR(h, nearestEnemy.x, nearestEnemy.y - 34);
+      if (wId === 'daggers' && dist < CLASSES.assassin.ultRange && findAssassinShadowTarget(h, nearestEnemy.x, nearestEnemy.y - 34 * profile.scale)) {
+        triggerUltR(h, nearestEnemy.x, nearestEnemy.y - 34 * profile.scale);
       } else if (wId === 'shuriken' && dist < 350 && Math.random() < 0.05) {
-        triggerUltR(h, nearestEnemy.x, nearestEnemy.y - 34);
+        triggerUltR(h, nearestEnemy.x, nearestEnemy.y - 34 * profile.scale);
       } else if (wId === 'katana' && dist < 430 && Math.abs(dy) < 95 && Math.random() < 0.05) {
-        triggerUltR(h, nearestEnemy.x, nearestEnemy.y - 34);
+        triggerUltR(h, nearestEnemy.x, nearestEnemy.y - 34 * profile.scale);
       }
     }
     if (wId === 'shuriken' && dist < 490) triggerAttack(h);
@@ -313,7 +347,7 @@ export function updateBotAI(h, dt) {
       triggerSkillQ(h, null, nearestEnemy.x, nearestEnemy.y - 24);
     }
     if (dist < 500 && h.cdR <= 0 && h.res >= 55 && Math.random() < 0.05) {
-      if (wId !== 'necronomicon' || findSummonerSoulTarget(h, nearestEnemy.x, nearestEnemy.y - 34)) {
+      if (wId !== 'necronomicon' || findSummonerSoulTarget(h, nearestEnemy.x, nearestEnemy.y - 34 * profile.scale)) {
         triggerUltR(h, nearestEnemy.x, nearestEnemy.y - 24);
       }
     }

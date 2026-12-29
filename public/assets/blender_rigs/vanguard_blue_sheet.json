@@ -1,0 +1,59 @@
+{
+  "hero": "vanguard_blue",
+  "frameW": 256,
+  "frameH": 256,
+  "cols": 6,
+  "rows": 3,
+  "footYNorm": 0.905,
+  "drawHeight": 88,
+  "clips": {
+    "idle": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "run": [
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+    ],
+    "jump": [
+      10,
+      11
+    ],
+    "crouch": [
+      12,
+      13
+    ],
+    "roll": [
+      14,
+      15,
+      16,
+      17
+    ]
+  },
+  "frames": [
+    "idle_0",
+    "idle_1",
+    "idle_2",
+    "idle_3",
+    "run_0",
+    "run_1",
+    "run_2",
+    "run_3",
+    "run_4",
+    "run_5",
+    "jump_0",
+    "jump_1",
+    "crouch_0",
+    "crouch_1",
+    "roll_0",
+    "roll_1",
+    "roll_2",
+    "roll_3"
+  ]
+}

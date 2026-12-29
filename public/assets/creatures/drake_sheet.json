@@ -1,0 +1,20 @@
+﻿{
+    "frameW":  157,
+    "frameH":  200,
+    "cols":  5,
+    "rows":  2,
+    "frameCount":  9,
+    "anchorXNorm":  0.5159,
+    "footYNorm":  0.985,
+    "bodyHNorm":  0.59,
+    "bodyWNorm":  0.9045,
+    "spineNormY":  0.4305,
+    "clips":  {
+                  "fly":  {
+                              "start":  0,
+                              "count":  9,
+                              "fps":  11,
+                              "loop":  true
+                          }
+              }
+}

@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chặng 1 — Cutout Rig & Blender Weapon Workbench | Strike Force: Realmbreakers</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: #0b1120; color: #e2e8f0;
+    }
+    header {
+      padding: 16px 24px; background: #0f172a; border-bottom: 1px solid #1e293b;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    h1 { margin: 0; font-size: 18px; color: #f8fafc; }
+    .sub { font-size: 12px; color: #94a3b8; }
+    main { max-width: 1320px; margin: 0 auto; padding: 20px; display: grid; gap: 22px; }
+    section {
+      background: #111827; border: 1px solid #1f2937; border-radius: 14px; padding: 18px;
+    }
+    h2 { margin: 0 0 12px; font-size: 15px; color: #38bdf8; display: flex; align-items: center; gap: 8px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; align-items: center; }
+    button, select {
+      background: #1e293b; color: #f1f5f9; border: 1px solid #334155; border-radius: 8px;
+      padding: 7px 12px; font-size: 13px; cursor: pointer; font-weight: 600;
+    }
+    button:hover, select:hover { border-color: #38bdf8; }
+    button.active { background: #0284c7; border-color: #38bdf8; color: #fff; }
+    canvas {
+      width: 100%; height: 340px; display: block; border-radius: 10px;
+      border: 1px solid #334155; cursor: crosshair;
+      background: radial-gradient(circle at 50% 35%, #1e293b, #090d16);
+    }
+    .grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px;
+    }
+    .card {
+      background: #0f172a; border: 1px solid #1e293b; border-radius: 10px; padding: 10px;
+      text-align: center; display: flex; flex-direction: column; align-items: center; gap: 6px;
+    }
+    .checker {
+      width: 100%; height: 112px; border-radius: 8px; display: flex; align-items: center; justify-content: center;
+      background-image: linear-gradient(45deg, #1e293b 25%, transparent 25%),
+        linear-gradient(-45deg, #1e293b 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #1e293b 75%),
+        linear-gradient(-45deg, transparent 75%, #1e293b 75%);
+      background-size: 16px 16px; background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+      background-color: #0f172a; overflow: hidden;
+    }
+    .checker.tall { height: 180px; }
+    .checker img { max-width: 92%; max-height: 92%; object-fit: contain; }
+    .lbl { font-size: 11px; color: #cbd5e1; font-family: ui-monospace, monospace; }
+    .pill {
+      font-size: 11px; padding: 2px 8px; border-radius: 999px;
+      background: #1e293b; color: #7dd3fc; border: 1px solid #0284c7;
+    }
+    .missing { color: #64748b; font-size: 11px; padding: 8px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>⚙️ Chặng 1 Workbench — 2D Cutout Rig, Vũ Khí Blender & VFX</h1>
+      <div class="sub">Di chuyển chuột trên khung Canvas để kiểm tra lớp tay & vũ khí ngắm bắn riêng (aimAngle) + 5 trạng thái idle/run/jump/crouch/roll</div>
+    </div>
+    <a href="./index.html" style="color:#38bdf8;font-weight:700;text-decoration:none;font-size:13px;">← Quay lại Game</a>
+  </header>
+
+  <main>
+    <section>
+      <h2>🎯 Live 2D Articulated Rig + Blender Weapon Aim Testbench <span class="pill" id="modeBadge">60 FPS</span></h2>
+      <div class="controls">
+        <select id="clsSel">
+          <option value="vanguard">🛡️ Tiên Phong (Vanguard — Cutout 2 phe)</option>
+          <option value="mage">🔮 Pháp Sư (Mage — Cutout 2 phe)</option>
+          <option value="archer">🏹 Cung Thủ (Archer — Cutout 2 phe)</option>
+          <option value="cleric">📖 Nữ Tu Sĩ (Cleric — Cutout 2 phe)</option>
+          <option value="assassin">🥷 Sát Thủ (Assassin — Cutout 2 phe)</option>
+          <option value="summoner">🌀 Triệu Hồi Sư (Summoner — Cutout 2 phe)</option>
+        </select>
+        <select id="teamSel">
+          <option value="blue">🔵 Đội Xanh (Blue)</option>
+          <option value="red">🔴 Đội Đỏ (Red)</option>
+        </select>
+        <select id="wpnSel">
+          <option value="0">Vũ khí 1</option>
+          <option value="1">Vũ khí 2</option>
+          <option value="2">Vũ khí 3</option>
+        </select>
+        <select id="bgSel">
+          <option value="none">Nền tối Studio</option>
+          <option value="village" selected>🌿 Nền Map: Làng Cổ</option>
+          <option value="altus">🌋 Nền Map: Cao Nguyên</option>
+          <option value="liurnia">🏰 Nền Map: Học Viện</option>
+          <option value="erdtree">🌳 Nền Map: Cây Thần</option>
+        </select>
+        <button data-pose="idle">Idle</button>
+        <button data-pose="run" class="active">Run</button>
+        <button data-pose="jump">Jump</button>
+        <button data-pose="crouch">Crouch</button>
+        <button data-pose="climb_up">🪜 Leo lên</button>
+        <button data-pose="climb_down">🪜 Leo xuống</button>
+        <button data-pose="roll">Roll / Attack</button>
+        <button id="atkBtn">⚔️ Kích hoạt Đòn Đánh</button>
+        <button id="qBtn">⚡ Chiêu Q / Phản Đòn</button>
+      </div>
+      <canvas id="previewCanvas"></canvas>
+    </section>
+
+    <section>
+      <h2>🧍 Bước 1 — Ảnh Nhân Vật Nền Trong Suốt (`step1_clean/*.png`) <span class="pill">12/12 ĐỦ 2 PHE XANH &amp; ĐỎ!</span></h2>
+      <div class="grid" id="step1Grid"></div>
+    </section>
+
+    <section>
+      <h2>⚔️ Bộ 23 Vũ Khí & Khiên Cel-Shaded Render Từ Blender (`assets/weapons/*.png`)</h2>
+      <div class="grid" id="weaponGrid"></div>
+    </section>
+
+    <section>
+      <h2>🐉 Quái Triệu Hồi Sư &amp; Rồng Đảo Thiên Không (Đổi màu 2 phe Xanh &amp; Đỏ)</h2>
+      <div class="grid" id="creatureGrid"></div>
+    </section>
+
+    <section>
+      <h2>✨ VFX Mới (`assets/vfx/*.png`)</h2>
+      <div class="grid" id="vfxGrid"></div>
+    </section>
+  </main>
+
+  <script type="module">
+    import { CLASSES } from './js/constants.js';
+    import { preloadVfxAssets } from './js/assets2d.js';
+    import { preloadWeaponAssets, preloadStep1BaseSprites, preloadCutoutRigs, preloadBlenderRigs, getActiveRigMode } from './js/rigAssets2d.js';
+    import { drawHero2D } from './js/characters2d.js';
+
+    preloadVfxAssets();
+    preloadWeaponAssets();
+    preloadCutoutRigs();
+    preloadBlenderRigs();
+    preloadStep1BaseSprites();
+
+    const step1List = [
+      'archer_blue', 'archer_red', 'mage_blue', 'mage_red',
+      'assassin_blue', 'assassin_red', 'vanguard_blue', 'vanguard_red',
+      'summoner_blue', 'summoner_red', 'cleric_blue', 'cleric_red',
+    ];
+    const step1Grid = document.getElementById('step1Grid');
+    for (const id of step1List) {
+      const card = document.createElement('div');
+      card.className = 'card';
+      const box = document.createElement('div');
+      box.className = 'checker tall';
+      const img = new Image();
+      img.src = `./assets/cutout_rig/step1_clean/${id}.png?v=12`;
+      img.onerror = () => { box.innerHTML = '<div class="missing">Chờ quota<br/>Bước 1</div>'; };
+      box.appendChild(img);
+      const lbl = document.createElement('div');
+      lbl.className = 'lbl'; lbl.textContent = `${id}.png`;
+      card.append(box, lbl);
+      step1Grid.appendChild(card);
+    }
+
+    const weaponFiles = [
+      'vanguard_sword', 'vanguard_spear', 'vanguard_hammer', 'vanguard_shield_blue', 'vanguard_shield_red',
+      'mage_staff_fire', 'mage_staff_ice', 'mage_staff_lightning',
+      'archer_longbow', 'archer_shortbow', 'archer_crossbow', 'archer_arrow_gold',
+      'cleric_tome_light', 'cleric_tome_wave', 'cleric_tome_orb',
+      'assassin_dagger_blue', 'assassin_dagger_red', 'assassin_shuriken', 'assassin_katana_blue', 'assassin_katana_red',
+      'summoner_runestone', 'summoner_necronomicon', 'summoner_beast_staff',
+    ];
+    const weaponGrid = document.getElementById('weaponGrid');
+    for (const w of weaponFiles) {
+      const card = document.createElement('div'); card.className = 'card';
+      card.innerHTML = `<div class="checker"><img src="./assets/weapons/${w}.png?v=12" alt="${w}"></div><div class="lbl">${w}.png</div>`;
+      weaponGrid.appendChild(card);
+    }
+
+    const creatureFiles = [
+      { path: './assets/creatures/golem_blue.png?v=26', lbl: 'golem_blue.png (Q)' },
+      { path: './assets/creatures/golem_red.png?v=26', lbl: 'golem_red.png (Q)' },
+      { path: './assets/creatures/golem_colossus_blue.png?v=26', lbl: 'golem_colossus_blue (58f)' },
+      { path: './assets/creatures/golem_colossus_red.png?v=26', lbl: 'golem_colossus_red (58f)' },
+      { path: './assets/creatures/skel_melee_blue.png?v=26', lbl: 'skel_melee_blue (53f)' },
+      { path: './assets/creatures/skel_melee_red.png?v=26', lbl: 'skel_melee_red (53f)' },
+      { path: './assets/creatures/skel_archer_blue.png?v=26', lbl: 'skel_archer_blue (59f)' },
+      { path: './assets/creatures/skel_archer_red.png?v=26', lbl: 'skel_archer_red (59f)' },
+      { path: './assets/creatures/drake_orig_0.png?v=26', lbl: 'drake_orig (Farum 9f)' },
+      { path: './assets/creatures/drake_red_0.png?v=26', lbl: 'drake_red (Red R 9f)' },
+      { path: './assets/vfx/sky_dragon_blue_0.png?v=26', lbl: 'sky_dragon_blue (Blue R 20f)' },
+      { path: './assets/vfx/sky_dragon_red_0.png?v=26', lbl: 'sky_dragon_red (Farum 20f)' },
+    ];
+    const creatureGrid = document.getElementById('creatureGrid');
+    for (const c of creatureFiles) {
+      const card = document.createElement('div'); card.className = 'card';
+      card.innerHTML = `<div class="checker"><img src="${c.path}" alt="${c.lbl}"></div><div class="lbl">${c.lbl}</div>`;
+      creatureGrid.appendChild(card);
+    }
+
+    const vfxFiles = ['lightning_bolt', 'blink_rune', 'shockwave_gold'];
+    const vfxGrid = document.getElementById('vfxGrid');
+    for (const v of vfxFiles) {
+      const card = document.createElement('div'); card.className = 'card';
+      card.innerHTML = `<div class="checker"><img src="./assets/vfx/${v}.png?v=26" alt="${v}"></div><div class="lbl">${v}.png</div>`;
+      vfxGrid.appendChild(card);
+    }
+
+    // Live interactive canvas preview
+    const canvas = document.getElementById('previewCanvas');
+    const ctx = canvas.getContext('2d');
+    const clsSel = document.getElementById('clsSel');
+    const teamSel = document.getElementById('teamSel');
+    const wpnSel = document.getElementById('wpnSel');
+    const bgSel = document.getElementById('bgSel');
+    const modeBadge = document.getElementById('modeBadge');
+    const mapBgs = {};
+    for (const m of ['village', 'altus', 'liurnia', 'erdtree']) {
+      const im = new Image(); im.src = `./assets/maps/${m}.jpg`; mapBgs[m] = im;
+    }
+    let pose = 'run';
+    let mouseX = 480, mouseY = 170;
+
+    function syncWeaponLabels() {
+      const ws = CLASSES[clsSel.value].weapons;
+      [...wpnSel.options].forEach((opt, i) => { opt.textContent = ws[i] ? ws[i].label : `Vũ khí ${i + 1}`; });
+    }
+    syncWeaponLabels();
+    clsSel.addEventListener('change', syncWeaponLabels);
+
+    document.querySelectorAll('button[data-pose]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('button[data-pose]').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        pose = btn.dataset.pose;
+        if (pose === 'roll') { hero.rollTimer = 0.34; hero.rollDir = 1; }
+      });
+    });
+
+    const hero = {
+      id: 1, cls: 'vanguard', team: 'blue', weaponIdx: 0,
+      x: 0, y: 0, vx: 0, vy: 0, facing: 1, aimAngle: 0,
+      onGround: true, crouching: false, downed: false, onLadder: false,
+      runPhase: 0, attackAnim: 0, attackAnimMax: 0.3, rollTimer: 0, rollDir: 1,
+      blocking: false, chargingBow: false, bowCharge: 0.65,
+      xbowAmmo: 4, xbowReload: 0, longReload: 0, shortReload: 0,
+      stun: 0, freeze: 0, hitFlash: 0, spawnPrepTimer: 0, marked: 0,
+      stealthMode: 'none', afterimages: [], squashX: 1, squashY: 1,
+    };
+
+    function triggerPreviewAttack() {
+      hero.attackAnim = 0.72; hero.attackAnimMax = 0.72;
+      if (hero.cls === 'cleric' || (hero.cls === 'summoner' && hero.weaponIdx === 1)) hero.bookSnapAnim = 0.52;
+      if (hero.cls === 'summoner') hero.summonGlowAnim = 0.75;
+    }
+    document.getElementById('atkBtn').addEventListener('click', triggerPreviewAttack);
+    canvas.addEventListener('mousedown', triggerPreviewAttack);
+    document.getElementById('qBtn').addEventListener('click', () => {
+      if (hero.cls === 'assassin' && hero.weaponIdx === 2) {
+        hero.katanaCounterTimer = hero.katanaCounterTimer > 0 ? 0 : 3.0;
+      } else if (hero.cls === 'vanguard') {
+        hero.blocking = !hero.blocking;
+      } else {
+        hero.attackAnim = 0.45; hero.attackAnimMax = 0.45;
+      }
+    });
+
+    canvas.addEventListener('mousemove', e => {
+      const r = canvas.getBoundingClientRect();
+      mouseX = e.clientX - r.left;
+      mouseY = e.clientY - r.top;
+    });
+
+    let last = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const cw = canvas.clientWidth, ch = canvas.clientHeight;
+      if (canvas.width !== Math.floor(cw * dpr) || canvas.height !== Math.floor(ch * dpr)) {
+        canvas.width = Math.floor(cw * dpr); canvas.height = Math.floor(ch * dpr);
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, cw, ch);
+
+      const time = now / 1000;
+      hero.cls = clsSel.value;
+      hero.team = teamSel.value;
+      hero.weaponIdx = Number(wpnSel.value);
+      hero.vx = pose === 'run' ? 220 : 0;
+      const isLadderPose = (pose === 'climb_up' || pose === 'climb_down');
+      hero.onLadder = isLadderPose;
+      hero.vy = pose === 'climb_up'
+        ? -280
+        : (pose === 'climb_down'
+          ? 280
+          : (pose === 'jump' ? Math.cos(time * 3.4) * 180 : 0));
+      hero.onGround = (pose !== 'jump' && !isLadderPose);
+      hero.crouching = pose === 'crouch';
+      hero.chargingBow = (!isLadderPose && hero.cls === 'archer' && hero.weaponIdx === 0);
+      hero.bowCharge = 0.5 + 0.45 * Math.sin(time * 2.4);
+      if (pose === 'run') hero.runPhase += dt * 11.5;
+      if (pose === 'climb_up') hero.climbPhase = (hero.climbPhase || 0) + dt * 10.5;
+      else if (pose === 'climb_down') hero.climbPhase = (hero.climbPhase || 0) - dt * 10.5;
+      if (hero.attackAnim > 0) hero.attackAnim = Math.max(0, hero.attackAnim - dt);
+      if (hero.katanaCounterTimer > 0) hero.katanaCounterTimer = Math.max(0, hero.katanaCounterTimer - dt);
+      if (hero.bookSnapAnim > 0) hero.bookSnapAnim = Math.max(0, hero.bookSnapAnim - dt);
+      if (hero.summonGlowAnim > 0) hero.summonGlowAnim = Math.max(0, hero.summonGlowAnim - dt);
+      if (hero.rollTimer > 0) hero.rollTimer = Math.max(0, hero.rollTimer - dt);
+      else if (pose === 'roll') { hero.rollTimer = 0.34; }
+
+      const cx = cw * 0.5, cy = ch * 0.72 + (pose === 'jump' ? -42 + Math.sin(time * 3.4) * 14 : 0);
+      const scale = 2.15;
+      const dx = (mouseX - cx) / scale;
+      const dy = (mouseY - (cy - 38 * scale)) / scale;
+      hero.facing = dx >= 0 ? 1 : -1;
+      hero.aimAngle = Math.atan2(dy, dx);
+      hero.x = 0; hero.y = 0;
+
+      // Map background preview (match 1:1 visual harmony with painted SFH maps!)
+      const bgKey = bgSel.value;
+      const bgImg = mapBgs[bgKey];
+      if (bgKey !== 'none' && bgImg && bgImg.complete && bgImg.naturalWidth > 0) {
+        ctx.save();
+        ctx.globalAlpha = 0.72;
+        ctx.drawImage(bgImg, bgImg.naturalWidth * 0.25, bgImg.naturalHeight * 0.35, bgImg.naturalWidth * 0.5, bgImg.naturalHeight * 0.45, 0, 0, cw, ch);
+        ctx.fillStyle = 'rgba(9,13,22,0.28)';
+        ctx.fillRect(0, 0, cw, ch);
+        ctx.restore();
+      }
+
+      const modeMap = {
+        cutout: '🦴 Cutout Rig 9 mảnh (2-Bone Elbow IK + Spine JSON)',
+        blender: '🧊 Cách 3: Blender 3D Rig (18 frames thật)',
+        step1: '🖼️ Step 1 PNG Sprite',
+        procedural: '✏️ Procedural 2-Bone IK',
+      };
+      modeBadge.textContent = modeMap[getActiveRigMode(hero.cls, hero.team)] || '60 FPS';
+
+      // Ground line (or painted vertical wooden ladder when previewing climb_up / climb_down!)
+      ctx.strokeStyle = 'rgba(148,163,184,0.38)';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(40, ch * 0.72 + 2); ctx.lineTo(cw - 40, ch * 0.72 + 2); ctx.stroke();
+
+      if (isLadderPose) {
+        // Centered dead-on at hero cx matching real in-game ladder alignment (`h.x === lad.x`)!
+        const ladX = cx;
+        const scroll = ((hero.climbPhase || 0) * 14) % 42;
+        ctx.save();
+        ctx.fillStyle = '#845027'; ctx.strokeStyle = '#301807'; ctx.lineWidth = 3;
+        ctx.fillRect(ladX - 30, 16, 10, ch - 32); ctx.strokeRect(ladX - 30, 16, 10, ch - 32);
+        ctx.fillRect(ladX + 20, 16, 10, ch - 32); ctx.strokeRect(ladX + 20, 16, 10, ch - 32);
+        for (let ry = 20 + ((scroll + 42) % 42); ry < ch - 20; ry += 42) {
+          ctx.fillStyle = '#a1622e';
+          ctx.fillRect(ladX - 22, ry, 44, 9); ctx.strokeRect(ladX - 22, ry, 44, 9);
+        }
+        ctx.restore();
+      }
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(scale, scale);
+      drawHero2D(ctx, hero, time, null);
+      ctx.restore();
+
+      // Aim reticle
+      ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(mouseX, mouseY, 9, 0, Math.PI * 2); ctx.stroke();
+
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

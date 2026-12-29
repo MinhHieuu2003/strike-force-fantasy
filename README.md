@@ -1,6 +1,6 @@
 # ⚔️ Strike Force: Realmbreakers — 2D Hand-Inked Cel-Shaded Arena (v13)
 
-Game hành động đấu đội 2D **Ink Cel-Shaded** phong cách **Strike Force Heroes** với **6 Class Giả Tưởng** (*Tiên Phong • Pháp Sư • Cung Thủ • Tu Sĩ • Sát Thủ • Triệu Hồi Sư*), **6 Bản Đồ độ phân giải cao (`2400×1350`)** khớp hitbox 1:1 từng pixel (*Làng Cổ Thần Rừng, Học Viện Sương Mù, Thánh Địa Cây Thần, Cao Nguyên Hoàng Kim, Đỉnh Băng Cự Nhân, Đảo Thiên Không*), cơ chế **nhấn 2 lần phím `S`** để đáp tầng mượt, thời tiết động (Bão tuyết Đỉnh Băng & Sét rồng Đảo Thiên Không), **Phòng Tập tạo Room 2 Team tự do**, âm thanh SFX/BGM/Announcer (`Double Kill`, `Triple Kill`, `CLEAN!`), bảng **KDA (`Tab`)**, và hệ thống **Multiplayer Online tối ưu đa phòng** deploy 1 chạm lên Render.com.
+Game hành động đấu đội 2D **Ink Cel-Shaded** phong cách **Strike Force Heroes** với **6 Class Giả Tưởng** (*Tiên Phong • Pháp Sư • Cung Thủ • Tu Sĩ • Sát Thủ • Triệu Hồi Sư*), **6 bản đồ ngang** dùng hệ tọa độ `4050×1350` (*Làng Cổ Thần Rừng, Học Viện Sương Mù, Thánh Địa Cây Thần, Cao Nguyên Hoàng Kim, Đỉnh Băng Cự Nhân, Đảo Thiên Không*), cơ chế **nhấn 2 lần phím `S`** để đáp tầng mượt, thời tiết động (Bão tuyết Đỉnh Băng & Sét rồng Đảo Thiên Không), **Phòng Tập tạo Room 2 Team tự do**, âm thanh SFX/BGM/Announcer (`Double Kill`, `Triple Kill`, `CLEAN!`), bảng **KDA (`Tab`)**, và hệ thống **Multiplayer Online tối ưu đa phòng** deploy 1 chạm lên Render.com.
 
 ---
 
@@ -17,7 +17,7 @@ strike-force-fantasy/
     ├── assets/maps/             # 6 tranh map HD (village.jpg, liurnia.jpg, erdtree.jpg, altus.jpg, mountaintop.jpg, farum.jpg)
     └── js/
         ├── constants.js         # Thông số 6 Class, vũ khí, chiêu thức & cân bằng
-        ├── maps.js              # 6 Bản Đồ 1:1 (sàn 3 tầng sạch, thang leo, bệ gió, cột ngồi S, vực/dung nham/bão tuyết/sét trời)
+        ├── maps.js              # Đường đi, mái, thang, cột gió và điểm xuất phát của 6 bản đồ
         ├── state.js             # Quản lý trạng thái trận đấu, KDA, linh thú, hiệu ứng
         ├── perf.js              # Quản lý hiệu suất đồ họa (Auto/Mượt/Cao, Adaptive DPR, FPS Meter, Dirty DOM)
         ├── audio.js             # Web Audio SFX (48 hiệu ứng), BGM & Announcer

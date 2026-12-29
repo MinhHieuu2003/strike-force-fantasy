@@ -215,38 +215,41 @@
   </div>
 
   <!-- ==================== SCREEN 3: FULLSCREEN EDGE-TO-EDGE 2D PAINTED SFH ARENA ==================== -->
-  <section id="screenGame" class="hidden fixed inset-0 w-screen h-screen overflow-hidden bg-slate-950 z-30">
+  <section id="screenGame" class="hidden fixed inset-0 w-screen h-screen overflow-hidden bg-slate-950 z-30 cursor-crosshair select-none">
     <!-- Dual HiDPI 2D Canvas Stack: Painted Map + Living Atmosphere + Inked Characters + Crisp HUD Overlay -->
     <canvas id="worldCanvas" class="absolute inset-0 w-full h-full block"></canvas>
     <canvas id="hudCanvas" class="absolute inset-0 w-full h-full block cursor-crosshair"></canvas>
 
-    <!-- Floating Compact Practice Toolbar (Only in Practice Mode, never shrinks arena!) -->
-    <div id="practiceToolbar" class="hidden absolute top-2.5 left-1/2 -translate-x-1/2 z-20 glass-card rounded-xl px-2.5 py-1.5 flex flex-wrap items-center justify-center gap-1.5 shadow-xl max-w-[780px]">
-      <button id="togGodMode" class="text-[10.5px] font-bold px-2 py-0.5 rounded-md border cursor-pointer pill-active">♾️ Bất Tử</button>
-      <button id="togInfRes" class="text-[10.5px] font-bold px-2 py-0.5 rounded-md border cursor-pointer pill-active">⚡ Vô Hạn</button>
-      <button id="togNoCd" class="text-[10.5px] font-bold px-2 py-0.5 rounded-md border cursor-pointer pill-active">⏱️ 0 CD</button>
-      <button id="togBotFight" class="text-[10.5px] font-bold px-2 py-0.5 rounded-md border cursor-pointer pill-idle">🤖 Bot: TẮT</button>
-      <button id="btnResetPracticeBots" class="text-[10.5px] font-bold px-2 py-0.5 rounded-md border cursor-pointer pill-idle">↺ Reset</button>
-      <select id="pracMapSelect" class="text-[10.5px] font-bold px-1.5 py-0.5 rounded-md bg-slate-900 border border-slate-600 text-slate-100 cursor-pointer">
-        <option value="village">🌿 Làng Cổ</option>
-        <option value="liurnia">🏰 Học Viện</option>
-        <option value="erdtree">🌳 Cây Thần</option>
-        <option value="altus">🌋 Cao Nguyên</option>
-        <option value="mountaintop">❄️ Đỉnh Băng</option>
-        <option value="farum">🌪️ Đảo Thiên Không</option>
-      </select>
-      <div class="flex items-center gap-1">
-        <button data-prac-class="vanguard" class="prac-class-btn text-xs font-bold px-1.5 py-0.5 rounded border cursor-pointer pill-active" title="Tiên Phong">🛡️</button>
-        <button data-prac-class="mage" class="prac-class-btn text-xs font-bold px-1.5 py-0.5 rounded border cursor-pointer pill-idle" title="Pháp Sư">🔮</button>
-        <button data-prac-class="archer" class="prac-class-btn text-xs font-bold px-1.5 py-0.5 rounded border cursor-pointer pill-idle" title="Cung Thủ">🏹</button>
-        <button data-prac-class="cleric" class="prac-class-btn text-xs font-bold px-1.5 py-0.5 rounded border cursor-pointer pill-idle" title="Tu Sĩ">📖</button>
-        <button data-prac-class="assassin" class="prac-class-btn text-xs font-bold px-1.5 py-0.5 rounded border cursor-pointer pill-idle" title="Sát Thủ">🥷</button>
-        <button data-prac-class="summoner" class="prac-class-btn text-xs font-bold px-1.5 py-0.5 rounded border cursor-pointer pill-idle" title="Triệu Hồi Sư">🌀</button>
+    <!-- Floating Compact Collapsible Practice Toolbar (Single slim row, click-through container so top-floor 130-140° aiming is never blocked!) -->
+    <div id="practiceToolbar" class="hidden pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 z-20 flex items-center justify-center gap-1 max-w-[calc(100vw-580px)]">
+      <button id="btnTogglePracticeBar" class="pointer-events-auto text-[10.5px] font-bold px-2 py-0.5 rounded-lg border cursor-pointer pill-idle shadow-md whitespace-nowrap" title="Thu gọn / Mở rộng thanh Phòng Tập">⚙️ Tập ▾</button>
+      <div id="practiceToolbarBody" class="pointer-events-none glass-card rounded-xl px-1.5 py-0.5 flex flex-wrap items-center justify-center gap-1 shadow-xl">
+        <button id="togGodMode" class="pointer-events-auto text-[10px] font-bold px-1.5 py-0.5 rounded-md border cursor-pointer pill-active whitespace-nowrap">♾️ Bất Tử</button>
+        <button id="togInfRes" class="pointer-events-auto text-[10px] font-bold px-1.5 py-0.5 rounded-md border cursor-pointer pill-active whitespace-nowrap">⚡ Vô Hạn</button>
+        <button id="togNoCd" class="pointer-events-auto text-[10px] font-bold px-1.5 py-0.5 rounded-md border cursor-pointer pill-active whitespace-nowrap">⏱️ 0 CD</button>
+        <button id="togBotFight" class="pointer-events-auto text-[10px] font-bold px-1.5 py-0.5 rounded-md border cursor-pointer pill-idle whitespace-nowrap">🤖 Bot: TẮT</button>
+        <button id="btnResetPracticeBots" class="pointer-events-auto text-[10px] font-bold px-1.5 py-0.5 rounded-md border cursor-pointer pill-idle whitespace-nowrap">↺ Reset</button>
+        <select id="pracMapSelect" class="pointer-events-auto text-[10px] font-bold px-1 py-0.5 rounded-md bg-slate-900 border border-slate-600 text-slate-100 cursor-pointer">
+          <option value="village">🌿 Làng Cổ</option>
+          <option value="liurnia">🏰 Học Viện</option>
+          <option value="erdtree">🌳 Cây Thần</option>
+          <option value="altus">🌋 Cao Nguyên</option>
+          <option value="mountaintop">❄️ Đỉnh Băng</option>
+          <option value="farum">🌪️ Đảo Thiên Không</option>
+        </select>
+        <div class="pointer-events-none flex items-center gap-0.5">
+          <button data-prac-class="vanguard" class="pointer-events-auto prac-class-btn text-[11px] font-bold px-1 py-0.5 rounded border cursor-pointer pill-active" title="Tiên Phong">🛡️</button>
+          <button data-prac-class="mage" class="pointer-events-auto prac-class-btn text-[11px] font-bold px-1 py-0.5 rounded border cursor-pointer pill-idle" title="Pháp Sư">🔮</button>
+          <button data-prac-class="archer" class="pointer-events-auto prac-class-btn text-[11px] font-bold px-1 py-0.5 rounded border cursor-pointer pill-idle" title="Cung Thủ">🏹</button>
+          <button data-prac-class="cleric" class="pointer-events-auto prac-class-btn text-[11px] font-bold px-1 py-0.5 rounded border cursor-pointer pill-idle" title="Tu Sĩ">📖</button>
+          <button data-prac-class="assassin" class="pointer-events-auto prac-class-btn text-[11px] font-bold px-1 py-0.5 rounded border cursor-pointer pill-idle" title="Sát Thủ">🥷</button>
+          <button data-prac-class="summoner" class="pointer-events-auto prac-class-btn text-[11px] font-bold px-1 py-0.5 rounded border cursor-pointer pill-idle" title="Triệu Hồi Sư">🌀</button>
+        </div>
       </div>
     </div>
 
     <!-- Top-Center Scoreboard & Match Clock (3v3) -->
-    <div id="scoreboardBar" class="pointer-events-none absolute top-2.5 left-1/2 -translate-x-1/2 flex items-center gap-3 bg-slate-950/82 text-white px-4 py-1.5 rounded-xl border border-white/15 shadow-lg text-xs font-bold backdrop-blur-sm z-10">
+    <div id="scoreboardBar" class="pointer-events-none absolute top-2.5 left-1/2 -translate-x-1/2 flex items-center gap-3 bg-slate-950/85 text-white px-4 py-1.5 rounded-xl border border-white/15 shadow-lg text-xs font-bold backdrop-blur-sm z-10">
       <span class="text-sky-400">XANH</span>
       <span id="scoreBlue" class="text-lg font-black text-sky-300 tabular-nums px-2 py-0.5 rounded bg-sky-500/20">0</span>
       <span id="matchClock" class="font-mono text-sm text-amber-300 px-2 py-0.5 rounded bg-white/10">10:00</span>
@@ -255,7 +258,7 @@
     </div>
 
     <!-- Top-Left Compact Player Status HUD -->
-    <div class="pointer-events-none absolute top-2.5 left-2.5 bg-slate-950/82 text-white border border-white/15 rounded-xl px-3 py-2 text-xs backdrop-blur-sm min-w-[218px] z-10">
+    <div class="pointer-events-none absolute top-2.5 left-2.5 bg-slate-950/90 text-white border border-white/15 rounded-xl px-3 py-2 text-xs backdrop-blur-sm min-w-[218px] shadow-lg z-10" style="background: rgba(2, 6, 23, 0.86);">
       <div class="flex items-center justify-between gap-2 font-bold">
         <span id="hudClassName">🛡️ TIÊN PHONG</span>
         <span id="hudExtraBadge" class="text-[10px] font-mono text-amber-300"></span>
@@ -282,16 +285,16 @@
       </div>
     </div>
 
-    <!-- Top-Right Compact Controls (Fullscreen, Audio, Tab KDA, Exit) + Killfeed -->
-    <div class="absolute top-2.5 right-2.5 flex flex-col items-end gap-1.5 max-w-[300px] z-20">
-      <div class="flex items-center gap-1">
-        <span id="hudPerfBadge" class="text-[10px] font-mono font-bold px-2 py-1 rounded-lg bg-slate-950/80 text-emerald-300 border border-white/15">60 FPS</span>
-        <button id="btnGamePerf" class="text-[10.5px] font-bold px-2 py-1 rounded-lg bg-slate-950/80 text-amber-300 border border-amber-400/30 hover:bg-amber-600 hover:text-white cursor-pointer" title="Chuyển chế độ đồ họa (Auto / Mượt / Cao)">⚡ AUTO</button>
-        <button id="btnGameBgm" class="text-[10.5px] font-bold px-2 py-1 rounded-lg bg-slate-950/80 text-slate-200 border border-white/15 hover:bg-slate-800 cursor-pointer" title="Nhạc nền">🎵</button>
-        <button id="btnGameSfx" class="text-[10.5px] font-bold px-2 py-1 rounded-lg bg-slate-950/80 text-slate-200 border border-white/15 hover:bg-slate-800 cursor-pointer" title="SFX">🔊</button>
-        <button id="btnFullscreen" class="text-[10.5px] font-bold px-2 py-1 rounded-lg bg-slate-950/80 text-sky-300 border border-sky-400/30 hover:bg-sky-600 hover:text-white cursor-pointer" title="Toàn màn hình">⛶ Toàn MH</button>
-        <span class="text-[10px] font-bold px-2 py-1 rounded-lg bg-slate-950/80 text-slate-300 border border-white/15">Tab: KDA</span>
-        <button id="btnExitMatch" class="text-[10.5px] font-bold px-2.5 py-1 rounded-lg bg-slate-950/85 text-rose-300 border border-rose-500/40 hover:bg-rose-600 hover:text-white cursor-pointer">
+    <!-- Top-Right Compact Controls (Single crisp row above mini-map, click-through badges) + Killfeed -->
+    <div class="pointer-events-none absolute top-2 right-2.5 flex flex-col items-end gap-1.5 z-20">
+      <div class="pointer-events-none flex items-center gap-1 whitespace-nowrap">
+        <span id="hudPerfBadge" class="pointer-events-none text-[10px] font-mono font-bold px-2 py-1 rounded-lg bg-slate-950/80 text-emerald-300 border border-white/15">60 FPS</span>
+        <button id="btnGamePerf" class="pointer-events-auto text-[10.5px] font-bold px-2 py-1 rounded-lg bg-slate-950/80 text-amber-300 border border-amber-400/30 hover:bg-amber-600 hover:text-white cursor-pointer" title="Chuyển chế độ đồ họa (Auto / Mượt / Cao)">⚡ AUTO</button>
+        <button id="btnGameBgm" class="pointer-events-auto text-[10.5px] font-bold px-2 py-1 rounded-lg bg-slate-950/80 text-slate-200 border border-white/15 hover:bg-slate-800 cursor-pointer" title="Nhạc nền">🎵</button>
+        <button id="btnGameSfx" class="pointer-events-auto text-[10.5px] font-bold px-2 py-1 rounded-lg bg-slate-950/80 text-slate-200 border border-white/15 hover:bg-slate-800 cursor-pointer" title="SFX">🔊</button>
+        <button id="btnFullscreen" class="pointer-events-auto text-[10.5px] font-bold px-2 py-1 rounded-lg bg-slate-950/80 text-sky-300 border border-sky-400/30 hover:bg-sky-600 hover:text-white cursor-pointer" title="Toàn màn hình">⛶ Toàn MH</button>
+        <span class="pointer-events-none text-[10px] font-bold px-2 py-1 rounded-lg bg-slate-950/80 text-slate-300 border border-white/15">Tab: KDA</span>
+        <button id="btnExitMatch" class="pointer-events-auto text-[10.5px] font-bold px-2.5 py-1 rounded-lg bg-slate-950/85 text-rose-300 border border-rose-500/40 hover:bg-rose-600 hover:text-white cursor-pointer">
           ✖ Rời
         </button>
       </div>
@@ -309,13 +312,11 @@
       <div id="spawnWeaponCards" class="grid grid-cols-3 gap-2"></div>
     </div>
 
-    <!-- Bottom-Left Compact Weapon Bar -->
-    <div class="absolute bottom-3 left-3 flex flex-col gap-1 max-w-[380px] z-10">
-      <div id="weaponButtons" class="flex flex-wrap gap-1"></div>
+    <!-- Keep the bottom HUD click-through for aiming at ground level. -->
+    <div class="combat-hud">
+      <div id="weaponButtons"></div>
+      <div id="skillHudBar" role="group" aria-label="Kỹ năng và nội tại"></div>
     </div>
-
-    <!-- Bottom-Center Skill Cooldown HUD -->
-    <div id="skillHudBar" class="absolute bottom-3 left-1/2 -translate-x-1/2 flex flex-wrap items-center justify-center gap-2 px-2 z-10"></div>
 
     <!-- Hold TAB: KDA Scoreboard Overlay -->
     <div id="kdaModal" class="hidden pointer-events-none absolute inset-0 bg-slate-950/60 backdrop-blur-[3px] flex items-center justify-center p-4 z-30">

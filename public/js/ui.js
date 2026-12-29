@@ -6,7 +6,7 @@ import { audio } from './audio.js';
 import { perf, setTextIfChanged, setWidthPctIfChanged, setClassIfChanged } from './perf.js';
 import { state, isRoomHost, resetMatchWorld } from './state.js';
 import { sendWS } from './net.js';
-import { isPracticeInfiniteRes } from './combat.js';
+import { isPracticeGod, isPracticeInfiniteRes } from './combat.js';
 
 let resizeCanvasRef = null;
 
@@ -139,6 +139,128 @@ export function requestWeaponSelect(idx) {
   rebuildGameHUD();
 }
 
+// Build the descriptions once per loadout. Only the timer and status change each frame.
+let skillCards = [];
+const golemShield = {
+  name: 'Giáp Golem', cost: '15 MP', cd: 4,
+  description: 'Bấm Q lần nữa để tạo 40 giáp cho Golem trong 2,5s.',
+};
+
+function showSkillDetails(card, skill) {
+  if (card.current === skill) return;
+  card.current = skill;
+  card.title.textContent = skill.name;
+  // Emphasize numbers without parsing description text as HTML.
+  card.body.replaceChildren();
+  for (const part of skill.description.split(/(\d+(?:[–,]\d+)?(?:%|s| HP| MP)?)/g)) {
+    if (/^\d/.test(part)) {
+      const value = document.createElement('b');
+      value.textContent = part;
+      card.body.append(value);
+    } else card.body.append(part);
+  }
+  const cost = skill.cost === '0 TL' ? '' : skill.cost;
+  const cooldown = skill.cd ? `Hồi ${skill.cd}s` : '';
+  card.info.textContent = [cost, cooldown].filter(Boolean).join(' · ');
+}
+
+function buildSkillCards(h) {
+  const bar = document.getElementById('skillHudBar');
+  bar.replaceChildren();
+  skillCards = CLASSES[h.cls].skills.map(({slot}) => {
+    const base = getDynamicSkillMeta(h.cls, h.weaponIdx, slot, h.team);
+    const el = document.createElement('div');
+    el.className = 'skill-card';
+    el.style.setProperty('--skill-color', base.color);
+    el.innerHTML = `
+      <div class="skill-heading">
+        <span class="skill-key">${base.passive ? 'Nội tại' : slot}</span>
+        <strong></strong>
+      </div>
+      <div class="skill-description"></div>
+      <div class="skill-footer"><span></span><span id="skillCdText_${slot}"></span></div>
+      <div id="skillCdFill_${slot}" class="cd-bar"></div>`;
+    bar.append(el);
+    const card = {
+      base, title: el.querySelector('strong'), body: el.querySelector('.skill-description'),
+      info: el.querySelector('.skill-footer span'), status: el.querySelector('#skillCdText_' + slot),
+      fill: el.querySelector('.cd-bar'),
+    };
+    showSkillDetails(card, base);
+    return card;
+  });
+  updateSkillCards(h);
+}
+
+const seconds = t => Math.max(.1, t).toFixed(1).replace('.', ',') + 's';
+
+function skillStatus(card, text, tone = 'ready', progress = 0) {
+  setTextIfChanged(card.status, text);
+  setClassIfChanged(card.status, 'skill-state ' + tone);
+  setWidthPctIfChanged(card.fill, Math.round(Math.min(1, Math.max(0, progress)) * 100) + '%');
+}
+
+function updatePassive(card, h) {
+  switch (h.cls) {
+    case 'mage':
+      return skillStatus(card, 'Khi hạ địch', 'auto');
+    case 'cleric':
+      return skillStatus(card, `Đã cộng ${h.bonusMaxHp || 0} HP`, 'auto');
+    case 'assassin':
+      if (state.onlineConnected && !isRoomHost()) return skillStatus(card, 'Nhảy đôi', 'auto');
+      if (!h.airJumpsLeft) return skillStatus(card, 'Đã nhảy đôi', 'wait');
+      if (h.res < 15 && !isPracticeInfiniteRes(h)) return skillStatus(card, 'Thiếu thể lực', 'wait');
+      return skillStatus(card, 'Có thể nhảy đôi');
+    case 'summoner':
+      return h.summonTetherActive ? skillStatus(card, 'Đang bảo vệ') : skillStatus(card, 'Chờ đệ tử ở gần', 'auto');
+    case 'archer': {
+      const wait = CLASSES.archer.stealthWaitSec;
+      if (h.cdStealth > 0) return skillStatus(card, seconds(h.cdStealth), 'wait', h.cdStealth / card.base.cd);
+      if (h.stealthMode === 'invisible') return skillStatus(card, 'Vô hình');
+      if (h.stealthMode === 'stealth') return skillStatus(card, 'Tàng hình', 'active');
+      if (h.crouchStillTimer > 0) return skillStatus(card, seconds(wait - h.crouchStillTimer), 'active', h.crouchStillTimer / wait);
+      return skillStatus(card, 'Giữ S', 'auto');
+    }
+    default:
+      return skillStatus(card, 'Khi đánh thường', 'auto');
+  }
+}
+
+function updateSkillCards(h) {
+  for (const card of skillCards) {
+    const {slot, id, passive} = card.base;
+    if (passive) {
+      updatePassive(card, h);
+      continue;
+    }
+    const q = slot === 'Q';
+    const recast = q && id === 'runestone' && state.summons.some(s =>
+      s.ownerId === h.id && s.kind === 'golem' && s.hp > 0);
+    const skill = recast ? golemShield : card.base;
+    showSkillDetails(card, skill);
+    const cd = recast ? h.summonRecastCd : q ? h.cdQ : h.cdR;
+    if (q && id === 'hammer' && h.hammerAway) {
+      skillStatus(card, cd > 0 ? 'Nhặt búa · ' + seconds(cd) : 'Nhặt búa', 'wait', cd / skill.cd);
+    } else if (q && id === 'spear' && h.qEmpowerTimer > 0) {
+      skillStatus(card, 'Tăng tốc · ' + seconds(h.qEmpowerTimer), 'active', h.qEmpowerTimer / 2);
+    } else if (q && id === 'katana' && h.katanaCounterTimer > 0) {
+      skillStatus(card, 'Đang đỡ · ' + seconds(h.katanaCounterTimer), 'active', h.katanaCounterTimer / .85);
+    } else if (!q && id === 'sword' && h.swordSpinTimer > 0) {
+      skillStatus(card, 'Đang xoay · ' + seconds(h.swordSpinTimer), 'active', h.swordSpinTimer / 3);
+    } else if (!q && id === 'spear' && h.spearUltAiming) {
+      skillStatus(card, 'Giữ R · ' + Math.round(h.spearUltCharge * 100) + '%', 'active', h.spearUltCharge);
+    } else if (cd > 0) {
+      skillStatus(card, seconds(cd), 'wait', cd / skill.cd);
+    } else if (skill.cost?.endsWith(' MP') && h.res < parseInt(skill.cost, 10) && !isPracticeInfiniteRes(h)) {
+      skillStatus(card, 'Thiếu MP', 'wait');
+    } else if (!q && h.cls === 'cleric' && h.hp <= 15 && !isPracticeGod(h)) {
+      skillStatus(card, 'Thiếu HP', 'wait');
+    } else {
+      skillStatus(card, 'Sẵn sàng');
+    }
+  }
+}
+
 export function rebuildGameHUD() {
   const h = state.myHero;
   if (!h) return;
@@ -152,13 +274,10 @@ export function rebuildGameHUD() {
   const locked = h.weaponLocked && state.playMode === '3v3';
   def.weapons.forEach((w, idx) => {
     const active = h.weaponIdx === idx;
-    const b = document.createElement('button');
-    b.className = `text-[11px] font-bold px-2.5 py-1 rounded-lg border transition backdrop-blur-sm ${
-      active ? 'pill-active' : (locked ? 'pill-locked' : 'pill-idle cursor-pointer')
-    }`;
+    const b = document.createElement('div');
+    const styleCls = (locked && !active) ? 'pill-locked' : (active ? 'pill-active' : 'pill-idle');
+    b.className = `pointer-events-none text-[11px] font-bold px-2.5 py-1 rounded-lg border transition backdrop-blur-sm ${styleCls}`;
     b.textContent = `${locked && !active ? '🔒 ' : ''}${w.label}`;
-    b.title = locked ? 'Chỉ đổi vũ khí trong 5s hồi sinh tại cứ điểm' : w.hint;
-    b.onclick = () => requestWeaponSelect(idx);
     wb.appendChild(b);
   });
 
@@ -176,51 +295,7 @@ export function rebuildGameHUD() {
     prepCards.appendChild(card);
   });
 
-  // Dynamic Q & R Skill Names, Costs, CDs, Colors & Passives across all 6 Classes!
-  const sh = document.getElementById('skillHudBar');
-  sh.innerHTML = '';
-  def.skills.forEach(sk => {
-    const dyn = getDynamicSkillMeta(h.cls, h.weaponIdx, sk.slot);
-    let displayName = dyn.name || sk.name;
-    if (h.cls === 'summoner' && sk.slot === 'Q' && dyn.id === 'beast_staff') {
-      displayName = h.team === 'blue' ? 'Đàn Bồ Câu' : 'Đàn Quạ';
-    }
-    const displayColor = dyn.color || sk.color;
-    const displayCd = dyn.cd ?? sk.cd;
-    const displayCost = dyn.cost ?? sk.cost;
-    const isPassive = !!(sk.passive || dyn.passive);
-    const subCost = isPassive ? `${displayCost}` : `${displayCost} • CD ${displayCd}s`;
-    const btn = document.createElement('button');
-    btn.className = `relative overflow-hidden text-left px-3 py-1.5 rounded-xl bg-slate-950/90 text-white border border-white/20 shadow-lg min-w-[152px] ${isPassive ? 'cursor-default' : 'cursor-pointer hover:brightness-110 active:scale-95'} transition backdrop-blur-sm`;
-    btn.innerHTML = `
-      <div id="skillCdFill_${sk.slot}" class="cd-bar pointer-events-none absolute inset-y-0 left-0 bg-white/15" style="width:0%"></div>
-      <div class="relative flex items-center justify-between gap-2 text-[10px] font-bold">
-        <span class="px-1.5 py-0.2 rounded" style="background:${displayColor}">${isPassive ? 'NỘI TẠI' : sk.slot}</span>
-        <span id="skillCdText_${sk.slot}" class="font-mono text-emerald-300">${isPassive ? 'LUÔN BẬT' : 'SẴN SÀNG'}</span>
-      </div>
-      <div class="relative text-xs font-black mt-0.5 truncate">${displayName}</div>
-      <div class="relative text-[10px] text-slate-300">${subCost}</div>
-    `;
-    if (!isPassive) {
-      if (h.cls === 'vanguard' && dyn.id === 'spear' && sk.slot === 'R') {
-        btn.onmousedown = () => { state.keys['KeyR'] = true; state.pendingActions.r = true; };
-        const releaseR = () => {
-          if (state.keys['KeyR']) {
-            state.keys['KeyR'] = false;
-            state.pendingActions.rRelease = true;
-          }
-        };
-        btn.onmouseup = releaseR;
-        btn.onmouseleave = releaseR;
-      } else {
-        btn.onclick = () => {
-          if (sk.slot === 'Q') state.pendingActions.q = true;
-          else if (sk.slot === 'R') state.pendingActions.r = true;
-        };
-      }
-    }
-    sh.appendChild(btn);
-  });
+  buildSkillCards(h);
 
   document.querySelectorAll('.prac-class-btn').forEach(b => {
     const act = b.dataset.pracClass === h.cls;
@@ -289,88 +364,7 @@ export function updatePlayerHUD() {
     setTextIfChanged(document.getElementById('spawnPrepClock'), `${h.spawnPrepTimer.toFixed(1)}s`);
   }
 
-  def.skills.forEach(sk => {
-    const dyn = getDynamicSkillMeta(h.cls, h.weaponIdx, sk.slot);
-    const isPassive = !!(sk.passive || dyn.passive);
-    const skCd = dyn.cd ?? sk.cd;
-    const cdVal = sk.slot === 'Q' ? h.cdQ : (sk.slot === 'R' ? h.cdR : h.cdStealth);
-    const fillEl = document.getElementById(`skillCdFill_${sk.slot}`);
-    const textEl = document.getElementById(`skillCdText_${sk.slot}`);
-    if (!fillEl || !textEl) return;
-
-    if (sk.slot === 'Q' && h.cls === 'vanguard' && h.hammerAway && dyn.id === 'hammer') {
-      setWidthPctIfChanged(fillEl, `${Math.round((h.cdQ / skCd) * 100)}%`);
-      setTextIfChanged(textEl, '🔨 NHẶT (-50%)');
-      setClassIfChanged(textEl, 'font-mono text-amber-300');
-      return;
-    }
-    if (sk.slot === 'Q' && h.cls === 'vanguard' && h.qEmpowerTimer > 0) {
-      setWidthPctIfChanged(fillEl, `${Math.round((h.qEmpowerTimer / 2.0) * 100)}%`);
-      setTextIfChanged(textEl, `⚡ +TỐC ${h.qEmpowerTimer.toFixed(1)}s`);
-      setClassIfChanged(textEl, 'font-mono text-amber-300');
-      return;
-    }
-    if (sk.slot === 'Q' && h.cls === 'assassin' && h.katanaCounterTimer > 0) {
-      setWidthPctIfChanged(fillEl, `${Math.round((h.katanaCounterTimer / 0.85) * 100)}%`);
-      setTextIfChanged(textEl, `⚔️ THỦ ${h.katanaCounterTimer.toFixed(1)}s`);
-      setClassIfChanged(textEl, 'font-mono text-amber-300');
-      return;
-    }
-    if (sk.slot === 'Q' && h.cls === 'summoner') {
-      const hasG = dyn.id === 'runestone' && (state.summons || []).some(s => s.ownerId === h.id && s.kind === 'golem' && s.hp > 0);
-      if (hasG) {
-        setWidthPctIfChanged(fillEl, h.summonRecastCd > 0 ? `${Math.round((h.summonRecastCd / 4.0) * 100)}%` : '0%');
-        setTextIfChanged(textEl, h.summonRecastCd > 0 ? `Q2: ${h.summonRecastCd.toFixed(1)}s` : 'Q2: +40 GIÁP');
-        setClassIfChanged(textEl, h.summonRecastCd > 0 ? 'font-mono text-amber-300' : 'font-mono text-cyan-300');
-        return;
-      }
-    }
-    if (sk.slot === 'R' && h.cls === 'vanguard' && h.swordSpinTimer > 0) {
-      setWidthPctIfChanged(fillEl, `${Math.round((h.swordSpinTimer / 3.0) * 100)}%`);
-      setTextIfChanged(textEl, `🌀 ${h.swordSpinTimer.toFixed(1)}s`);
-      setClassIfChanged(textEl, 'font-mono text-sky-300');
-      return;
-    }
-    if (sk.slot === 'R' && h.cls === 'vanguard' && h.spearUltAiming) {
-      setWidthPctIfChanged(fillEl, `${Math.round(h.spearUltCharge * 100)}%`);
-      setTextIfChanged(textEl, `GIỮ R: ${Math.round(h.spearUltCharge * 100)}%`);
-      setClassIfChanged(textEl, 'font-mono text-rose-300');
-      return;
-    }
-
-    if (cdVal > 0 && !isPassive) {
-      setWidthPctIfChanged(fillEl, `${Math.round((cdVal / Math.max(1, skCd)) * 100)}%`);
-      setTextIfChanged(textEl, `${cdVal.toFixed(1)}s`);
-      setClassIfChanged(textEl, 'font-mono text-amber-300');
-    } else {
-      setWidthPctIfChanged(fillEl, '0%');
-      if (isPassive) {
-        if (h.cls === 'cleric') {
-          setTextIfChanged(textEl, `+${h.bonusMaxHp || 0} HP`);
-          setClassIfChanged(textEl, 'font-mono text-emerald-300');
-        } else if (h.cls === 'mage') {
-          setTextIfChanged(textEl, '+30MP/-25%CD');
-          setClassIfChanged(textEl, 'font-mono text-purple-300');
-        } else if (h.cls === 'assassin') {
-          setTextIfChanged(textEl, h.airJumpsLeft > 0 ? 'NHẢY ĐÔI OK' : 'ĐÃ NHẢY');
-          setClassIfChanged(textEl, 'font-mono text-sky-300');
-        } else if (h.cls === 'summoner') {
-          setTextIfChanged(textEl, h.summonTetherActive ? '-12% ST BẬT' : 'CHỜ ĐỆ TỬ');
-          setClassIfChanged(textEl, h.summonTetherActive ? 'font-mono text-emerald-300' : 'font-mono text-purple-300');
-        } else {
-          const waitSec = CLASSES.archer.stealthWaitSec;
-          const sTxt = h.stealthMode === 'invisible' ? 'VÔ HÌNH!'
-            : (h.stealthMode === 'stealth' ? 'TÀNG HÌNH'
-            : (h.crouchStillTimer > 0.05 ? `Ngồi ${Math.max(0, waitSec - h.crouchStillTimer).toFixed(1)}s` : `Giữ S ${waitSec}s`));
-          setTextIfChanged(textEl, sTxt);
-          setClassIfChanged(textEl, 'font-mono text-cyan-300');
-        }
-      } else {
-        setTextIfChanged(textEl, 'SẴN SÀNG');
-        setClassIfChanged(textEl, 'font-mono text-emerald-300');
-      }
-    }
-  });
+  updateSkillCards(h);
 
   if (state.tabHeld) renderKdaOverlay();
 }
@@ -753,11 +747,21 @@ export function bindClientUI() {
   };
   document.getElementById('btnBannerReturn').onclick = () => document.getElementById('btnExitMatch').click();
 
-  document.getElementById('togGodMode').onclick = () => { state.practiceOpts.godMode = !state.practiceOpts.godMode; syncPracticeButtons(); };
-  document.getElementById('togInfRes').onclick = () => { state.practiceOpts.infRes = !state.practiceOpts.infRes; syncPracticeButtons(); };
-  document.getElementById('togNoCd').onclick = () => { state.practiceOpts.noCd = !state.practiceOpts.noCd; syncPracticeButtons(); };
-  document.getElementById('togBotFight').onclick = () => { state.practiceOpts.botFight = !state.practiceOpts.botFight; syncPracticeButtons(); };
-  document.getElementById('btnResetPracticeBots').onclick = () => {
+  const btnTogPrac = document.getElementById('btnTogglePracticeBar');
+  const pracBody = document.getElementById('practiceToolbarBody');
+  if (btnTogPrac && pracBody) {
+    btnTogPrac.onclick = () => {
+      const collapsed = pracBody.classList.toggle('hidden');
+      btnTogPrac.textContent = collapsed ? '⚙️ Tập ▸' : '⚙️ Tập ▾';
+      btnTogPrac.blur();
+    };
+  }
+  document.getElementById('togGodMode').onclick = (e) => { state.practiceOpts.godMode = !state.practiceOpts.godMode; syncPracticeButtons(); e.currentTarget.blur(); };
+  document.getElementById('togInfRes').onclick = (e) => { state.practiceOpts.infRes = !state.practiceOpts.infRes; syncPracticeButtons(); e.currentTarget.blur(); };
+  document.getElementById('togNoCd').onclick = (e) => { state.practiceOpts.noCd = !state.practiceOpts.noCd; syncPracticeButtons(); e.currentTarget.blur(); };
+  document.getElementById('togBotFight').onclick = (e) => { state.practiceOpts.botFight = !state.practiceOpts.botFight; syncPracticeButtons(); e.currentTarget.blur(); };
+  document.getElementById('btnResetPracticeBots').onclick = (e) => {
+    e.currentTarget.blur();
     if (state.playMode !== 'practice') return;
     state.heroes.forEach(h => {
       if (!h.isBot) return;
@@ -766,6 +770,7 @@ export function bindClientUI() {
     });
   };
   document.getElementById('pracMapSelect').onchange = (e) => {
+    e.currentTarget.blur();
     if (state.playMode !== 'practice' || !isRoomHost()) return;
     const nextMap = e.target.value;
     if (state.currentRoom && state.onlineConnected) {
@@ -775,7 +780,8 @@ export function bindClientUI() {
       startPracticeMode(nextMap);
     }
   };
-  document.querySelectorAll('.prac-class-btn').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.prac-class-btn').forEach(b => b.onclick = (e) => {
+    e.currentTarget.blur();
     if (state.playMode !== 'practice' || !state.myHero) return;
     const cls = b.dataset.pracClass;
     const def = CLASSES[cls];

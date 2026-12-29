@@ -1,3 +1,4 @@
+import { updateMapTraps } from './mapTraps.js';
 // v8 Combat Engine:
 // - Vanguard:
 //     * Sword : Q short lunge thrust | R 3.0s COMPACT HORIZONTAL whirlwind (|dx|<=116, |dy|<=46, escalating DoT!)
@@ -10,15 +11,15 @@
 // - STRICT FLOATING TEXT FILTER: ONLY damage numbers, heal numbers, Chí Mạng, Đóng Băng, Làm Chậm, Thiêu Đốt, Giảm Hồi Máu, Hất Tung, Choáng, Đẩy Lùi, Hồi Sinh!
 
 import {
-  WORLD_W, WIN_KILLS, CLASSES, SPAWN_PREP_TIME, PICKUP_HEAL_AMOUNT,
-  HERO_HALF_W, HERO_STAND_H, HERO_CROUCH_H, HERO_SHOULDER_STAND, HERO_SHOULDER_CROUCH, JUMP_VEL,
+  profile, WORLD_W, WIN_KILLS, CLASSES, SPAWN_PREP_TIME, PICKUP_HEAL_AMOUNT,
+  HERO_STAND_H, HERO_CROUCH_H, HERO_SHOULDER_STAND, HERO_SHOULDER_CROUCH, JUMP_VEL,
 } from './constants.js';
-import { getMap, getPlatformYAt } from './maps.js';
+import { getMap } from './maps.js';
 import { audio } from './audio.js';
 import { perf } from './perf.js';
 import { state, pushNetEvent, spawnPickupOnSide, createHero } from './state.js';
 import {
-  clamp, rectHitPoint, getHeadPos, getBodyBox,
+  clamp, rectHitPoint, getHeadPos, getBodyBox, canDropThrough,
   hitTerrainSegment, hasLowCeilingAbove, findTouchingLadder, findBranchStairToEnter, findSupportYBelow,
   resolveSolidBlinkPos, findNearestSafePlatformSpot, ejectFromSolidSlabs, stepHeroPhysics,
 } from './physics.js';
@@ -26,6 +27,8 @@ import {
   getSummonBox, dissolveOwnerPrimarySummons, dissolveOwnerAllSummons,
   spawnSummon, damageSummon, updateSummons, triggerColossusSlam,
 } from './summons.js';
+
+let nextSkyDragonId = 1;
 
 function getSummonApi() {
   return { applyDamage, applyHeal, playSfx, spawnParticles, addShockwave, addLightningArc, addText, isRollingDodging };
@@ -64,7 +67,7 @@ export function findAssassinShadowTarget(a, aimWx, aimWy) {
   );
   if (valid.length === 0) return null;
   return valid.reduce((best, cur) =>
-    Math.hypot(cur.x - aimWx, (cur.y - 36) - aimWy) < Math.hypot(best.x - aimWx, (best.y - 36) - aimWy) ? cur : best
+    Math.hypot(cur.x - aimWx, (cur.y - 36 * profile.scale) - aimWy) < Math.hypot(best.x - aimWx, (best.y - 36 * profile.scale) - aimWy) ? cur : best
   , valid[0]);
 }
 
@@ -78,7 +81,7 @@ export function findSummonerSoulTarget(s, aimWx, aimWy) {
   );
   if (valid.length === 0) return null;
   return valid.reduce((best, cur) =>
-    Math.hypot(cur.x - aimWx, (cur.y - 36) - aimWy) < Math.hypot(best.x - aimWx, (best.y - 36) - aimWy) ? cur : best
+    Math.hypot(cur.x - aimWx, (cur.y - 36 * profile.scale) - aimWy) < Math.hypot(best.x - aimWx, (best.y - 36 * profile.scale) - aimWy) ? cur : best
   , valid[0]);
 }
 
@@ -160,13 +163,13 @@ export function addShockwave(sw) {
   pushNetEvent({ t: 'sw', ...sw, x: Math.round(sw.x), y: Math.round(sw.y) });
 }
 
-export function addLightningArc(pts, color = '#38bdf8', coreColor = '#ffffff', width = 9) {
-  const arc = { pts, color, coreColor, width, life: 0.32, maxLife: 0.32 };
+export function addLightningArc(pts, color = '#38bdf8', coreColor = '#ffffff', width = 9, style = 'arc') {
+  const arc = { pts, color, coreColor, width, style, seed: Math.floor(Math.random() * 1000), life: 0.32, maxLife: 0.32 };
   state.lightningArcs.push(arc);
   pushNetEvent({
     t: 'arc',
     pts: pts.map(p => [Math.round(p.x), Math.round(p.y)]),
-    c: color, cc: coreColor, w: width,
+    c: color, cc: coreColor, w: width, st: style,
   });
 }
 
@@ -210,7 +213,7 @@ export function applyHeal(target, rawAmount, healer = null) {
     target.lastHealedBy = { id: healer.id, t: state.time };
   }
   addText(target.x, target.y - 76, `+${amt}`, debuffed ? '#fbbf24' : '#34d399', 13);
-  spawnParticles(target.x, target.y - 36, 5, '#34d399', 78, 3.2, -70);
+  spawnParticles(target.x, target.y - 36 * profile.scale, 5, '#34d399', 78, 3.2, -70);
 }
 
 export function breakArcherStealth(h) {
@@ -239,7 +242,7 @@ function grantKillRewards(attacker, target, note = '') {
     attacker.maxHp = CLASSES.cleric.maxHp + attacker.bonusMaxHp;
     attacker.hp = Math.min(attacker.maxHp, attacker.hp + 20);
     addText(attacker.x, attacker.y - 84, '+20', '#34d399', 13.5);
-    spawnParticles(attacker.x, attacker.y - 36, 12, '#34d399', 135, 3.8, -90);
+    spawnParticles(attacker.x, attacker.y - 36 * profile.scale, 12, '#34d399', 135, 3.8, -90);
   }
 
   // v10 MAGE PASSIVE: Killing an enemy restores +30 MP AND cuts BOTH Q & R cooldowns by 25%!
@@ -247,13 +250,13 @@ function grantKillRewards(attacker, target, note = '') {
     attacker.res = Math.min(attacker.maxRes, attacker.res + 30);
     attacker.cdQ = attacker.cdQ * 0.75;
     attacker.cdR = attacker.cdR * 0.75;
-    spawnParticles(attacker.x, attacker.y - 36, 14, '#a855f7', 145, 3.8, -70);
+    spawnParticles(attacker.x, attacker.y - 36 * profile.scale, 14, '#a855f7', 145, 3.8, -70);
   }
 
   // v9 SUMMONER NECRONOMICON PASSIVE: Killing an enemy restores +25 MP!
   if (attacker.cls === 'summoner' && attacker.weaponIdx === 1) {
     attacker.res = Math.min(attacker.maxRes, attacker.res + 25);
-    spawnParticles(attacker.x, attacker.y - 36, 10, '#c084fc', 120, 3.4, -70);
+    spawnParticles(attacker.x, attacker.y - 36 * profile.scale, 10, '#c084fc', 120, 3.4, -70);
   }
 
   const assistedIds = new Set();
@@ -355,7 +358,7 @@ export function applyDamage(target, attacker, rawDmg, opts = {}) {
 
   // Archer Q (Lộn né): Full i-frames dodging ALL basic attacks AND ALL skills of ALL classes!
   if (isRollingDodging(target)) {
-    spawnParticles(target.x, target.y - 34, 6, '#5eead4', 95, 3, 20);
+    spawnParticles(target.x, target.y - 34 * profile.scale, 6, '#5eead4', 95, 3, 20);
     return 0;
   }
 
@@ -367,8 +370,8 @@ export function applyDamage(target, attacker, rawDmg, opts = {}) {
     target.smokeRevealTimer = 0.75;
     const cCol = target.team === 'blue' ? '#38bdf8' : '#fb7185';
     playSfx('katana_parry');
-    addShockwave({ x: target.x, y: target.y - 34, r: 12, maxR: 86, color: cCol, life: 0.24, maxLife: 0.24 });
-    spawnParticles(target.x, target.y - 34, 18, '#fef08a', 210, 4.2, 60);
+    addShockwave({ x: target.x, y: target.y - 34 * profile.scale, r: 12, maxR: 86, color: cCol, life: 0.24, maxLife: 0.24 });
+    spawnParticles(target.x, target.y - 34 * profile.scale, 18, '#fef08a', 210, 4.2, 60);
     target.afterimages.push({ x: target.x, y: target.y, color: cCol, life: 0.34, maxLife: 0.34 });
 
     const dist = Math.hypot(attacker.x - target.x, attacker.y - target.y);
@@ -385,7 +388,7 @@ export function applyDamage(target, attacker, rawDmg, opts = {}) {
       target.x = safe.x; target.y = safe.y;
       target.facing = -dir;
       target.attackAnim = 0.32; target.attackAnimMax = 0.32;
-      addLightningArc([{ x: target.afterimages[target.afterimages.length - 1].x, y: target.y - 34 }, { x: target.x, y: target.y - 34 }], cCol, '#ffffff', 9);
+      addLightningArc([{ x: target.afterimages[target.afterimages.length - 1].x, y: target.y - 34 * profile.scale }, { x: target.x, y: target.y - 34 * profile.scale }], cCol, '#ffffff', 9);
       attacker.stun = Math.max(attacker.stun, 0.8);
       attacker.vx = 0;
       applyDamage(attacker, target, 56, { isCounter: true, noBackstab: true, statusTag: 'CHOÁNG', color: '#fde047' });
@@ -394,10 +397,10 @@ export function applyDamage(target, attacker, rawDmg, opts = {}) {
       const dir = attacker.x >= target.x ? 1 : -1;
       const safe = resolveSolidBlinkPos(target.x, target.y, clamp(target.x + dir * 115, minX, maxX), target.y, heroH, state.activeMapId);
       target.x = safe.x; target.y = safe.y; target.facing = dir;
-      const ang = Math.atan2((attacker.y - 36) - (target.y - 36), attacker.x - target.x);
+      const ang = Math.atan2((attacker.y - 36 * profile.scale) - (target.y - 36 * profile.scale), attacker.x - target.x);
       state.projectiles.push({
         kind: 'katana_wave', team: target.team, owner: target,
-        x: target.x + dir * 24, y: target.y - 36, startX: target.x, startY: target.y - 36, maxDist: 650,
+        x: target.x + dir * 24, y: target.y - 36 * profile.scale, startX: target.x, startY: target.y - 36 * profile.scale, maxDist: 650,
         vx: Math.cos(ang) * 1240, vy: Math.sin(ang) * 1240, r: 13, dmg: 46, stunDur: 0.8,
         color: '#fde047', life: 1.0, blocksOnTerrain: true, pierceLeft: 1, hitIds: new Set(), isCounter: true,
       });
@@ -460,9 +463,9 @@ export function applyDamage(target, attacker, rawDmg, opts = {}) {
 
   if (isPracticeGod(target)) {
     const shown = isExecute ? target.hp : dmg;
-    if (shown > 0) addText(target.x, target.y - 70, `-${shown}`, finalColor, (isHeadshot || backstabbed) ? 15 : 13);
-    if (isHeadshot || backstabbed) addText(target.x, target.y - 88, 'CHÍ MẠNG', '#fbbf24', 13.5);
-    else if (statusTag) addText(target.x, target.y - 88, statusTag, finalColor, 12);
+    if (shown > 0) addText(target.x, target.y - 70 * profile.scale, `-${shown}`, finalColor, (isHeadshot || backstabbed) ? 15 : 13);
+    if (isHeadshot || backstabbed) addText(target.x, target.y - 88 * profile.scale, 'CHÍ MẠNG', '#fbbf24', 13.5);
+    else if (statusTag) addText(target.x, target.y - 88 * profile.scale, statusTag, finalColor, 12);
     target.hitFlash = 0.14;
     return dmg;
   }
@@ -483,13 +486,13 @@ export function applyDamage(target, attacker, rawDmg, opts = {}) {
   }
 
   if (realLost > 0) {
-    addText(target.x, target.y - 70, `-${realLost}`, finalColor, (isHeadshot || backstabbed || isExecute) ? 15 : 13);
+    addText(target.x, target.y - 70 * profile.scale, `-${realLost}`, finalColor, (isHeadshot || backstabbed || isExecute) ? 15 : 13);
     spawnParticles(target.x, target.y - 38, (isHeadshot || backstabbed || isExecute) ? 16 : 6, finalColor, 150, 3.8);
   }
   if (isHeadshot || backstabbed) {
-    addText(target.x, target.y - 88, 'CHÍ MẠNG', '#fbbf24', 13.5);
+    addText(target.x, target.y - 88 * profile.scale, 'CHÍ MẠNG', '#fbbf24', 13.5);
   } else if (statusTag) {
-    addText(target.x, target.y - 88, statusTag, finalColor, 12);
+    addText(target.x, target.y - 88 * profile.scale, statusTag, finalColor, 12);
   }
 
   if (target.hp <= 0 && !target.downed) {
@@ -498,7 +501,7 @@ export function applyDamage(target, attacker, rawDmg, opts = {}) {
       target.downed = true;
       target.undeadLife = 0;
       playSfx('skel_boom');
-      spawnParticles(target.x, target.y - 34, 16, '#c084fc', 165, 4, -50);
+      spawnParticles(target.x, target.y - 34 * profile.scale, 16, '#c084fc', 165, 4, -50);
       if (attacker && attacker.team !== target.team && !attacker.downed) {
         const aDef = CLASSES[attacker.cls];
         attacker.res = Math.min(attacker.maxRes, attacker.res + (aDef && aDef.resType === 'mana' ? 20 : 15));
@@ -569,7 +572,7 @@ function explodeFireball(p) {
   addShockwave({ x: p.x, y: p.y, r: 8, maxR: 92, color: '#f97316', life: 0.3, maxLife: 0.3 });
   spawnParticles(p.x, p.y, 18, '#f97316', 190, 4.6, 140);
   state.heroes.forEach(o => {
-    if (o.team !== p.team && !o.downed && Math.hypot(o.x - p.x, (o.y - 36) - p.y) < 98 && !hitTerrainSegment(p.x, p.y, o.x, o.y - 36, state.activeMapId)) {
+    if (o.team !== p.team && !o.downed && Math.hypot(o.x - p.x, (o.y - 36 * profile.scale) - p.y) < 98 && !hitTerrainSegment(p.x, p.y, o.x, o.y - 36 * profile.scale, state.activeMapId)) {
       if (isRollingDodging(o)) { applyDamage(o, p.owner, 32); return; }
       let burned = false;
       if (Math.random() < 0.25) {
@@ -596,7 +599,7 @@ function explodeClericPotion(p) {
 
   state.heroes.forEach(other => {
     if (other.downed || other.spawnPrepTimer > 0) return;
-    if (Math.hypot(other.x - p.x, (other.y - 34) - p.y) > SPLASH_R) return;
+    if (Math.hypot(other.x - p.x, (other.y - 34 * profile.scale) - p.y) > SPLASH_R) return;
     if (other.team === p.team) {
       if (other !== p.owner || other.hp < other.maxHp) {
         applyHeal(other, other === p.owner ? 18 : 30, p.owner);
@@ -623,7 +626,7 @@ export function findVanguardUltTarget(v, aimWx, aimWy, customMaxRange = null) {
   );
   if (valid.length === 0) return null;
   return valid.reduce((best, cur) =>
-    Math.hypot(cur.x - aimWx, (cur.y - 36) - aimWy) < Math.hypot(best.x - aimWx, (best.y - 36) - aimWy) ? cur : best
+    Math.hypot(cur.x - aimWx, (cur.y - 36 * profile.scale) - aimWy) < Math.hypot(best.x - aimWx, (best.y - 36 * profile.scale) - aimWy) ? cur : best
   , valid[0]);
 }
 
@@ -632,7 +635,7 @@ export function findClericCursorTarget(cleric, tx, ty) {
   const allies = state.heroes.filter(a => a.team === cleric.team && a !== cleric && !a.isUndeadClone);
   if (allies.length === 0) return null;
   return allies.reduce((best, cur) =>
-    Math.hypot(cur.x - tx, (cur.y - 36) - ty) < Math.hypot(best.x - tx, (best.y - 36) - ty) ? cur : best
+    Math.hypot(cur.x - tx, (cur.y - 36 * profile.scale) - ty) < Math.hypot(best.x - tx, (best.y - 36 * profile.scale) - ty) ? cur : best
   , allies[0]);
 }
 
@@ -652,12 +655,12 @@ export function launchVanguardSpearUlt(h, aimWx = state.mouse.wx, aimWy = state.
 
   const shoulderY = h.y - (h.crouching ? HERO_SHOULDER_CROUCH : HERO_SHOULDER_STAND);
   const ang = lockedEnemy
-    ? Math.atan2((lockedEnemy.y - 36) - shoulderY, lockedEnemy.x - h.x)
+    ? Math.atan2((lockedEnemy.y - 36 * profile.scale) - shoulderY, lockedEnemy.x - h.x)
     : h.aimAngle;
   h.facing = Math.cos(ang) >= 0 ? 1 : -1;
 
-  const sx = h.x + Math.cos(ang) * 30;
-  const sy = shoulderY + Math.sin(ang) * 20;
+  const sx = h.x + Math.cos(ang) * 30 * profile.scale;
+  const sy = shoulderY + Math.sin(ang) * 20 * profile.scale;
   const speed = 1320 + charge * 360;
   const dmg = Math.round(68 + charge * 42);
 
@@ -695,8 +698,8 @@ export function triggerAttack(h, forcedBowPower = null) {
   const def = CLASSES[h.cls];
   const wId = def.weapons[h.weaponIdx].id;
   const shoulderY = h.y - (h.crouching ? HERO_SHOULDER_CROUCH : HERO_SHOULDER_STAND);
-  const muzzleX = h.x + Math.cos(h.aimAngle) * 26;
-  const muzzleY = shoulderY + Math.sin(h.aimAngle) * 18;
+  const muzzleX = h.x + Math.cos(h.aimAngle) * 26 * profile.scale;
+  const muzzleY = shoulderY + Math.sin(h.aimAngle) * 18 * profile.scale;
   const infRes = isPracticeInfiniteRes(h);
 
   // 1. VANGUARD
@@ -709,17 +712,17 @@ export function triggerAttack(h, forcedBowPower = null) {
     if (wId === 'sword') {
       h.attackCd = 0.34; h.attackAnim = 0.28; h.attackAnimMax = 0.28;
       playSfx('sword');
-      addShockwave({ x: h.x + h.facing * 40, y: shoulderY, r: 10, maxR: 54, color: '#93c5fd', life: 0.18, maxLife: 0.18 });
+      addShockwave({ x: h.x + h.facing * 40 * profile.reach, y: shoulderY, r: 10, maxR: 54, color: '#93c5fd', life: 0.18, maxLife: 0.18 });
       let hitAny = false;
       state.heroes.forEach(en => {
-        if (en.team !== h.team && !en.downed && Math.abs(en.x - (h.x + h.facing * 42)) < 68 && Math.abs(en.y - h.y) < 68) {
-          if (!hitTerrainSegment(h.x, shoulderY, en.x, en.y - 36, state.activeMapId)) {
+        if (en.team !== h.team && !en.downed && Math.abs(en.x - (h.x + h.facing * 42 * profile.reach)) < 68 * profile.reach && Math.abs(en.y - h.y) < 68 * profile.reach) {
+          if (!hitTerrainSegment(h.x, shoulderY, en.x, en.y - 36 * profile.scale, state.activeMapId)) {
             const dealt = applyDamage(en, h, 38, { knockX: h.facing * 120 });
             if (dealt > 0) hitAny = true;
           }
         }
       });
-      hitSummonsInRadius(h.team, h, h.x + h.facing * 42, shoulderY, 72, 40, h.facing * 120);
+      hitSummonsInRadius(h.team, h, h.x + h.facing * 42 * profile.reach, shoulderY, 72 * profile.reach, 40, h.facing * 120);
       if (hitAny && Math.random() < 0.25 && (h.cdQ > 0 || h.cdR > 0)) {
         h.cdQ = Math.max(0, h.cdQ - CLASSES.vanguard.cdQ * 0.25);
         h.cdR = Math.max(0, h.cdR - CLASSES.vanguard.cdR * 0.25);
@@ -729,8 +732,8 @@ export function triggerAttack(h, forcedBowPower = null) {
       const bonusDmg = empowered ? 42 : 0;
       h.attackCd = 0.38; h.attackAnim = 0.32; h.attackAnimMax = 0.32;
       playSfx(empowered ? 'empower' : 'spear');
-      const tipX = h.x + Math.cos(h.aimAngle) * 145;
-      const tipY = shoulderY + Math.sin(h.aimAngle) * 90;
+      const tipX = h.x + Math.cos(h.aimAngle) * 145 * profile.reach;
+      const tipY = shoulderY + Math.sin(h.aimAngle) * 90 * profile.reach;
       spawnParticles(tipX, tipY, empowered ? 14 : 7, empowered ? '#fde047' : '#e2e8f0', 120, 3.4, 40);
       if (empowered) {
         addShockwave({ x: tipX, y: tipY, r: 10, maxR: 58, color: '#fde047', life: 0.22, maxLife: 0.22 });
@@ -738,8 +741,8 @@ export function triggerAttack(h, forcedBowPower = null) {
       }
       state.heroes.forEach(en => {
         const dx = en.x - h.x;
-        if (en.team !== h.team && !en.downed && dx * h.facing > -12 && Math.abs(dx) < 175 && Math.abs(en.y - h.y) < 72) {
-          if (!hitTerrainSegment(h.x, shoulderY, en.x, en.y - 36, state.activeMapId)) {
+        if (en.team !== h.team && !en.downed && dx * h.facing > -12 && Math.abs(dx) < 175 * profile.reach && Math.abs(en.y - h.y) < 72 * profile.reach) {
+          if (!hitTerrainSegment(h.x, shoulderY, en.x, en.y - 36 * profile.scale, state.activeMapId)) {
             const dealt = applyDamage(en, h, 31 + bonusDmg, {
               knockX: h.facing * 245,
               color: empowered ? '#fde047' : '#38bdf8',
@@ -750,18 +753,18 @@ export function triggerAttack(h, forcedBowPower = null) {
           }
         }
       });
-      hitSummonsInRadius(h.team, h, h.x + h.facing * 85, shoulderY, 92, 34 + bonusDmg, h.facing * 220);
+      hitSummonsInRadius(h.team, h, h.x + h.facing * 85 * profile.reach, shoulderY, 92 * profile.reach, 34 + bonusDmg, h.facing * 220);
     } else if (wId === 'hammer') {
       // Passive kept: AoE surrounding smash + 25% 1.0s standing-still STUN!
       h.attackCd = 0.78; h.attackAnim = 0.48; h.attackAnimMax = 0.48;
       playSfx('hammer');
       if (h === state.myHero) state.screenShake = Math.max(state.screenShake, 7);
-      const slamX = h.x + h.facing * 36;
-      addShockwave({ x: slamX, y: h.y - 10, r: 14, maxR: 145, color: '#fbbf24', life: 0.34, maxLife: 0.34 });
+      const slamX = h.x + h.facing * 36 * profile.reach;
+      addShockwave({ x: slamX, y: h.y - 10, r: 14, maxR: 145 * profile.reach, color: '#fbbf24', life: 0.34, maxLife: 0.34 });
       spawnParticles(slamX, h.y - 12, 18, '#fbbf24', 200, 4.5, 300);
       state.heroes.forEach(en => {
-        if (en.team !== h.team && !en.downed && Math.hypot(en.x - slamX, en.y - h.y) < 148) {
-          if (!hitTerrainSegment(h.x, shoulderY, en.x, en.y - 36, state.activeMapId)) {
+        if (en.team !== h.team && !en.downed && Math.hypot(en.x - slamX, en.y - h.y) < 148 * profile.reach) {
+          if (!hitTerrainSegment(h.x, shoulderY, en.x, en.y - 36 * profile.scale, state.activeMapId)) {
             if (isRollingDodging(en)) { applyDamage(en, h, 56); return; }
             const pushDir = en.x >= slamX ? 1 : -1;
             const didStun = Math.random() < 0.25;
@@ -778,7 +781,7 @@ export function triggerAttack(h, forcedBowPower = null) {
           }
         }
       });
-      hitSummonsInRadius(h.team, h, slamX, h.y - 24, 148, 62, h.facing * 290, -180);
+      hitSummonsInRadius(h.team, h, slamX, h.y - 24, 148 * profile.reach, 62, h.facing * 290, -180);
     }
     return;
   }
@@ -811,14 +814,15 @@ export function triggerAttack(h, forcedBowPower = null) {
       });
     } else if (wId === 'staff_lightning') {
       playSfx('lightning');
+      const angDiff = (ang) => Math.abs(Math.atan2(Math.sin(ang - h.aimAngle), Math.cos(ang - h.aimAngle)));
       const firstTargets = state.heroes.filter(en =>
         en.team !== h.team && !en.downed && en.spawnPrepTimer <= 0 &&
         !(en.cls === 'archer' && en.stealthMode === 'invisible' && en.marked <= 0) &&
-        Math.hypot(en.x - h.x, (en.y - 36) - shoulderY) < 470 &&
-        !hitTerrainSegment(muzzleX, muzzleY, en.x, en.y - 36, state.activeMapId, true, h)
+        Math.hypot(en.x - h.x, (en.y - 36 * profile.scale) - shoulderY) < 470 &&
+        !hitTerrainSegment(muzzleX, muzzleY, en.x, en.y - 36 * profile.scale, state.activeMapId, true, h)
       ).sort((a, b) =>
-        Math.abs(Math.atan2((a.y - 36) - shoulderY, a.x - h.x) - h.aimAngle) -
-        Math.abs(Math.atan2((b.y - 36) - shoulderY, b.x - h.x) - h.aimAngle)
+        angDiff(Math.atan2((a.y - 36 * profile.scale) - shoulderY, a.x - h.x)) -
+        angDiff(Math.atan2((b.y - 36 * profile.scale) - shoulderY, b.x - h.x))
       );
 
       const pts = [{ x: muzzleX, y: muzzleY }];
@@ -837,8 +841,8 @@ export function triggerAttack(h, forcedBowPower = null) {
         curX = currentTarget.x; curY = currentTarget.y - 38; hops++;
         currentTarget = state.heroes.filter(en =>
           en.team !== h.team && !en.downed && !hitSet.has(en.id) &&
-          Math.hypot(en.x - curX, (en.y - 36) - curY) <= 290 &&
-          !hitTerrainSegment(curX, curY, en.x, en.y - 36, state.activeMapId)
+          Math.hypot(en.x - curX, (en.y - 36 * profile.scale) - curY) <= 290 &&
+          !hitTerrainSegment(curX, curY, en.x, en.y - 36 * profile.scale, state.activeMapId)
         ).sort((a, b) => Math.hypot(a.x - curX, a.y - curY) - Math.hypot(b.x - curX, b.y - curY))[0] || null;
       }
 
@@ -853,7 +857,7 @@ export function triggerAttack(h, forcedBowPower = null) {
       }
       // Chain lightning also fries nearby enemy summons cleanly!
       hitSummonsInRadius(h.team, h, pts[pts.length - 1].x, pts[pts.length - 1].y, 175, 32);
-      addLightningArc(pts, '#38bdf8', '#ffffff', 9);
+      addLightningArc(pts, '#38bdf8', '#ffffff', 9, 'bolt');
       spawnParticles(muzzleX, muzzleY, 9, '#7dd3fc', 135, 3.6, 40);
     }
     return;
@@ -883,7 +887,7 @@ export function triggerAttack(h, forcedBowPower = null) {
       applyHeal(h, 16, h);
       state.heroes.forEach(other => {
         if (other === h || other.downed) return;
-        if (Math.hypot(other.x - h.x, other.y - h.y) < 185 && !hitTerrainSegment(h.x, shoulderY, other.x, other.y - 36, state.activeMapId)) {
+        if (Math.hypot(other.x - h.x, other.y - h.y) < 185 && !hitTerrainSegment(h.x, shoulderY, other.x, other.y - 36 * profile.scale, state.activeMapId)) {
           if (other.team === h.team) applyHeal(other, 22, h);
           else applyDamage(other, h, 20, { knockX: (other.x >= h.x ? 1 : -1) * 325, statusTag: 'ĐẨY LÙI', color: '#6ee7b7' });
         }
@@ -988,15 +992,15 @@ export function triggerAttack(h, forcedBowPower = null) {
       h.attackCd = 0.42; h.attackAnim = 0.24; h.attackAnimMax = 0.24;
       h.daggerHit2Timer = 0.13; // Automatic rapid 2nd dagger strike!
       playSfx('dagger');
-      addShockwave({ x: h.x + h.facing * 32, y: shoulderY, r: 8, maxR: 46, color: col, life: 0.14, maxLife: 0.14 });
+      addShockwave({ x: h.x + h.facing * 32 * profile.reach, y: shoulderY, r: 8, maxR: 46, color: col, life: 0.14, maxLife: 0.14 });
       state.heroes.forEach(en => {
-        if (en.team !== h.team && !en.downed && Math.abs(en.x - (h.x + h.facing * 34)) < 56 && Math.abs(en.y - h.y) < 62) {
-          if (!hitTerrainSegment(h.x, shoulderY, en.x, en.y - 36, state.activeMapId)) {
+        if (en.team !== h.team && !en.downed && Math.abs(en.x - (h.x + h.facing * 34 * profile.reach)) < 56 * profile.reach && Math.abs(en.y - h.y) < 62 * profile.reach) {
+          if (!hitTerrainSegment(h.x, shoulderY, en.x, en.y - 36 * profile.scale, state.activeMapId)) {
             applyDamage(en, h, 20, { knockX: h.facing * 55, color: col });
           }
         }
       });
-      hitSummonsInRadius(h.team, h, h.x + h.facing * 34, shoulderY, 60, 22, h.facing * 55);
+      hitSummonsInRadius(h.team, h, h.x + h.facing * 34 * profile.reach, shoulderY, 60 * profile.reach, 22, h.facing * 55);
     } else if (wId === 'shuriken') {
       // Passive: Ranged Shuriken basic attack!
       h.attackCd = 0.30; h.attackAnim = 0.20; h.attackAnimMax = 0.20;
@@ -1014,16 +1018,16 @@ export function triggerAttack(h, forcedBowPower = null) {
       h.katanaCombo = (h.katanaCombo + 1) % 3;
       const isThird = h.katanaCombo === 0;
       playSfx('katana');
-      addShockwave({ x: h.x + h.facing * 48, y: shoulderY, r: 10, maxR: isThird ? 72 : 60, color: isThird ? '#fde047' : col, life: 0.18, maxLife: 0.18 });
+      addShockwave({ x: h.x + h.facing * 48 * profile.reach, y: shoulderY, r: 10, maxR: isThird ? 72 : 60, color: isThird ? '#fde047' : col, life: 0.18, maxLife: 0.18 });
       state.heroes.forEach(en => {
         const dx = en.x - h.x;
-        if (en.team !== h.team && !en.downed && dx * h.facing > -10 && Math.abs(dx) < 98 && Math.abs(en.y - h.y) < 68) {
-          if (!hitTerrainSegment(h.x, shoulderY, en.x, en.y - 36, state.activeMapId)) {
+        if (en.team !== h.team && !en.downed && dx * h.facing > -10 && Math.abs(dx) < 98 * profile.reach && Math.abs(en.y - h.y) < 68 * profile.reach) {
+          if (!hitTerrainSegment(h.x, shoulderY, en.x, en.y - 36 * profile.scale, state.activeMapId)) {
             applyDamage(en, h, 34, { knockX: h.facing * 95, color: isThird ? '#fde047' : col });
           }
         }
       });
-      hitSummonsInRadius(h.team, h, h.x + h.facing * 52, shoulderY, 72, 36, h.facing * 95);
+      hitSummonsInRadius(h.team, h, h.x + h.facing * 52 * profile.reach, shoulderY, 72 * profile.reach, 36, h.facing * 95);
 
       if (isThird) {
         state.projectiles.push({
@@ -1149,8 +1153,8 @@ export function triggerSkillQ(h, inputDirs = null, aimWx = state.mouse.wx, aimWy
         kind: 'bird_flock',
         team: h.team,
         owner: h,
-        x: h.x + Math.cos(ang) * 28,
-        y: shoulderY + Math.sin(ang) * 20,
+        x: h.x + Math.cos(ang) * 28 * profile.scale,
+        y: shoulderY + Math.sin(ang) * 20 * profile.scale,
         startX: h.x, startY: shoulderY,
         maxDist: 580,
         vx: Math.cos(ang) * 780,
@@ -1176,8 +1180,8 @@ export function triggerSkillQ(h, inputDirs = null, aimWx = state.mouse.wx, aimWy
       if (!noCd) h.cdQ = 9;
       h.katanaCounterTimer = 0.85;
       playSfx('empower');
-      addShockwave({ x: h.x, y: h.y - 34, r: 10, maxR: 52, color: '#fde047', life: 0.24, maxLife: 0.24 });
-      spawnParticles(h.x, h.y - 34, 12, '#fde047', 125, 3.4, -40);
+      addShockwave({ x: h.x, y: h.y - 34 * profile.scale, r: 10, maxR: 52, color: '#fde047', life: 0.24, maxLife: 0.24 });
+      spawnParticles(h.x, h.y - 34 * profile.scale, 12, '#fde047', 125, 3.4, -40);
     } else {
       // Bom Khói (Daggers & Shuriken): 170px radius, 3.0s, +25 TL, speed boost, stealth inside smoke, enemy vision blur + 25% slow!
       if (!noCd) h.cdQ = 10;
@@ -1207,22 +1211,22 @@ export function triggerSkillQ(h, inputDirs = null, aimWx = state.mouse.wx, aimWy
       h.attackAnim = 0.26; h.attackAnimMax = 0.26;
       playSfx('sword_dash');
       h.afterimages.push({ x: h.x, y: h.y, color: '#38bdf8', life: 0.30, maxLife: 0.30 });
-      spawnParticles(h.x, h.y - 36, 12, '#7dd3fc', 150, 3.8, 30);
+      spawnParticles(h.x, h.y - 36 * profile.scale, 12, '#7dd3fc', 150, 3.8, 30);
     } else if (wId === 'spear') {
       // v8 Spear Q: 2.0s weapon glow (+dmg next thrust) + +38% movement speed boost!
       if (!noCd) h.cdQ = CLASSES.vanguard.cdQ;
       h.qEmpowerTimer = 2.0;
       playSfx('empower');
-      addShockwave({ x: h.x, y: h.y - 36, r: 10, maxR: 58, color: '#fde047', life: 0.26, maxLife: 0.26 });
-      spawnParticles(h.x, h.y - 36, 14, '#fde047', 135, 3.8, -50);
+      addShockwave({ x: h.x, y: h.y - 36 * profile.scale, r: 10, maxR: 58, color: '#fde047', life: 0.26, maxLife: 0.26 });
+      spawnParticles(h.x, h.y - 36 * profile.scale, 14, '#fde047', 135, 3.8, -50);
     } else if (wId === 'hammer') {
       // v8 Hammer Q: Throw War Hammer short straight line -> damages & slows -> drops visibly on floor for -50% CD pickup!
       if (!noCd) h.cdQ = CLASSES.vanguard.cdQ;
       const shoulderY = h.y - (h.crouching ? HERO_SHOULDER_CROUCH : HERO_SHOULDER_STAND);
       const dirX = Math.cos(h.aimAngle);
       const dirY = Math.sin(h.aimAngle);
-      const sx = h.x + dirX * 26;
-      const sy = shoulderY + dirY * 18;
+      const sx = h.x + dirX * 26 * profile.scale;
+      const sy = shoulderY + dirY * 18 * profile.scale;
       h.facing = dirX >= 0 ? 1 : -1;
       h.hammerAway = true;
       h.hammerThrowAnim = 0.38;
@@ -1325,7 +1329,7 @@ export function triggerUltR(h, aimWx = state.mouse.wx, aimWy = state.mouse.wy) {
       if (!noCd) h.cdR = 15;
       h.onLadder = false;
       h.afterimages.push({ x: h.x, y: h.y, color: col, life: 0.42, maxLife: 0.42 });
-      spawnParticles(h.x, h.y - 36, 14, col, 160, 4, 20);
+      spawnParticles(h.x, h.y - 36 * profile.scale, 14, col, 160, 4, 20);
 
       const wantX = clamp(target.x - target.facing * 42, minX, maxX);
       const wantY = target.y;
@@ -1336,8 +1340,8 @@ export function triggerUltR(h, aimWx = state.mouse.wx, aimWy = state.mouse.wy) {
       h.attackAnim = 0.34; h.attackAnimMax = 0.34;
 
       playSfx('shadow_step');
-      addShockwave({ x: target.x, y: target.y - 34, r: 12, maxR: 88, color: col, life: 0.26, maxLife: 0.26 });
-      addLightningArc([{ x: h.afterimages[h.afterimages.length - 1].x, y: h.afterimages[h.afterimages.length - 1].y - 34 }, { x: target.x, y: target.y - 34 }], col, '#ffffff', 8);
+      addShockwave({ x: target.x, y: target.y - 34 * profile.scale, r: 12, maxR: 88, color: col, life: 0.26, maxLife: 0.26 });
+      addLightningArc([{ x: h.afterimages[h.afterimages.length - 1].x, y: h.afterimages[h.afterimages.length - 1].y - 34 }, { x: target.x, y: target.y - 34 * profile.scale }], col, '#ffffff', 8);
 
       const preBelow5 = (target.hp / target.maxHp) < 0.05;
       if (preBelow5 && !isRollingDodging(target)) {
@@ -1373,7 +1377,7 @@ export function triggerUltR(h, aimWx = state.mouse.wx, aimWy = state.mouse.wy) {
         const ang = h.aimAngle + frac * 1.88;
         state.projectiles.push({
           kind: 'shuriken_ult', team: h.team, owner: h,
-          x: h.x + Math.cos(ang) * 20, y: sy + Math.sin(ang) * 20,
+          x: h.x + Math.cos(ang) * 20 * profile.scale, y: sy + Math.sin(ang) * 20 * profile.scale,
           startX: h.x, startY: sy, maxDist: 380,
           vx: Math.cos(ang) * 1040, vy: Math.sin(ang) * 1040,
           r: 9, color: col, life: 2.8,
@@ -1388,11 +1392,11 @@ export function triggerUltR(h, aimWx = state.mouse.wx, aimWy = state.mouse.wy) {
       if (!noCd) h.cdR = 17;
       h.onLadder = false;
       h.katanaUltWindup = 0.50;
-      h.katanaUltAngle = Math.atan2((aimWy) - (h.y - 36), aimWx - h.x);
+      h.katanaUltAngle = Math.atan2((aimWy) - (h.y - 36 * profile.scale), aimWx - h.x);
       h.facing = Math.cos(h.katanaUltAngle) >= 0 ? 1 : -1;
       h.vx *= 0.15;
       playSfx('empower');
-      spawnParticles(h.x, h.y - 36, 16, col, 155, 4.0, 0);
+      spawnParticles(h.x, h.y - 36 * profile.scale, 16, col, 155, 4.0, 0);
       return;
     }
   }
@@ -1431,7 +1435,7 @@ export function triggerUltR(h, aimWx = state.mouse.wx, aimWy = state.mouse.wy) {
       if (!infRes) h.res -= 55;
       if (!noCd) h.cdR = 18;
       const sy = h.y - (h.crouching ? HERO_SHOULDER_CROUCH : HERO_SHOULDER_STAND);
-      const ang = Math.atan2((target.y - 36) - sy, target.x - h.x);
+      const ang = Math.atan2((target.y - 36 * profile.scale) - sy, target.x - h.x);
       h.facing = Math.cos(ang) >= 0 ? 1 : -1;
       h.bookSnapAnim = 0.55;
       h.attackAnim = 0.36; h.attackAnimMax = 0.36;
@@ -1443,8 +1447,8 @@ export function triggerUltR(h, aimWx = state.mouse.wx, aimWy = state.mouse.wy) {
         team: h.team,
         owner: h,
         targetId: target.id,
-        x: h.x + Math.cos(ang) * 26,
-        y: sy + Math.sin(ang) * 18,
+        x: h.x + Math.cos(ang) * 26 * profile.scale,
+        y: sy + Math.sin(ang) * 18 * profile.scale,
         vx: Math.cos(ang) * 380,
         vy: Math.sin(ang) * 380,
         speed: 380, // Slightly slow ominous guaranteed-hit soul orb!
@@ -1507,7 +1511,7 @@ export function triggerUltR(h, aimWx = state.mouse.wx, aimWy = state.mouse.wy) {
       if (!noCd) h.cdR = CLASSES.vanguard.cdR;
       h.onLadder = false;
       const dx0 = aimWx - h.x;
-      const dy0 = aimWy - (h.y - 32);
+      const dy0 = aimWy - (h.y - 32 * profile.scale);
       const d0 = Math.hypot(dx0, dy0) || 1;
       const maxR = CLASSES.vanguard.ultRange;
       const clampedD = Math.min(d0, maxR);
@@ -1596,7 +1600,7 @@ export function triggerUltR(h, aimWx = state.mouse.wx, aimWy = state.mouse.wy) {
       const ang = h.aimAngle + off;
       state.projectiles.push({
         kind: 'mark_arrow', team: h.team, owner: h,
-        x: h.x + Math.cos(ang) * 32, y: shoulderY + Math.sin(ang) * 20,
+        x: h.x + Math.cos(ang) * 32, y: shoulderY + Math.sin(ang) * 20 * profile.scale,
         vx: Math.cos(ang) * 1300, vy: Math.sin(ang) * 1300,
         gravity: 0, r: 14, dmg: 26, color: '#f43f5e',
         life: 3.1, blocksOnTerrain: false, pierceAll: true, pierceShield: true, hitIds: new Set(),
@@ -1633,8 +1637,8 @@ export function triggerUltR(h, aimWx = state.mouse.wx, aimWy = state.mouse.wy) {
       target.healFlash = 0.9;
       target.lastHealedBy = { id: h.id, t: state.time };
       addReviveBeam(target.x, target.y);
-      addText(target.x, target.y - 88, 'HỒI SINH', '#facc15', 14.5);
-      addText(target.x, target.y - 70, `+${target.hp}`, '#34d399', 13);
+      addText(target.x, target.y - 88 * profile.scale, 'HỒI SINH', '#facc15', 14.5);
+      addText(target.x, target.y - 70 * profile.scale, `+${target.hp}`, '#34d399', 13);
       pushKillfeed(h, target, '👼 Ước Nguyện!');
     } else {
       applyHeal(target, 95, h);
@@ -1719,7 +1723,8 @@ export function applyPlayerControl(h, inp, dt) {
     if (lad && h.swordSpinTimer <= 0 && !h.spearUltAiming) {
       if (inp.up && h.y > lad.topY + 4) {
         h.onLadder = true;
-      } else if (inp.crouch && h.y < lad.botY - 6 && (Math.abs(h.y - lad.topY) <= 18 || h.onLadder || !h.onGround)) {
+      } else if (inp.crouch && h.y < lad.botY - 6 && (Math.abs(h.y - lad.topY) <= 18 ||
+        (h.y === lad.landingY && !inp.moveL && !inp.moveR) || h.onLadder || !h.onGround)) {
         h.onLadder = true;
       }
     } else if (!lad) {
@@ -1732,7 +1737,7 @@ export function applyPlayerControl(h, inp, dt) {
       h.wantStairDown = false;
       h.crouching = false;
       h.vx = ((inp.moveR ? 1 : 0) - (inp.moveL ? 1 : 0)) * 185;
-      h.vy = inp.up ? -325 : (inp.crouch ? 345 : 0);
+      h.vy = inp.up ? (lad.gripTop && h.y <= lad.topY ? 0 : -profile.climb) : (inp.crouch ? profile.climb + 20 : 0);
       if (inp.spaceJump) {
         h.onLadder = false;
         h.vy = JUMP_VEL * 0.86;
@@ -1767,33 +1772,28 @@ export function applyPlayerControl(h, inp, dt) {
         }
       }
 
-      // Double-tap S: Jump/Drop cleanly down through elevated platform/roof onto the lower tier below!
-      if (inp.dropTap && h.onGround && !h.onLadder && h.katanaUltWindup <= 0) {
-        const hasLowerPlatform = map.platforms.some(p => {
-          if (h.x + 150 < p.x1 || h.x - 150 > p.x2) return false;
-          const sy = getPlatformYAt(p, clamp(h.x, p.x1, p.x2));
-          return sy > h.y + 48;
-        });
-        const hasSafeGroundBelow = !map.hasBottomVoid && h.y < map.groundY - 12;
-        if (hasLowerPlatform || hasSafeGroundBelow || h.ridingDragonId) {
-          h.dropIgnoreY = h.y + 42;
-          h.dropThroughTimer = 0.34;
-          h.activeStair = null;
-          h.ridingDragonId = null;
-          h.crouching = false;
-          h.y += 10;
-          h.vy = Math.max(h.vy, 175);
-          h.onGround = false;
-          playSfx('jump');
-          spawnParticles(h.x, h.y - 6, 5, '#cbd5e1', 70, 2.8, 120);
-        }
+      // Double-tap S: Jump/Drop cleanly down through elevated platform/roof OR off a rideable dragon onto the tier below!
+      if (inp.dropTap && h.onGround && !h.onLadder && h.katanaUltWindup <= 0 && canDropThrough(h, map)) {
+        const wasRiding = !!h.ridingDragonId;
+        h.dropIgnoreY = h.y + (wasRiding ? 12 : 42);
+        h.fallPastWind = !wasRiding;
+        h.dropThroughTimer = wasRiding ? 0.24 : 0.34;
+        h.activeStair = null;
+        h.ridingDragonId = null;
+        h.crouching = false;
+        if (!inp.moveL && !inp.moveR) h.vx = 0;
+        h.y += wasRiding ? 6 : 10;
+        h.vy = Math.max(h.vy, 175);
+        h.onGround = false;
+        playSfx('jump');
+        spawnParticles(h.x, h.y - 6, 5, '#cbd5e1', 70, 2.8, 120);
       }
 
       const forcedCrouch = h.onGround && hasLowCeilingAbove(h, state.activeMapId);
       h.crouching = forcedCrouch || (!!inp.crouch && h.onGround && !h.activeStair && h.swordSpinTimer <= 0 && h.katanaUltWindup <= 0);
       const spearBoost = (h.cls === 'vanguard' && wId === 'spear' && h.qEmpowerTimer > 0) ? 1.38 : 1.0;
       const assBoost = (h.cls === 'assassin' ? ((h.assassinKillSpeedTimer > 0 ? 1.25 : 1.0) * (h.smokeSpeedTimer > 0 ? 1.28 : 1.0)) : 1.0);
-      const classWalk = h.cls === 'assassin' ? 348 : 325;
+      const classWalk = h.cls === 'assassin' ? profile.assassin : profile.walk;
       const stanceMult = h.katanaUltWindup > 0 ? 0.12 : (h.katanaCounterTimer > 0 ? 0.55 : 1.0);
       const baseSpd = (h.swordSpinTimer > 0 ? 295 : (h.crouching ? 112 : ((h.blocking || h.spearUltAiming) ? 132 : classWalk))) * spearBoost * assBoost * stanceMult;
       const slowMult = h.slow > 0 ? 0.58 : (h.smokeBlinded ? 0.75 : 1.0);
@@ -1934,15 +1934,15 @@ export function updateHero(h, dt, updateBotAI) {
       const col = h.team === 'blue' ? '#7dd3fc' : '#fca5a5';
       h.attackAnim = 0.22; h.attackAnimMax = 0.22;
       playSfx('dagger');
-      addShockwave({ x: h.x + h.facing * 38, y: sy, r: 8, maxR: 50, color: col, life: 0.14, maxLife: 0.14 });
+      addShockwave({ x: h.x + h.facing * 38 * profile.reach, y: sy, r: 8, maxR: 50, color: col, life: 0.14, maxLife: 0.14 });
       state.heroes.forEach(en => {
-        if (en.team !== h.team && !en.downed && Math.abs(en.x - (h.x + h.facing * 36)) < 58 && Math.abs(en.y - h.y) < 62) {
-          if (!hitTerrainSegment(h.x, sy, en.x, en.y - 36, state.activeMapId)) {
+        if (en.team !== h.team && !en.downed && Math.abs(en.x - (h.x + h.facing * 36 * profile.reach)) < 58 * profile.reach && Math.abs(en.y - h.y) < 62 * profile.reach) {
+          if (!hitTerrainSegment(h.x, sy, en.x, en.y - 36 * profile.scale, state.activeMapId)) {
             applyDamage(en, h, 22, { knockX: h.facing * 75, color: col });
           }
         }
       });
-      hitSummonsInRadius(h.team, h, h.x + h.facing * 36, sy, 62, 24, h.facing * 75);
+      hitSummonsInRadius(h.team, h, h.x + h.facing * 36 * profile.reach, sy, 62 * profile.reach, 24, h.facing * 75);
     }
   }
 
@@ -1972,12 +1972,12 @@ export function updateHero(h, dt, updateBotAI) {
       playSfx('katana_ult');
       if (h === state.myHero) state.screenShake = Math.max(state.screenShake, 9);
 
-      const y1 = startY - 34, y2 = safeEnd.y - 34;
+      const y1 = startY - 34 * profile.scale, y2 = safeEnd.y - 34 * profile.scale;
       addLightningArc([{ x: startX, y: y1 }, { x: safeEnd.x, y: y2 }], col, '#ffffff', 11);
 
       // Pass-through dash damage (34 ST piercing shield!)
       state.heroes.forEach(en => {
-        if (en.team !== h.team && !en.downed && en.spawnPrepTimer <= 0 && pointToSegmentDist(en.x, en.y - 34, startX, y1, safeEnd.x, y2) <= 58) {
+        if (en.team !== h.team && !en.downed && en.spawnPrepTimer <= 0 && pointToSegmentDist(en.x, en.y - 34 * profile.scale, startX, y1, safeEnd.x, y2) <= 58) {
           applyDamage(en, h, 34, { pierceShield: true, noBackstab: true, color: col });
         }
       });
@@ -2005,7 +2005,7 @@ export function updateHero(h, dt, updateBotAI) {
   if (h.swordDashTimer > 0) {
     h.swordDashTimer = Math.max(0, h.swordDashTimer - dt);
     h.vx = h.swordDashDir * 1120;
-    if (Math.random() < 0.7) spawnParticles(h.x, h.y - 34, 2, '#7dd3fc', 95, 3.2, 20);
+    if (Math.random() < 0.7) spawnParticles(h.x, h.y - 34 * profile.scale, 2, '#7dd3fc', 95, 3.2, 20);
     state.heroes.forEach(en => {
       if (en.team !== h.team && !en.downed && h.swordDashHitIds && !h.swordDashHitIds.has(en.id)) {
         if (Math.abs(en.x - h.x) < 62 && Math.abs(en.y - h.y) < 64) {
@@ -2027,8 +2027,8 @@ export function updateHero(h, dt, updateBotAI) {
       const prog = clamp(h.swordSpinElapsed / 3.0, 0, 1);
       const tickDmg = Math.round(18 + prog * 38);
       playSfx('sword');
-      addShockwave({ x: h.x, y: h.y - 32, r: 26, maxR: 116, flat: true, color: prog > 0.6 ? '#fde047' : '#38bdf8', life: 0.22, maxLife: 0.22 });
-      spawnParticles(h.x, h.y - 32, 8, prog > 0.6 ? '#fde047' : '#7dd3fc', 160, 3.5, 20);
+      addShockwave({ x: h.x, y: h.y - 32 * profile.scale, r: 26, maxR: 116, flat: true, color: prog > 0.6 ? '#fde047' : '#38bdf8', life: 0.22, maxLife: 0.22 });
+      spawnParticles(h.x, h.y - 32 * profile.scale, 8, prog > 0.6 ? '#fde047' : '#7dd3fc', 160, 3.5, 20);
       state.heroes.forEach(en => {
         // Horizontal-only side whirlwind hitbox (does NOT hit floors far above/below!)
         if (en.team !== h.team && !en.downed && Math.abs(en.x - h.x) <= 116 && Math.abs(en.y - h.y) <= 46) {
@@ -2036,7 +2036,7 @@ export function updateHero(h, dt, updateBotAI) {
           applyDamage(en, h, tickDmg, { knockX: dir * 55, color: prog > 0.6 ? '#fde047' : '#38bdf8' });
         }
       });
-      hitSummonsInRadius(h.team, h, h.x, h.y - 32, 118, tickDmg);
+      hitSummonsInRadius(h.team, h, h.x, h.y - 32 * profile.scale, 118, tickDmg);
     }
   }
 
@@ -2065,7 +2065,7 @@ export function updateHero(h, dt, updateBotAI) {
     if (h.burnTick <= 0 && !h.downed) {
       h.burnTick = 0.6;
       applyDamage(h, h.burnSource, 10, { color: '#fb923c' });
-      spawnParticles(h.x, h.y - 36, 4, '#f97316', 50, 3, -70);
+      spawnParticles(h.x, h.y - 36 * profile.scale, 4, '#f97316', 50, 3, -70);
     }
   }
   if (h.poison > 0) {
@@ -2083,7 +2083,7 @@ export function updateHero(h, dt, updateBotAI) {
     if (h.bleedTick <= 0 && !h.downed) {
       h.bleedTick = 0.62;
       applyDamage(h, h.bleedSource, 7, { color: '#fb7185', noBackstab: true });
-      spawnParticles(h.x, h.y - 34, 3, '#f43f5e', 45, 2.8, 120);
+      spawnParticles(h.x, h.y - 34 * profile.scale, 3, '#f43f5e', 45, 2.8, 120);
     }
   }
 
@@ -2093,7 +2093,7 @@ export function updateHero(h, dt, updateBotAI) {
     h.soulCurseElapsed = (h.soulCurseElapsed || 0) + dt;
     h.soulCurseTick -= dt;
     if (Math.random() < 0.35) {
-      spawnParticles(h.x + (Math.random() - 0.5) * 20, h.y - 34, 1, h.soulCurseTeam === 'blue' ? '#38bdf8' : '#c084fc', 38, 3.0, -75);
+      spawnParticles(h.x + (Math.random() - 0.5) * 20, h.y - 34 * profile.scale, 1, h.soulCurseTeam === 'blue' ? '#38bdf8' : '#c084fc', 38, 3.0, -75);
     }
     if (h.soulCurseTick <= 0) {
       h.soulCurseTick = 0.55;
@@ -2110,7 +2110,7 @@ export function updateHero(h, dt, updateBotAI) {
     if (h.undeadLife <= 0 || h.downed) {
       h.downed = true;
       h.undeadLife = 0;
-      spawnParticles(h.x, h.y - 32, 16, h.team === 'blue' ? '#38bdf8' : '#c084fc', 150, 4.0, -70);
+      spawnParticles(h.x, h.y - 32 * profile.scale, 16, h.team === 'blue' ? '#38bdf8' : '#c084fc', 150, 4.0, -70);
       return;
     }
   }
@@ -2131,6 +2131,7 @@ export function updateHero(h, dt, updateBotAI) {
       h.hp = h.maxHp;
       h.maxRes = def.maxRes; h.res = def.maxRes;
       h.x = sp.xMin + Math.random() * (sp.xMax - sp.xMin);
+      h.fallPastWind = false; h.dropThroughTimer = 0;
       h.y = sp.y; h.vx = 0; h.vy = 0;
       h.stun = 0; h.freeze = 0; h.slow = 0; h.burn = 0; h.poison = 0; h.bleed = 0; h.antiHeal = 0; h.marked = 0; h.commandMark = 0;
       h.qEmpowerTimer = 0; h.swordSpinTimer = 0; h.spearUltAiming = false; h.spearUltCharge = 0; h.hammerAway = false;
@@ -2245,6 +2246,8 @@ export function updateHero(h, dt, updateBotAI) {
 export function updateCombatSystems(dt) {
   const map = getMap(state.activeMapId);
 
+  if (!state.matchOver) updateMapTraps(map, state.time, state.heroes, applyDamage);
+
   // Clean up expired or slain Resurrected Undead AI Clones
   state.heroes = state.heroes.filter(h => !h.isUndeadClone || (!h.downed && h.undeadLife > 0));
 
@@ -2260,7 +2263,7 @@ export function updateCombatSystems(dt) {
       spawnParticles(mc.x, mc.y - 30, 22, col, 210, 4.6, 80);
       // v11 Mage Q Clone: Reduced balanced explosion damage (30 dmg heroes / 34 dmg summons!)
       state.heroes.forEach(en => {
-        if (en.team !== mc.team && !en.downed && en.spawnPrepTimer <= 0 && Math.hypot(en.x - mc.x, (en.y - 34) - (mc.y - 30)) <= 128) {
+        if (en.team !== mc.team && !en.downed && en.spawnPrepTimer <= 0 && Math.hypot(en.x - mc.x, (en.y - 34 * profile.scale) - (mc.y - 30)) <= 128) {
           applyDamage(en, owner, 30, { knockX: Math.sign(en.x - mc.x || 1) * 125, color: col });
         }
       });
@@ -2282,7 +2285,7 @@ export function updateCombatSystems(dt) {
     }
     for (const h of state.heroes) {
       if (h.downed || h.spawnPrepTimer > 0 || h.hp >= h.maxHp) continue;
-      if (Math.hypot(h.x - pk.x, (h.y - 34) - pk.y) < 38) {
+      if (Math.hypot(h.x - pk.x, (h.y - 34 * profile.scale) - pk.y) < 38) {
         pk.active = false;
         pk.respawnTimer = 9.0;
         playSfx('pickup');
@@ -2324,7 +2327,7 @@ export function updateCombatSystems(dt) {
     if (sz.life <= 0) { state.smokeZones.splice(i, 1); continue; }
     state.heroes.forEach(h => {
       if (h.downed) return;
-      if (Math.hypot(h.x - sz.x, (h.y - 32) - sz.y) <= sz.r) {
+      if (Math.hypot(h.x - sz.x, (h.y - 32 * profile.scale) - sz.y) <= sz.r) {
         if (h.team === sz.team && h.cls === 'assassin' && h.smokeRevealTimer <= 0 && h.marked <= 0) {
           h.inSmokeInvis = true;
         } else if (h.team !== sz.team && h.spawnPrepTimer <= 0 && !isRollingDodging(h)) {
@@ -2357,7 +2360,7 @@ export function updateCombatSystems(dt) {
         }
         let refundedThisRift = false;
         state.heroes.forEach(en => {
-          if (en.team !== kr.team && !en.downed && en.spawnPrepTimer <= 0 && pointToSegmentDist(en.x, en.y - 34, kr.x1, kr.y1, kr.x2, kr.y2) <= 68) {
+          if (en.team !== kr.team && !en.downed && en.spawnPrepTimer <= 0 && pointToSegmentDist(en.x, en.y - 34 * profile.scale, kr.x1, kr.y1, kr.x2, kr.y2) <= 68) {
             if (isRollingDodging(en)) { applyDamage(en, owner, 72); return; }
             const shouldExec = (en.hp / en.maxHp) < 0.05 || ((en.hp - 72) / en.maxHp) < 0.05;
             if (shouldExec) {
@@ -2405,13 +2408,72 @@ export function updateCombatSystems(dt) {
           if (h.team === c.team) { if (h.hp < h.maxHp) applyHeal(h, 15, c.owner); }
           else {
             applyDamage(h, c.owner, 11, { color: '#c084fc' });
-            spawnParticles(h.x, h.y - 36, 4, '#a855f7', 50, 3, -65);
+            spawnParticles(h.x, h.y - 36 * profile.scale, 4, '#a855f7', 50, 3, -65);
           }
         }
       });
     }
   });
   state.healCircles = state.healCircles.filter(c => c.life > 0);
+
+  // v14 FARUM AZULA ("ĐẢO THIÊN KHÔNG"): 2 RANDOM CROSS-MAP RIDEABLE DRAGONS (DRAKE & SKY)!
+  // Spawns periodically like Farum sky lightning, flying L->R or R->L across random playable tiers so players can jump on & drop off!
+  if (!state.matchOver && map.id === 'farum') {
+    if (!state.skyDragons) state.skyDragons = [];
+    for (let i = state.skyDragons.length - 1; i >= 0; i--) {
+      const d = state.skyDragons[i];
+      d.prevX = d.x;
+      d.prevTopY = d.topY;
+      d.age = (d.age || 0) + dt;
+      d.x += d.vx * dt;
+      d.y = d.baseY + Math.sin(d.age * 1.45 + d.phase) * 10;
+      d.topY = d.y;
+      if ((d.dir > 0 && d.x > WORLD_W + 250) || (d.dir < 0 && d.x < -250)) {
+        state.skyDragons.splice(i, 1);
+      }
+    }
+
+    state.skyDragonTimer = (state.skyDragonTimer ?? 1.8) - dt;
+    if (state.skyDragonTimer <= 0 && state.skyDragons.length < 2) {
+      const hasDrake = state.skyDragons.some(d => d.species === 'drake');
+      const hasSky = state.skyDragons.some(d => d.species === 'sky');
+      const species = (!hasDrake && !hasSky)
+        ? (Math.random() < 0.5 ? 'drake' : 'sky')
+        : (!hasDrake ? 'drake' : 'sky');
+      const lanes = (map.farumDragonLanes && map.farumDragonLanes.length > 0)
+        ? map.farumDragonLanes
+        : [{ tier: 3, yMin: 275, yMax: 342 }, { tier: 2, yMin: 535, yMax: 586 }, { tier: 1, yMin: 906, yMax: 938 }];
+      const usedTiers = new Set(state.skyDragons.map(d => d.tier));
+      const freeLanes = lanes.filter(l => !usedTiers.has(l.tier));
+      const lane = (freeLanes.length > 0 ? freeLanes : lanes)[Math.floor(Math.random() * (freeLanes.length > 0 ? freeLanes.length : lanes.length))];
+      const dir = Math.random() < 0.5 ? 1 : -1;
+      const baseY = lane.yMin + Math.random() * (lane.yMax - lane.yMin);
+      const speed = species === 'sky' ? (228 + Math.random() * 44) : (200 + Math.random() * 38);
+      const startX = dir > 0 ? -195 : (WORLD_W + 195);
+      const halfW = (species === 'sky' ? 92 : 68) * profile.pet;
+      state.skyDragons.push({
+        id: nextSkyDragonId++,
+        species,
+        dir,
+        tier: lane.tier,
+        x: startX,
+        prevX: startX,
+        y: baseY,
+        baseY,
+        topY: baseY,
+        prevTopY: baseY,
+        vx: dir * speed,
+        halfW,
+        age: 0,
+        phase: Math.random() * Math.PI * 2,
+      });
+      playSfx('drake_breath');
+      spawnParticles(dir > 0 ? 40 : (WORLD_W - 40), baseY, 10, species === 'sky' ? '#fda4af' : '#fbbf24', 150, 3.6, -20);
+      state.skyDragonTimer = state.skyDragons.length < 2 ? (3.2 + Math.random() * 2.4) : (5.0 + Math.random() * 3.0);
+    }
+  } else if (state.skyDragons && state.skyDragons.length > 0) {
+    state.skyDragons = [];
+  }
 
   // v13 ENVIRONMENTAL MAP WEATHER & HAZARDS (Farum Azula Random Red-Gold Sky Lightning & Mountaintop Ice Bridge Random Snowstorm!)
   if (!state.matchOver && (map.id === 'farum' || map.id === 'mountaintop')) {
@@ -2493,12 +2555,12 @@ export function updateCombatSystems(dt) {
           if (didFreeze) {
             en.freeze = Math.max(en.freeze, 1.0);
             playSfx('freeze');
-            spawnParticles(en.x, en.y - 36, 10, '#bae6fd', 120, 3.8, 50);
+            spawnParticles(en.x, en.y - 36 * profile.scale, 10, '#bae6fd', 120, 3.8, 50);
           }
           if (bz.noDamage) {
             // Non-damaging environmental Ice Bridge blizzard: Slow + 25% Freeze ONLY (0 ST)!
-            if (didFreeze) addText(en.x, en.y - 88, 'ĐÓNG BĂNG', '#38bdf8', 12);
-            else if (!wasSlow) addText(en.x, en.y - 88, 'LÀM CHẬM', '#7dd3fc', 12);
+            if (didFreeze) addText(en.x, en.y - 88 * profile.scale, 'ĐÓNG BĂNG', '#38bdf8', 12);
+            else if (!wasSlow) addText(en.x, en.y - 88 * profile.scale, 'LÀM CHẬM', '#7dd3fc', 12);
           } else {
             applyDamage(en, bz.owner, tickDmg, {
               pierceShield: true,
@@ -2591,7 +2653,7 @@ export function updateCombatSystems(dt) {
       const tgt = state.heroes.find(h => h.id === p.targetId && !h.downed);
       if (tgt) {
         const dx = tgt.x - p.x;
-        const dy = (tgt.y - 36) - p.y;
+        const dy = (tgt.y - 36 * profile.scale) - p.y;
         const dist = Math.hypot(dx, dy) || 1;
         const spd = p.speed || (p.kind === 'soul_curse' ? 380 : 1420);
         p.vx = (dx / dist) * spd;
@@ -2635,7 +2697,7 @@ export function updateCombatSystems(dt) {
           if (tgt) p.homingTargetId = tgt.id;
         }
         if (!tgt) { state.projectiles.splice(i, 1); continue; }
-        const tx = tgt.x, ty = tgt.y - 34;
+        const tx = tgt.x, ty = tgt.y - 34 * profile.scale;
         const dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy) || 1;
         p.vx = (dx / d) * 1280;
         p.vy = (dy / d) * 1280;
@@ -2690,7 +2752,7 @@ export function updateCombatSystems(dt) {
       addShockwave({ x: p.x, y: p.y, r: 10, maxR: 96, color: '#f97316', life: 0.34, maxLife: 0.34 });
       spawnParticles(p.x, p.y, 20, '#f97316', 210, 4.8, 220);
       state.heroes.forEach(en => {
-        if (en.team !== p.team && !en.downed && en.spawnPrepTimer <= 0 && Math.hypot(en.x - p.x, (en.y - 34) - p.y) <= 102) {
+        if (en.team !== p.team && !en.downed && en.spawnPrepTimer <= 0 && Math.hypot(en.x - p.x, (en.y - 34 * profile.scale) - p.y) <= 102) {
           if (isRollingDodging(en)) { applyDamage(en, p.owner, p.dmg); return; }
           en.burn = 3.2; en.burnTick = 0.45; en.burnSource = p.owner;
           applyDamage(en, p.owner, p.dmg, { knockX: (en.x >= p.x ? 1 : -1) * 90, pierceShield: true, statusTag: 'THIÊU ĐỐT', color: '#fb923c' });
@@ -2724,7 +2786,7 @@ export function updateCombatSystems(dt) {
           addShockwave({ x: p.x, y: p.y, r: 10, maxR: 102, color: '#f97316', life: 0.34, maxLife: 0.34 });
           spawnParticles(p.x, p.y, 18, '#f97316', 210, 4.6, 220);
           state.heroes.forEach(o => {
-            if (o.team !== p.team && !o.downed && o.spawnPrepTimer <= 0 && Math.hypot(o.x - p.x, (o.y - 34) - p.y) <= 108) {
+            if (o.team !== p.team && !o.downed && o.spawnPrepTimer <= 0 && Math.hypot(o.x - p.x, (o.y - 34 * profile.scale) - p.y) <= 108) {
               if (isRollingDodging(o)) { applyDamage(o, p.owner, p.dmg); return; }
               o.burn = 3.2; o.burnTick = 0.45; o.burnSource = p.owner;
               applyDamage(o, p.owner, p.dmg, { knockX: (o.x >= p.x ? 1 : -1) * 90, pierceShield: true, statusTag: 'THIÊU ĐỐT', color: '#fb923c' });
@@ -2765,7 +2827,7 @@ export function updateCombatSystems(dt) {
         addShockwave({ x: p.x, y: p.y, r: 10, maxR: 96, color: '#f97316', life: 0.34, maxLife: 0.34 });
         spawnParticles(p.x, p.y, 20, '#f97316', 210, 4.8, 220);
         state.heroes.forEach(en => {
-          if (en.team !== p.team && !en.downed && en.spawnPrepTimer <= 0 && Math.hypot(en.x - p.x, (en.y - 34) - p.y) <= 102) {
+          if (en.team !== p.team && !en.downed && en.spawnPrepTimer <= 0 && Math.hypot(en.x - p.x, (en.y - 34 * profile.scale) - p.y) <= 102) {
             if (isRollingDodging(en)) { applyDamage(en, p.owner, p.dmg); return; }
             en.burn = 3.2; en.burnTick = 0.45; en.burnSource = p.owner;
             applyDamage(en, p.owner, p.dmg, { knockX: (en.x >= p.x ? 1 : -1) * 90, pierceShield: true, statusTag: 'THIÊU ĐỐT', color: '#fb923c' });
@@ -2780,7 +2842,7 @@ export function updateCombatSystems(dt) {
 
     if (p.kind === 'meteor') {
       for (const en of state.heroes) {
-        if (en.team !== p.team && !en.downed && en.spawnPrepTimer <= 0 && !p.hitIds.has(en.id) && Math.hypot(en.x - p.x, (en.y - 36) - p.y) < 42) {
+        if (en.team !== p.team && !en.downed && en.spawnPrepTimer <= 0 && !p.hitIds.has(en.id) && Math.hypot(en.x - p.x, (en.y - 36 * profile.scale) - p.y) < 42) {
           p.hitIds.add(en.id);
           if (isRollingDodging(en)) { applyDamage(en, p.owner, 44); continue; }
           en.burn = 3.2; en.burnTick = 0.45; en.burnSource = p.owner;
@@ -2796,7 +2858,7 @@ export function updateCombatSystems(dt) {
         addShockwave({ x: p.x, y: map.groundY - 6, r: 10, maxR: 98, color: '#f97316', life: 0.34, maxLife: 0.34 });
         spawnParticles(p.x, map.groundY - 8, 16, '#fb923c', 195, 4.6, 290);
         state.heroes.forEach(en => {
-          if (en.team !== p.team && !en.downed && en.spawnPrepTimer <= 0 && !p.hitIds.has(en.id) && Math.hypot(en.x - p.x, (en.y - 34) - map.groundY) < 104) {
+          if (en.team !== p.team && !en.downed && en.spawnPrepTimer <= 0 && !p.hitIds.has(en.id) && Math.hypot(en.x - p.x, (en.y - 34 * profile.scale) - map.groundY) < 104) {
             if (isRollingDodging(en)) { applyDamage(en, p.owner, 42); return; }
             en.burn = 3.2; en.burnTick = 0.45; en.burnSource = p.owner;
             applyDamage(en, p.owner, 42, { knockX: (en.x >= p.x ? 1 : -1) * 85, pierceShield: true, statusTag: 'THIÊU ĐỐT', color: '#fb923c' });
@@ -2806,7 +2868,7 @@ export function updateCombatSystems(dt) {
     }
 
     if (!remove && p.kind === 'bounce_heal' && p.target) {
-      const tx = p.target.x, ty = p.target.y - 36;
+      const tx = p.target.x, ty = p.target.y - 36 * profile.scale;
       const dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy) || 1;
       p.vx += (dx / d * 680 - p.vx) * Math.min(1, dt * 8);
       p.vy += (dy / d * 680 - p.vy) * Math.min(1, dt * 8);
@@ -2849,7 +2911,7 @@ export function updateCombatSystems(dt) {
           spawnParticles(p.x, p.y, 20, '#f97316', 210, 4.8, 220);
           damageSummon(sm, p.owner, p.dmg, api, Math.sign(p.vx || 1) * 90);
           state.heroes.forEach(o => {
-            if (o.team !== p.team && !o.downed && o.spawnPrepTimer <= 0 && Math.hypot(o.x - p.x, (o.y - 34) - p.y) <= 102) {
+            if (o.team !== p.team && !o.downed && o.spawnPrepTimer <= 0 && Math.hypot(o.x - p.x, (o.y - 34 * profile.scale) - p.y) <= 102) {
               if (isRollingDodging(o)) { applyDamage(o, p.owner, p.dmg); return; }
               o.burn = 3.2; o.burnTick = 0.45; o.burnSource = p.owner;
               applyDamage(o, p.owner, p.dmg, { knockX: (o.x >= p.x ? 1 : -1) * 90, pierceShield: true, statusTag: 'THIÊU ĐỐT', color: '#fb923c' });
@@ -2908,8 +2970,8 @@ export function updateCombatSystems(dt) {
             en.commandMark = 3.0;
             if (p.owner) en.commandMarkOwnerId = p.owner.id;
             playSfx('soul_curse');
-            addShockwave({ x: en.x, y: en.y - 34, r: 10, maxR: 68, color: p.color, life: 0.28, maxLife: 0.28 });
-            spawnParticles(en.x, en.y - 34, 16, p.color, 150, 4.0, -40);
+            addShockwave({ x: en.x, y: en.y - 34 * profile.scale, r: 10, maxR: 68, color: p.color, life: 0.28, maxLife: 0.28 });
+            spawnParticles(en.x, en.y - 34 * profile.scale, 16, p.color, 150, 4.0, -40);
           } else {
             applyDamage(en, p.owner, 12);
           }
@@ -3021,7 +3083,7 @@ export function updateCombatSystems(dt) {
           addShockwave({ x: p.x, y: p.y, r: 10, maxR: 96, color: '#f97316', life: 0.34, maxLife: 0.34 });
           spawnParticles(p.x, p.y, 20, '#f97316', 210, 4.8, 220);
           state.heroes.forEach(o => {
-            if (o.team !== p.team && !o.downed && o.spawnPrepTimer <= 0 && Math.hypot(o.x - p.x, (o.y - 34) - p.y) <= 102) {
+            if (o.team !== p.team && !o.downed && o.spawnPrepTimer <= 0 && Math.hypot(o.x - p.x, (o.y - 34 * profile.scale) - p.y) <= 102) {
               if (isRollingDodging(o)) { applyDamage(o, p.owner, p.dmg); return; }
               o.burn = 3.2; o.burnTick = 0.45; o.burnSource = p.owner;
               applyDamage(o, p.owner, p.dmg, { knockX: (o.x >= p.x ? 1 : -1) * 90, pierceShield: true, statusTag: 'THIÊU ĐỐT', color: '#fb923c' });
@@ -3048,7 +3110,7 @@ export function updateCombatSystems(dt) {
           if (shouldExecute) {
             playSfx('execute');
             if (state.myHero === p.owner) state.screenShake = 10;
-            addShockwave({ x: en.x, y: en.y - 36, r: 12, maxR: 120, color: '#f43f5e', life: 0.4, maxLife: 0.4 });
+            addShockwave({ x: en.x, y: en.y - 36 * profile.scale, r: 12, maxR: 120, color: '#f43f5e', life: 0.4, maxLife: 0.4 });
             addReviveBeam(en.x, en.y);
             applyDamage(en, p.owner, 9999, { isExecute: true, pierceShield: true, color: '#f43f5e' });
           } else {
@@ -3079,7 +3141,7 @@ export function updateCombatSystems(dt) {
           if (didFreeze) {
             en.freeze = 1.0;
             playSfx('freeze');
-            spawnParticles(en.x, en.y - 36, 14, '#bae6fd', 145, 4, 60);
+            spawnParticles(en.x, en.y - 36 * profile.scale, 14, '#bae6fd', 145, 4, 60);
           }
           applyDamage(en, p.owner, 24, {
             knockX: Math.sign(p.vx) * 35,

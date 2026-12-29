@@ -5,7 +5,7 @@
 // - Instant-death Environmental Hazards (Liurnia Abyss Void & Altus Volcanic Lava Caldera!)
 
 import {
-  WORLD_W, GRAVITY, HERO_HALF_W, HERO_STAND_H, HERO_CROUCH_H,
+  profile, WORLD_W, GRAVITY, HERO_HALF_W, HERO_STAND_H, HERO_CROUCH_H,
   HERO_HEAD_STAND, HERO_HEAD_CROUCH, HERO_HEAD_R,
 } from './constants.js';
 import { getMap, getPlatformYAt, getRideDragonState, isWindCurrentActive } from './maps.js';
@@ -27,7 +27,7 @@ export function rectHitPoint(r, x, y, pad = 0) {
 
 export function getHeadPos(h) {
   return {
-    x: h.x + h.facing * 2,
+    x: h.x + h.facing * 2 * profile.scale,
     y: h.y - (h.crouching ? HERO_HEAD_CROUCH : HERO_HEAD_STAND),
     r: HERO_HEAD_R,
   };
@@ -72,6 +72,15 @@ export function segmentIntersectsSlopedPlatform(x1, y1, x2, y2, p) {
   }
   if (Math.abs(dy) < 0.5) {
     return segmentIntersectsRect(x1, y1, x2, y2, { x: p.x1, y: p.y1, w: dx, h: th });
+  }
+  // Continuous decks share vertical end faces. Flatten the slope without
+  // rotating the ends away from the adjoining slabs or changing their depth.
+  if (p.continuous) {
+    const slope = dy / dx;
+    return segmentIntersectsRect(
+      x1, y1 - (x1 - p.x1) * slope, x2, y2 - (x2 - p.x1) * slope,
+      { x: p.x1, y: p.y1, w: dx, h: th },
+    );
   }
   const cos = dx / len;
   const sin = dy / len;
@@ -263,6 +272,46 @@ export function ejectFromSolidSlabs(x, y, heroH, mapId) {
   return { x: rx, y: clamp(ry, 120, map.groundY) };
 }
 
+const landingReach = p => p.continuous ? 0 : HERO_HALF_W * 0.6;
+
+// A straight drop needs real support under the feet, even when riding a dragon.
+// A ledge off to one side, the bottom of a pit and a low wedge are not landings.
+export function canDropThrough(h, map) {
+  const { x, y } = h;
+  const onDragon = !!h.ridingDragonId;
+  const minClear = onDragon ? 6 : 42;
+  const pit = map.lavaPit;
+  const ground = !map.hasBottomVoid && (!pit || x <= pit.x1 || x >= pit.x2);
+  let landing = ground ? map.groundY : Infinity;
+  let ceiling = -Infinity;
+  for (const p of map.platforms) {
+    const reach = landingReach(p);
+    if (x + reach < p.x1 || x - reach > p.x2) continue;
+    const surface = getPlatformYAt(p, clamp(x, p.x1, p.x2));
+    if (p.bottom && Math.abs(surface - y) < 1) return false;
+    if (surface > y + minClear) landing = Math.min(landing, surface);
+    else if (!p.oneWay && !onDragon) ceiling = Math.max(ceiling, getPlatformBottomY(p, surface));
+  }
+  // When riding a dragon on Đảo Thiên Không, also allow dropping onto another lower dragon or active wind column!
+  if (onDragon && map.id === 'farum') {
+    for (const d of (state.skyDragons || [])) {
+      if (`sky_${d.id}` !== h.ridingDragonId && Math.abs(x - d.x) <= (d.halfW || 78) + 12 && d.topY > y + 18) {
+        landing = Math.min(landing, d.topY);
+      }
+    }
+    if (!Number.isFinite(landing) && map.windCurrents) {
+      for (const wc of map.windCurrents) {
+        if (isWindCurrentActive(wc, state.time) >= 0.4 && Math.abs(x - wc.x) <= wc.w * 0.56 && y >= wc.topY - 60 && y <= wc.botY) {
+          return true;
+        }
+      }
+    }
+  }
+  if (!Number.isFinite(landing) || landing <= y + minClear || landing - ceiling < HERO_STAND_H) return false;
+  return !map.walls?.some(w => x + HERO_HALF_W > w.x && x - HERO_HALF_W < w.x + w.w
+    && y <= w.y && landing > w.y);
+}
+
 // Find exact floor Y directly underneath a point (used for dropped Hammer & pickups!)
 export function findSupportYBelow(x, y, mapId) {
   const map = getMap(mapId);
@@ -283,17 +332,55 @@ export function stepHeroPhysics(h, dt, mapId, heroes, onVanguardSlam, onJumpPad,
   const minX = map.bounds ? map.bounds.minX : 55;
   const maxX = map.bounds ? map.bounds.maxX : WORLD_W - 55;
 
+  if (h.onGround || h.onLadder) h.fallPastWind = false;
   const wasOnGround = h.onGround;
   const prevX = h.x;
   const prevY = h.y;
   const heroH = h.crouching ? HERO_CROUCH_H : HERO_STAND_H;
+  if (h.vy >= 0 || h.onLadder || h.leapActive || h.downed || h.swordDashTimer > 0) h.padLaunch = false;
 
-  // --- RIDEABLE BLUE WIND DRAGON CARRY (Đảo Thiên Không!) ---
+  // --- RIDEABLE DRAGONS CARRY (Both Farum Sky Dragons AND Summoner Dragons on Đảo Thiên Không!) ---
   let carriedDragon = null;
-  if (h.ridingDragonId && map.rideDragons && map.rideDragons.length > 0) {
+  if (h.ridingDragonId) {
     if (h.vy < -20 || h.dropThroughTimer > 0 || h.downed || h.leapActive || h.onLadder) {
       h.ridingDragonId = null;
-    } else {
+    } else if (typeof h.ridingDragonId === 'string' && h.ridingDragonId.startsWith('sky_')) {
+      const skyId = Number(h.ridingDragonId.slice(4));
+      const d = (state.skyDragons || []).find(dr => dr.id === skyId);
+      if (d && mapId === 'farum') {
+        const prevXDrg = d.prevX !== undefined ? d.prevX : d.x;
+        const prevTopY = d.prevTopY !== undefined ? d.prevTopY : d.topY;
+        const halfW = d.halfW || 78;
+        if (Math.abs(h.x - prevXDrg) <= halfW + 18 && Math.abs(h.y - prevTopY) <= 34) {
+          h.x = clamp(h.x + (d.x - prevXDrg), minX, maxX);
+          h.y = d.topY;
+          carriedDragon = { kind: 'sky', id: h.ridingDragonId, d };
+        } else {
+          h.ridingDragonId = null;
+        }
+      } else {
+        h.ridingDragonId = null;
+      }
+    } else if (typeof h.ridingDragonId === 'string' && h.ridingDragonId.startsWith('summon_')) {
+      const sid = Number(h.ridingDragonId.slice(7));
+      const sd = (state.summons || []).find(s => s.id === sid && s.kind === 'drake' && s.hp > 0 && !s.dying && !s.descending && !s.ascending);
+      if (sd && mapId === 'farum') {
+        const sc = sd.scale || 1.16;
+        const prevTopY = (sd.prevY !== undefined ? sd.prevY : sd.y) - 58 * sc;
+        const curTopY  = sd.y - 58 * sc;
+        const prevXDrg = sd.prevX !== undefined ? sd.prevX : sd.x;
+        const halfW    = (sd.team === 'blue' ? 66 : 54) * sc;
+        if (Math.abs(h.x - prevXDrg) <= halfW + 18 && Math.abs(h.y - prevTopY) <= 34) {
+          h.x = clamp(h.x + (sd.x - prevXDrg), minX, maxX);
+          h.y = curTopY;
+          carriedDragon = { kind: 'summon', id: h.ridingDragonId, topY: curTopY, halfW };
+        } else {
+          h.ridingDragonId = null;
+        }
+      } else {
+        h.ridingDragonId = null;
+      }
+    } else if (map.rideDragons && map.rideDragons.length > 0) {
       const drg = map.rideDragons.find(d => d.id === h.ridingDragonId);
       if (drg) {
         const prevDs = getRideDragonState(drg, Math.max(0, state.time - dt));
@@ -301,13 +388,15 @@ export function stepHeroPhysics(h, dt, mapId, heroes, onVanguardSlam, onJumpPad,
         if (Math.abs(h.x - prevDs.x) <= prevDs.halfW + 16 && Math.abs(h.y - prevDs.topY) <= 32) {
           h.x = clamp(h.x + (curDs.x - prevDs.x), minX, maxX);
           h.y = curDs.topY;
-          carriedDragon = { drg, curDs };
+          carriedDragon = { kind: 'map', drg, curDs };
         } else {
           h.ridingDragonId = null;
         }
       } else {
         h.ridingDragonId = null;
       }
+    } else {
+      h.ridingDragonId = null;
     }
   }
 
@@ -320,17 +409,22 @@ export function stepHeroPhysics(h, dt, mapId, heroes, onVanguardSlam, onJumpPad,
       h.x = clamp(h.x + h.vx * dt, minX, maxX);
       h.y += h.vy * dt;
       h.onGround = false;
-      // Smoothly pull toward ladder rail when actively climbing vertically
+      // Smoothly pull toward ladder rail when actively climbing vertically (signed climbPhase: + up, - down!)
       if (Math.abs(h.vy) > 10) {
         h.x += (lad.x - h.x) * Math.min(1, dt * 10);
-        h.climbPhase = (h.climbPhase || 0) + dt * 9;
+        h.climbPhase = (h.climbPhase || 0) + (h.vy < 0 ? 1 : -1) * dt * 10.5;
       }
       // Reached top hatch -> step neatly onto top floor!
-      if (h.y <= lad.topY + 2 && h.vy < 0) {
-        h.y = lad.topY;
-        h.vy = 0;
+      if (lad.landingY !== undefined && !h.vy && h.vx && Math.abs(h.y - lad.landingY) <= 24) {
+        h.y = lad.landingY;
         h.onGround = true;
         h.onLadder = false;
+      } else if (h.y <= lad.topY + 2 && h.vy < 0) {
+        h.y = lad.topY;
+        h.vy = 0;
+        // A ladder ending in open air has a last rung, not an invisible floor.
+        h.onGround = !lad.gripTop;
+        h.onLadder = !!lad.gripTop;
       } else if (h.y >= lad.botY && h.vy > 0) {
         h.y = lad.botY;
         h.vy = 0;
@@ -376,7 +470,8 @@ export function stepHeroPhysics(h, dt, mapId, heroes, onVanguardSlam, onJumpPad,
   let blockedX = false;
 
   for (const p of map.platforms) {
-    if (p.oneWay) continue;
+    // Raised battlements support jumps from below but stop a walk into the tower face.
+    if (p.oneWay && !(p.solidLip && wasOnGround)) continue;
     // Allow seamless drop-through (double-tap S) without snagging horizontally on the floor being dropped from!
     if (h.dropThroughTimer > 0 && Math.min(p.y1, p.y2) <= h.dropIgnoreY) continue;
     // Allow seamless ascent/descent onto & off Erdtree branching stairs without snagging on the landing edge
@@ -389,6 +484,21 @@ export function stepHeroPhysics(h, dt, mapId, heroes, onVanguardSlam, onJumpPad,
     const botY = getPlatformBottomY(p, surfY);
     const heroTop = h.y - heroH;
 
+    // A landing at a cliff may overlap a shoulder. Always allow moving away.
+    if ((prevX >= p.x2 && nextX > prevX) || (prevX <= p.x1 && nextX < prevX)) continue;
+
+    // Hold diagonal input against the outside of a jump shaft until the feet clear the tiles.
+    if (p.shaftEdge && h.vy < 0 && h.y > surfY && (p.shaftEdge === 'right'
+      ? prevX >= p.x2 && nextX < prevX : prevX <= p.x1 && nextX > prevX)) {
+      blockedX = true;
+      break;
+    }
+    // Slide up the outside of a ledge when steering early during a pad launch.
+    if (h.padLaunch && h.y > surfY && (prevX + HERO_HALF_W <= p.x1 || prevX - HERO_HALF_W >= p.x2)) {
+      blockedX = true;
+      break;
+    }
+
     // Never snag on a sloped ramp, chain, tree root, or steep roof that the hero is ALREADY walking on!
     const isSloped = Math.abs(p.y2 - p.y1) > 2;
     if (wasOnGround && prevX + HERO_HALF_W >= p.x1 - 8 && prevX - HERO_HALF_W <= p.x2 + 8) {
@@ -397,6 +507,8 @@ export function stepHeroPhysics(h, dt, mapId, heroes, onVanguardSlam, onJumpPad,
     }
 
     if (p.roof) {
+      // Never snag horizontally on a background pavilion roof eave while riding a dragon past it!
+      if (carriedDragon) continue;
       // Roof side-face / cornice:
       // - Jumping from OUTSIDE a roof corner high enough so head clears above eave (heroTop < surfY - 6) arcs smoothly onto the roof!
       // - Slamming too low directly into the roof cornice/attic stops cleanly!
@@ -405,6 +517,14 @@ export function stepHeroPhysics(h, dt, mapId, heroes, onVanguardSlam, onJumpPad,
         break;
       }
     } else {
+      // On steep steps the leading shoulder reaches the bridge before the feet.
+      // Only bypass that exact shared lip when already supported by its steps.
+      if (wasOnGround && !isSloped && prevY > surfY + 28 && heroTop < botY - 4 && map.platforms.some(r =>
+        r.steps && prevX >= r.x1 && prevX <= r.x2 && Math.abs(prevY - getPlatformYAt(r, prevX)) < 1 &&
+        ((r.x2 === p.x1 && r.y2 === p.y1) || (r.x1 === p.x2 && r.y1 === p.y2)))) continue;
+      // Always allow backing out of a narrowing space below a staircase.
+      if (p.steps && prevX >= p.x1 && prevX <= p.x2 && surfY < getPlatformYAt(p, prevX)
+        && prevY > getPlatformYAt(p, prevX) + 36) continue;
       // Solid floors, bridges, chains, tree roots & stone arches:
       // Allow seamless step-up onto sloped ramps/chains/roots (<= 34px), block walking/leaping straight into a thick solid slab face!
       if (h.y > surfY + (isSloped ? 36 : 28) && heroTop < botY - 4) {
@@ -443,11 +563,11 @@ export function stepHeroPhysics(h, dt, mapId, heroes, onVanguardSlam, onJumpPad,
 
   // 2. Vertical gravity, Swirling Wind Updraft Columns (natural wind-ladders!) & movement
   let inWindUpdraft = false;
-  if (!h.downed && !h.leapActive && !h.crouching && h.dropThroughTimer <= 0 && h.ultFloatTimer <= 0 && h.swordDashTimer <= 0 && map.windCurrents) {
+  if (!carriedDragon && !h.downed && !h.leapActive && !h.crouching && h.dropThroughTimer <= 0 && h.ultFloatTimer <= 0 && h.swordDashTimer <= 0 && !h.fallPastWind && map.windCurrents) {
     for (const wc of map.windCurrents) {
       const str = isWindCurrentActive(wc, state.time);
       if (str < 0.35) continue;
-      if (Math.abs(h.x - wc.x) <= wc.w * 0.56 && h.y >= wc.topY && h.y <= wc.botY + 14) {
+      if (Math.abs(h.x - wc.x) <= wc.w * 0.56 && h.y >= wc.topY && h.y <= wc.botY) {
         const targetVy = (wc.liftVel || -610) * Math.min(1, str + 0.15);
         h.vy += (targetVy - h.vy) * Math.min(1, dt * 8.5);
         h.onGround = false;
@@ -552,13 +672,16 @@ export function stepHeroPhysics(h, dt, mapId, heroes, onVanguardSlam, onJumpPad,
     // B. Normal platforms & ramps (skip `branchStair` when walking horizontally past its base so A/D NEVER gets sucked up accidentally!)
     if (!bestPlat) {
       for (const p of map.platforms) {
-        if (h.x + HERO_HALF_W * 0.6 < p.x1 || h.x - HERO_HALF_W * 0.6 > p.x2) continue;
+        // Sample a joined ramp at the feet, without extending the higher
+        // neighbouring slab over it by half a foot at each seam.
+        const reach = landingReach(p);
+        if (h.x + reach < p.x1 || h.x - reach > p.x2) continue;
 
         const prevSurfY = getPlatformYAt(p, clamp(prevX, p.x1, p.x2));
         const nextSurfY = getPlatformYAt(p, clamp(h.x, p.x1, p.x2));
 
         // Double-tap S drop-through: pass cleanly through the current tier while still catching any LOWER tier below!
-        if (h.dropThroughTimer > 0 && nextSurfY <= h.dropIgnoreY) continue;
+        if (!p.bottom && h.dropThroughTimer > 0 && nextSurfY <= h.dropIgnoreY) continue;
 
         if (p.branchStair) {
           const topY = Math.min(p.y1, p.y2);
@@ -591,19 +714,58 @@ export function stepHeroPhysics(h, dt, mapId, heroes, onVanguardSlam, onJumpPad,
       h.ridingDragonId = null;
     }
 
-    // C. RIDEABLE BLUE WIND DRAGONS ON ĐẢO THIÊN KHÔNG (Land & ride seamlessly on their dorsal spine!)
-    if (!bestPlat && map.rideDragons && map.rideDragons.length > 0 && h.vy >= 0) {
+    // C. RIDEABLE CROSS-MAP FARUM DRAGONS (DRAKE & SKY) + SUMMONER DRAGONS ON ĐẢO THIÊN KHÔNG!
+    if (!bestPlat && mapId === 'farum' && state.skyDragons && state.skyDragons.length > 0 && h.vy >= 0) {
+      for (const d of state.skyDragons) {
+        if (h.dropThroughTimer > 0 && d.topY <= h.dropIgnoreY) continue;
+        const halfW = d.halfW || 78;
+        if (Math.abs(h.x - d.x) <= halfW + 8) {
+          const tag = `sky_${d.id}`;
+          const ridingThis = carriedDragon && carriedDragon.kind === 'sky' && carriedDragon.id === tag;
+          const landedOnBack = prevY <= d.topY + 28 && h.y >= d.topY - 6;
+          if (ridingThis || landedOnBack) {
+            h.y = d.topY;
+            h.vy = 0;
+            h.onGround = true;
+            h.ridingDragonId = tag;
+            break;
+          }
+        }
+      }
+    }
+    if (!bestPlat && !h.onGround && map.rideDragons && map.rideDragons.length > 0 && h.vy >= 0) {
       for (const drg of map.rideDragons) {
         const ds = getRideDragonState(drg, state.time);
         if (h.dropThroughTimer > 0 && ds.topY <= h.dropIgnoreY) continue;
         if (Math.abs(h.x - ds.x) <= ds.halfW + 6) {
-          const ridingThis = carriedDragon && carriedDragon.drg === drg;
+          const ridingThis = carriedDragon && carriedDragon.kind === 'map' && carriedDragon.drg === drg;
           const landedOnBack = prevY <= ds.topY + 26 && h.y >= ds.topY - 6;
           if (ridingThis || landedOnBack) {
             h.y = ds.topY;
             h.vy = 0;
             h.onGround = true;
             h.ridingDragonId = drg.id;
+            break;
+          }
+        }
+      }
+    }
+    if (!bestPlat && !h.onGround && mapId === 'farum' && state.summons && state.summons.length > 0 && h.vy >= 0) {
+      for (const sd of state.summons) {
+        if (sd.kind !== 'drake' || sd.hp <= 0 || sd.dying || sd.descending || sd.ascending) continue;
+        const sc = sd.scale || 1.16;
+        const topY = sd.y - 58 * sc;
+        const halfW = (sd.team === 'blue' ? 66 : 54) * sc;
+        if (h.dropThroughTimer > 0 && topY <= h.dropIgnoreY) continue;
+        if (Math.abs(h.x - sd.x) <= halfW + 8) {
+          const tag = `summon_${sd.id}`;
+          const ridingThis = carriedDragon && carriedDragon.kind === 'summon' && carriedDragon.id === tag;
+          const landedOnBack = prevY <= topY + 28 && h.y >= topY - 6;
+          if (ridingThis || landedOnBack) {
+            h.y = topY;
+            h.vy = 0;
+            h.onGround = true;
+            h.ridingDragonId = tag;
             break;
           }
         }
@@ -616,17 +778,17 @@ export function stepHeroPhysics(h, dt, mapId, heroes, onVanguardSlam, onJumpPad,
   }
 
   // 6. BOTTOM FLOOR vs ENVIRONMENTAL INSTANT-DEATH HAZARDS (Liurnia Abyss & Altus Lava Caldera!)
-  if (map.hasBottomVoid) {
-    if (h.y >= map.groundY) {
-      if (onHazardDeath) onHazardDeath(h, 'abyss');
-      return;
-    }
-  } else if (map.lavaPit && h.x > map.lavaPit.x1 + 8 && h.x < map.lavaPit.x2 - 8) {
-    if (h.y >= map.lavaPit.deathY) {
-      if (onHazardDeath) onHazardDeath(h, 'lava');
-      return;
-    }
-  } else if (h.y >= map.groundY) {
+  // Test lava first. The old invisible fallback floor is below the two
+  // painted ledges and must never be used as a landing or revival spot.
+  if (map.lavaPit && h.x > map.lavaPit.x1 && h.x < map.lavaPit.x2 && h.y >= map.lavaPit.deathY) {
+    if (onHazardDeath) onHazardDeath(h, 'lava');
+    return;
+  }
+  if (map.hasBottomVoid && h.y >= map.groundY) {
+    if (onHazardDeath) onHazardDeath(h, 'abyss');
+    return;
+  }
+  if (!map.hasBottomVoid && h.y >= map.groundY) {
     h.y = map.groundY;
     h.vy = 0;
     h.onGround = true;
@@ -639,7 +801,9 @@ export function stepHeroPhysics(h, dt, mapId, heroes, onVanguardSlam, onJumpPad,
   // 7. Wind-Rune Jump Pads (Village)
   if (h.onGround && h.spawnPrepTimer <= 0 && map.jumpPads) {
     for (const jp of map.jumpPads) {
-      if (Math.abs(h.x - jp.x) < 36 && Math.abs(h.y - jp.y) < 14) {
+      if (Math.abs(h.x - jp.x) < (jp.halfW ?? 36) && Math.abs(h.y - jp.y) < 14) {
+        h.padLaunch = true;
+        h.vx = 0;
         h.vy = jp.vy;
         h.onGround = false;
         if (onJumpPad) onJumpPad(jp, h);

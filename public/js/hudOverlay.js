@@ -1,10 +1,10 @@
-// v8 Crisp Clutter-Free 2D HUD Overlay (Projected 1:1 Over Painted 2400x1350 SFH Maps)
+// v8 Crisp Clutter-Free 2D HUD Overlay (Projected 1:1 Over Painted 4050x1350 SFH Maps)
 // - Clean visual targeting reticles (Spear Hold-R 540px range, Sword R horizontal vortex, Hammer R lock, Cleric R lock, Archer sightline)
 // - Overhead HP bars, Names, Charge/Reload/Stealth bars, Allowed Status Indicators & Floating Numbers/Statuses ONLY
-// - Exact 2400x1350 Mini-map with Platforms, Ladders, Lava Pit, Abyss Void, Dropped Hammers & Heroes!
+// - Exact 4050x1350 Mini-map with Platforms, Ladders, Lava Pit, Abyss Void, Dropped Hammers & Heroes!
 
 import {
-  WORLD_W, WORLD_H, INK, CLASSES,
+  profile, WORLD_W, WORLD_H, INK, CLASSES,
   HERO_SHOULDER_STAND, HERO_SHOULDER_CROUCH,
 } from './constants.js';
 import { getMap, getRideDragonState, isWindCurrentActive } from './maps.js';
@@ -30,8 +30,8 @@ function getBakedMiniMap(map, mw, mh) {
   g.lineWidth = 1.5;
   g.beginPath(); g.roundRect(0.75, 0.75, mw - 1.5, mh - 1.5, 9); g.fill(); g.stroke();
 
-  const gRowY = (map.groundY / WORLD_H) * mh;
-  if (map.hasBottomVoid) {
+  const gRowY = ((map.lavaPit?.deathY ?? map.groundY) / WORLD_H) * mh;
+  if (map.hasBottomVoid && !map.lavaPit) {
     g.fillStyle = 'rgba(99, 102, 241, 0.42)';
     g.fillRect(2, gRowY - 2, mw - 4, mh - gRowY);
   } else if (map.lavaPit) {
@@ -111,7 +111,7 @@ export function renderHudOverlay(ctx, engine) {
 
       const locked = findVanguardUltTarget(myHero, mouse.wx, mouse.wy, range);
       const endPt = locked
-        ? engine.world2DToScreen(locked.x, locked.y - 36)
+        ? engine.world2DToScreen(locked.x, locked.y - 36 * profile.scale)
         : engine.world2DToScreen(myHero.x + Math.cos(myHero.aimAngle) * range, sy + Math.sin(myHero.aimAngle) * range);
 
       ctx.save();
@@ -170,7 +170,7 @@ export function renderHudOverlay(ctx, engine) {
     if (myHero.cls === 'cleric') {
       const tgt = findClericCursorTarget(myHero, mouse.wx, mouse.wy);
       if (tgt) {
-        const tp = engine.world2DToScreen(tgt.x, tgt.y - 36);
+        const tp = engine.world2DToScreen(tgt.x, tgt.y - 36 * profile.scale);
         ctx.save();
         ctx.strokeStyle = myHero.cdR <= 0 ? '#facc15' : '#94a3b8'; ctx.lineWidth = 2.4; ctx.setLineDash([6, 4]);
         ctx.beginPath(); ctx.arc(tp.x, tp.y, 26 + Math.sin(state.time * 8) * 3, 0, Math.PI * 2); ctx.stroke();
@@ -202,7 +202,7 @@ export function renderHudOverlay(ctx, engine) {
       ctx.beginPath(); ctx.arc(c.x, c.y, rPx, 0, Math.PI * 2); ctx.stroke();
       const lockEn = findAssassinShadowTarget(myHero, mouse.wx, mouse.wy);
       if (lockEn) {
-        const lp = engine.world2DToScreen(lockEn.x, lockEn.y - 36);
+        const lp = engine.world2DToScreen(lockEn.x, lockEn.y - 36 * profile.scale);
         ctx.strokeStyle = '#a855f7'; ctx.lineWidth = 3.2; ctx.setLineDash([]);
         ctx.beginPath(); ctx.arc(lp.x, lp.y, 26 + Math.sin(state.time * 12) * 3, 0, Math.PI * 2); ctx.stroke();
       }
@@ -229,7 +229,7 @@ export function renderHudOverlay(ctx, engine) {
       ctx.beginPath(); ctx.arc(c.x, c.y, rPx, 0, Math.PI * 2); ctx.stroke();
       const lockEn = findSummonerSoulTarget(myHero, mouse.wx, mouse.wy);
       if (lockEn) {
-        const lp = engine.world2DToScreen(lockEn.x, lockEn.y - 36);
+        const lp = engine.world2DToScreen(lockEn.x, lockEn.y - 36 * profile.scale);
         ctx.strokeStyle = '#c084fc'; ctx.lineWidth = 3.2; ctx.setLineDash([]);
         ctx.beginPath(); ctx.arc(lp.x, lp.y, 26 + Math.sin(state.time * 12) * 3, 0, Math.PI * 2); ctx.stroke();
       }
@@ -244,7 +244,7 @@ export function renderHudOverlay(ctx, engine) {
       // v10 Cleric Rescue Beacon: Show downed timer over nearest safe ledge so Cleric can target & rescue fallen ally!
       if (!isEnemy && !h.isUndeadClone) {
         const safe = findNearestSafePlatformSpot(h.x, h.y, state.activeMapId);
-        const dp = engine.world2DToScreen(safe.x, safe.y - 36);
+        const dp = engine.world2DToScreen(safe.x, safe.y - 36 * profile.scale);
         ctx.save();
         ctx.strokeStyle = '#facc15'; ctx.lineWidth = 2.4; ctx.setLineDash([5, 4]);
         ctx.beginPath(); ctx.arc(dp.x, dp.y, 18 + Math.sin(state.time * 9) * 2.5, 0, Math.PI * 2); ctx.stroke();
@@ -259,12 +259,12 @@ export function renderHudOverlay(ctx, engine) {
     if (h.cls === 'archer' && h.stealthMode !== 'none' && isEnemy && h.marked <= 0) return;
     if (h.cls === 'assassin' && h.inSmokeInvis && isEnemy && h.marked <= 0) return;
 
-    const headScr = engine.world2DToScreen(h.x, h.y - 76);
+    const headScr = engine.world2DToScreen(h.x, h.y - (h.crouching ? profile.crouch : profile.height) - 26);
     const sx = headScr.x, sy = headScr.y;
     if (sx < -70 || sx > VW + 70 || sy < -70 || sy > VH + 70) return;
 
     if (h.downed) {
-      const dp = engine.world2DToScreen(h.x, h.y - 34);
+      const dp = engine.world2DToScreen(h.x, h.y - 34 * profile.scale);
       ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center'; ctx.strokeStyle = INK; ctx.lineWidth = 3;
       const msg = `${h.downedTimer.toFixed(1)}s`;
       ctx.strokeText(msg, dp.x, dp.y);
@@ -278,7 +278,7 @@ export function renderHudOverlay(ctx, engine) {
     );
 
     // HP Bar (Crisp dark frame + segmented fill; Undead Clones get purple-tinted bar + remaining timer!)
-    const bw = 50;
+    const bw = 50 * Math.sqrt(profile.scale);
     ctx.fillStyle = 'rgba(0,0,0,0.78)'; ctx.fillRect(sx - bw / 2, sy, bw, 6.5);
     ctx.fillStyle = showExec ? '#f43f5e' : (h.isUndeadClone ? '#c084fc' : (h.team === 'blue' ? '#38bdf8' : '#ef4444'));
     ctx.fillRect(sx - bw / 2 + 1, sy + 1, (bw - 2) * clamp(h.hp / h.maxHp, 0, 1), 4.5);
@@ -388,9 +388,9 @@ export function renderHudOverlay(ctx, engine) {
     ctx.restore();
   }
 
-  // 5. Exact 2400x1350 (16:9) Pre-Baked Tactical Mini-map — TOP-RIGHT CORNER (1 drawImage + moving dots!)
+  // 5. Exact 4050x1350 Pre-Baked Tactical Mini-map — TOP-RIGHT CORNER (1 drawImage + moving dots!)
   const map = getMap(state.activeMapId);
-  const mw = 196, mh = 110, mx = VW - mw - 12, my = 44;
+  const mw = 243, mh = 81, mx = VW - mw - 12, my = 44;
   ctx.save();
   ctx.drawImage(getBakedMiniMap(map, mw, mh), mx, my);
 
@@ -410,7 +410,18 @@ export function renderHudOverlay(ctx, engine) {
     });
   }
 
-  // Rideable Blue Wind Dragons on Đảo Thiên Không!
+  // Rideable Cross-Map Dragons (Drake & Sky) on Đảo Thiên Không!
+  if (map.id === 'farum' && state.skyDragons && state.skyDragons.length > 0) {
+    state.skyDragons.forEach(d => {
+      const dx = mx + clamp(d.x / WORLD_W, 0.02, 0.98) * mw;
+      const dy = my + clamp(d.topY / WORLD_H, 0.05, 0.95) * mh;
+      const isSky = d.species === 'sky';
+      ctx.fillStyle = isSky ? '#fb7185' : '#fbbf24';
+      ctx.fillRect(dx - 6, dy - 2.2, 12, 4.4);
+      ctx.fillStyle = isSky ? '#ffe4e6' : '#fef9c3';
+      ctx.fillRect(dx + (d.dir || 1) * 3 - 2, dy - 1.1, 4, 2.2);
+    });
+  }
   if (map.rideDragons && map.rideDragons.length > 0) {
     map.rideDragons.forEach(drg => {
       const ds = getRideDragonState(drg, state.time);
@@ -456,6 +467,38 @@ export function renderHudOverlay(ctx, engine) {
     ctx.beginPath(); ctx.arc(mx + (h.x / WORLD_W) * mw, my + (h.y / WORLD_H) * mh, h === myHero ? 3.8 : 2.8, 0, Math.PI * 2); ctx.fill();
   });
   ctx.restore();
+
+  // 5b. Subtle Off-Screen Edge Entry Telegraph for Approaching Farum Cross-Map Dragons (like Farum sky lightning!)
+  if (map.id === 'farum' && state.skyDragons && state.skyDragons.length > 0) {
+    state.skyDragons.forEach(d => {
+      const scr = engine.world2DToScreen(d.x, d.topY);
+      const approachingFromLeft = d.dir > 0 && scr.x < 12;
+      const approachingFromRight = d.dir < 0 && scr.x > VW - 12;
+      if (!approachingFromLeft && !approachingFromRight) return;
+      const isSky = d.species === 'sky';
+      const ex = approachingFromLeft ? 22 : (VW - 22);
+      const ey = clamp(scr.y, 76, VH - 76);
+      const pulse = 0.55 + 0.35 * Math.sin(state.time * 12 + (d.phase || 0));
+      const dir = approachingFromLeft ? 1 : -1;
+      ctx.save();
+      ctx.globalAlpha = pulse;
+      ctx.strokeStyle = isSky ? '#fda4af' : '#fde047';
+      ctx.lineWidth = 3;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(ex - dir * 8, ey - 10);
+      ctx.lineTo(ex + dir * 7, ey);
+      ctx.lineTo(ex - dir * 8, ey + 10);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(ex - dir * 16, ey - 7);
+      ctx.lineTo(ex - dir * 4, ey);
+      ctx.lineTo(ex - dir * 16, ey + 7);
+      ctx.stroke();
+      ctx.restore();
+    });
+  }
 
   // 6. SFH Crosshair at Mouse
   ctx.save();

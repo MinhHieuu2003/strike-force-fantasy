@@ -1,0 +1,112 @@
+﻿{
+    "hero":  "summoner_red",
+    "format":  "sfh_cutout_rig_v5",
+    "renderScale":  0.092,
+    "isDress":  true,
+    "legsBehindTorso":  true,
+    "armHandDist":  22.45,
+    "armIK":  {
+                  "upperLen":  11.248,
+                  "lowerLen":  11.298,
+                  "upperNeutralAng":  1.6363,
+                  "lowerNeutralAng":  1.4565,
+                  "backLen":  17.215,
+                  "backNeutralAng":  1.3881,
+                  "gripColor":  "#fde2d2",
+                  "backGripColor":  "#fde2d2"
+              },
+    "slots":  {
+                  "head":  "head.png",
+                  "cape_cloth":  "cape_cloth.png",
+                  "arm_f":  "arm_f.png",
+                  "arm_f_upper":  "arm_f_upper.png",
+                  "arm_f_lower":  "arm_f_lower.png",
+                  "arm_b":  "arm_b.png",
+                  "leg_f":  "leg_f.png",
+                  "leg_b":  "leg_b.png",
+                  "torso":  "torso.png"
+              },
+    "rig":  {
+                "head":  {
+                             "file":  "head.png",
+                             "w":  307,
+                             "h":  314,
+                             "pivotX":  0.5049,
+                             "pivotY":  0.8344,
+                             "attachX":  -0.18,
+                             "attachY":  -56.12
+                         },
+                "cape_cloth":  {
+                                   "file":  "cape_cloth.png",
+                                   "w":  336,
+                                   "h":  713,
+                                   "pivotX":  0.8393,
+                                   "pivotY":  0.2132,
+                                   "attachX":  -7.91,
+                                   "attachY":  -55.2
+                               },
+                "arm_f":  {
+                              "file":  "arm_f.png",
+                              "w":  112,
+                              "h":  372,
+                              "pivotX":  0.4464,
+                              "pivotY":  0.172,
+                              "attachX":  -7.54,
+                              "attachY":  -49.31
+                          },
+                "arm_f_upper":  {
+                                    "file":  "arm_f_upper.png",
+                                    "w":  106,
+                                    "h":  225,
+                                    "pivotX":  0.4528,
+                                    "pivotY":  0.2933,
+                                    "attachX":  -7.54,
+                                    "attachY":  -49.31
+                                },
+                "arm_f_lower":  {
+                                    "file":  "arm_f_lower.png",
+                                    "w":  97,
+                                    "h":  220,
+                                    "pivotX":  0.433,
+                                    "pivotY":  0.1636,
+                                    "attachX":  -8.28,
+                                    "attachY":  -38.09
+                                },
+                "arm_b":  {
+                              "file":  "arm_b.png",
+                              "w":  99,
+                              "h":  274,
+                              "pivotX":  0.2626,
+                              "pivotY":  0.1387,
+                              "attachX":  7.73,
+                              "attachY":  -43.24
+                          },
+                "leg_f":  {
+                              "file":  "leg_f.png",
+                              "w":  139,
+                              "h":  194,
+                              "pivotX":  0.4604,
+                              "pivotY":  0.2165,
+                              "attachX":  -4.78,
+                              "attachY":  -11.96
+                          },
+                "leg_b":  {
+                              "file":  "leg_b.png",
+                              "w":  156,
+                              "h":  184,
+                              "pivotX":  0.3462,
+                              "pivotY":  0.2174,
+                              "attachX":  4.05,
+                              "attachY":  -11.96
+                          },
+                "torso":  {
+                              "file":  "torso.png",
+                              "w":  346,
+                              "h":  539,
+                              "pivotX":  0.474,
+                              "pivotY":  0.6085,
+                              "attachX":  0,
+                              "attachY":  -28.7
+                          }
+            }
+}

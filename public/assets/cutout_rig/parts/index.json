@@ -1,0 +1,16 @@
+﻿{
+    "available":  [
+                      "archer_blue",
+                      "archer_red",
+                      "assassin_blue",
+                      "assassin_red",
+                      "cleric_blue",
+                      "cleric_red",
+                      "mage_blue",
+                      "mage_red",
+                      "summoner_blue",
+                      "summoner_red",
+                      "vanguard_blue",
+                      "vanguard_red"
+                  ]
+}

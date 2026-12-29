@@ -1,16 +1,18 @@
 // v8 HiDPI 2D Painted Map, Living Atmosphere & Additive Combat VFX Renderer
-// - Renders exact 1:1 high-res painted SFH maps from public/assets/maps/*.jpg onto 2400x1350 world space
+// - Renders exact 1:1 high-res painted SFH maps from public/assets/maps/*.jpg onto 4050x1350 world space
 // - Pre-baked radial glow sprites (ZERO shadowBlur lag, locked 60/144 FPS!)
 // - Living environmental overlays: flickering torches/lanterns, fireflies, sunbeams, abyss mist, glowing lava & rising embers
 // - Rich 2D combat VFX: blazing fireballs w/ flame tails, spinning ice crystal orbs, blizzard clouds & snow,
 //   dark thunder clouds & thick jagged lightning, purple potion bottles w/ AoE splash, spinning thrown hammer & ground hammer pickup!
 
-import { WORLD_W, WORLD_H, INK } from './constants.js';
+import { profile, WORLD_W, WORLD_H, INK } from './constants.js';
 import { getMap, getPlatformYAt, getRideDragonState, isWindCurrentActive } from './maps.js';
+import { bakeMapScenery, drawMapTraps, drawChimneySmoke, drawRodStrike } from './mapScenery.js';
 import { state } from './state.js';
 import { clamp } from './physics.js';
 import { perf } from './perf.js';
-import { preloadVfxAssets, getVfx } from './assets2d.js';
+import { preloadVfxAssets, getVfx, getCreatureSheet, drawSheetFrame } from './assets2d.js';
+import { preloadWeaponAssets, preloadStep1BaseSprites, preloadCutoutRigs, preloadBlenderRigs } from './rigAssets2d.js';
 import { drawHero2D } from './characters2d.js';
 import { drawSummon2D } from './summons.js';
 
@@ -54,7 +56,7 @@ function createCloudPuffSprite(topCol, midCol, botCol, size = 128) {
 }
 
 // Pre-bake hand-inked cel-shaded golden leaf sprites for Erdtree falling-leaf VFX (zero per-frame path/shadow overhead!)
-function createGoldenLeafSprite(fillCol, shadeCol, size = 28) {
+function createLeafSprite(fillCol, shadeCol, size = 28) {
   const c = document.createElement('canvas');
   c.width = c.height = size;
   const g = c.getContext('2d');
@@ -102,9 +104,14 @@ export class Arena2DEngine {
     this.ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
     this.dpr = 1;
     this.mapImages = new Map();
+    this.mapScenery = new Map();
     this.bakedMaps = new Map(); // Pre-decoded GPU-ready offscreen surfaces for cropped viewport blitting!
     this.activeMapId = 'village';
     preloadVfxAssets();
+    preloadWeaponAssets();
+    preloadCutoutRigs();
+    preloadBlenderRigs();
+    preloadStep1BaseSprites();
 
     // Camera state & viewport frustum culling bounds (updated once per frame)
     this.camX = WORLD_W * 0.5;
@@ -139,10 +146,14 @@ export class Arena2DEngine {
     };
 
     // Pre-baked hand-inked golden leaf sprites (Erdtree ancient canopy falling leaves!)
+    this.greenLeaves = [
+      createLeafSprite('#b8e866', '#448d38'),
+      createLeafSprite('#81cf4f', '#216333'),
+    ];
     this.goldenLeaves = [
-      createGoldenLeafSprite('#fef08a', '#facc15'),
-      createGoldenLeafSprite('#fde047', '#eab308'),
-      createGoldenLeafSprite('#fbbf24', '#d97706'),
+      createLeafSprite('#fef08a', '#facc15'),
+      createLeafSprite('#fde047', '#eab308'),
+      createLeafSprite('#fbbf24', '#d97706'),
     ];
 
     // Deterministic ambient particle seeds per biome (zero per-frame allocations!)
@@ -161,6 +172,7 @@ export class Arena2DEngine {
   preloadMapImage(id) {
     if (this.mapImages.has(id)) return;
     const map = getMap(id);
+    this.mapScenery.set(id, bakeMapScenery(map));
     const img = new Image();
     img.decoding = 'async';
     img.onload = () => {
@@ -202,8 +214,8 @@ export class Arena2DEngine {
     const { myHero, mouse, VW, VH } = state;
     const coverScale = Math.max(VW / WORLD_W, VH / WORLD_H);
     const isArcherStealth = myHero && myHero.cls === 'archer' && myHero.stealthMode !== 'none';
-    // Normal zoom shows ~72% of arena width for crisp character scale; Archer stealth zooms out to full wide view!
-    const targetZoom = coverScale * (isArcherStealth ? 1.02 : 1.24);
+    // Keep the character scale stable and zoom out while the archer is hidden.
+    const targetZoom = coverScale * (isArcherStealth ? 1.02 * profile.zoom / 1.24 : profile.zoom);
     const damp = 1 - Math.exp(-6.5 * dt);
     this.zoom += (targetZoom - this.zoom) * damp;
 
@@ -211,7 +223,7 @@ export class Arena2DEngine {
       const lookOffX = ((mouse.sx / Math.max(1, VW)) - 0.5) * 210;
       const lookOffY = ((mouse.sy / Math.max(1, VH)) - 0.5) * 115;
       const tx = myHero.x + lookOffX;
-      const ty = myHero.y - 52 + lookOffY;
+      const ty = myHero.y - 52 * profile.scale + lookOffY;
       const follow = 1 - Math.exp(-8.5 * dt);
       this.camX += (tx - this.camX) * follow;
       this.camY += (ty - this.camY) * follow;
@@ -285,7 +297,7 @@ export class Arena2DEngine {
     this._vMaxY = Math.min(WORLD_H, this.camY + halfVisH);
 
     // =========================================================================
-    // LAYER 1: CROPPED VIEWPORT BLIT OF HIGH-RES PAINTED MAP (Exact 2400x1350 1:1!)
+    // LAYER 1: CROPPED VIEWPORT BLIT OF HIGH-RES PAINTED MAP (Exact 4050x1350 1:1!)
     // =========================================================================
     const bmp = this.bakedMaps.get(map.id);
     const img = bmp || this.mapImages.get(map.id);
@@ -302,10 +314,14 @@ export class Arena2DEngine {
       ctx.fillRect(this._vMinX, this._vMinY, this._vMaxX - this._vMinX, this._vMaxY - this._vMinY);
     }
 
+    for (const part of this.mapScenery.get(map.id)) {
+      ctx.drawImage(part.canvas, part.x, part.y);
+    }
     // Swirling Wind Updraft Columns (natural wind-ladders), Rideable Blue Wind Dragons & Jump Pads!
     this.drawWindCurrents(ctx, map, time);
     this.drawRideDragons(ctx, map, time);
     this.drawMapInteractiveProps(ctx, map, time);
+    drawMapTraps(ctx, map, time);
 
     // =========================================================================
     // LAYER 2: LIVING ENVIRONMENTAL ATMOSPHERE OVERLAYS (Lights, Mist, Lava, Sunbeams!)
@@ -340,10 +356,12 @@ export class Arena2DEngine {
     for (let i = 0; i < sums.length; i++) {
       const s = sums[i];
       if (!this.isInView(s.x, s.y - 30, s.kind === 'drake' ? 560 : 140)) continue;
+      // Sort drakes behind their dorsal saddle so heroes riding on a Summoner Dragon render cleanly ON TOP!
+      const sortY = s.kind === 'drake' ? (s.y - 82 * (s.scale || 1.28)) : s.y;
       if (dCount < drawables.length) {
-        drawables[dCount].y = s.y; drawables[dCount].kind = 1; drawables[dCount].obj = s;
+        drawables[dCount].y = sortY; drawables[dCount].kind = 1; drawables[dCount].obj = s;
       } else {
-        drawables.push({ y: s.y, kind: 1, obj: s });
+        drawables.push({ y: sortY, kind: 1, obj: s });
       }
       dCount++;
     }
@@ -437,57 +455,148 @@ export class Arena2DEngine {
     ctx.restore();
   }
 
-  // Animated 4-Frame Flapping Rideable Wind Dragon (the blue) on Đảo Thiên Không!
+  // Authentic Multi-Frame Flapping Cross-Map Rideable Dragons (Drake 9f + Sky Dragon 20f) on Đảo Thiên Không!
   drawRideDragons(ctx, map, time) {
-    if (!map.rideDragons || map.rideDragons.length === 0) return;
-    const frameIdx = Math.floor(time * 6.5) % 4;
-    const drgTex = getVfx(`sky_dragon_${frameIdx}`) || getVfx('sky_dragon_0');
+    const dynList = (map.id === 'farum' && state.skyDragons && state.skyDragons.length > 0) ? state.skyDragons : [];
+    const legacyList = (map.rideDragons && map.rideDragons.length > 0) ? map.rideDragons : [];
+    if (dynList.length === 0 && legacyList.length === 0) return;
 
-    for (const drg of map.rideDragons) {
-      const ds = getRideDragonState(drg, time);
-      if (!this.isInView(ds.x, ds.y, 200)) continue;
+    for (const d of dynList) {
+      const isSky = d.species === 'sky';
+      const family = isSky ? 'sky_dragon' : 'drake';
+      const sheetKey = isSky ? 'sky_dragon_red_sheet' : 'drake_orig_sheet';
+      const sheet = getCreatureSheet(family, sheetKey);
+      const auraGlow = isSky ? this.glows?.orange : this.glows?.amber;
+      const wispCol = isSky ? 'rgba(253, 186, 116, 0.56)' : 'rgba(254, 240, 138, 0.52)';
+
+      // Subtle storm-wind entry cue at map border right as a dragon swoops in!
+      if ((d.dir > 0 && d.x < 120) || (d.dir < 0 && d.x > WORLD_W - 120)) {
+        const edgeX = d.dir > 0 ? 52 : (WORLD_W - 52);
+        if (this.isInView(edgeX, d.topY, 160)) {
+          const pulse = 0.45 + 0.35 * Math.sin(time * 12);
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = pulse;
+          if (auraGlow) ctx.drawImage(auraGlow, edgeX - 54, d.topY - 36, 108, 72);
+          ctx.strokeStyle = isSky ? '#fda4af' : '#fde047';
+          ctx.lineWidth = 3;
+          ctx.lineCap = 'round';
+          for (let k = -1; k <= 1; k++) {
+            const wy = d.topY + k * 14;
+            ctx.beginPath();
+            ctx.moveTo(edgeX - d.dir * 26, wy);
+            ctx.lineTo(edgeX + d.dir * 26, wy);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+      }
+
+      if (!this.isInView(d.x, d.topY, 280)) continue;
 
       ctx.save();
-      ctx.translate(ds.x, ds.topY);
+      ctx.translate(d.x, d.topY);
 
-      // Luminous ice-cyan wind slipstream aura beneath & around the blue Wind Dragon
-      if (this.glows?.cyan) {
+      if (auraGlow) {
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha = 0.28 + 0.06 * Math.sin(time * 7 + (drg.phase || 0));
-        ctx.drawImage(this.glows.cyan, -120, -44, 240, 102);
+        ctx.globalAlpha = 0.22 + 0.05 * Math.sin(time * 7 + (d.phase || 0));
+        ctx.drawImage(auraGlow, -130, -34, 260, 128);
         ctx.restore();
       }
 
-      // Draw crisp 4-frame Wind Dragon (the blue) scaled for 2400x1350, dorsal spine (Y=172/320 = 53.75%) = y=0!
       ctx.save();
-      ctx.scale(ds.facing, 1);
-      if (drgTex) {
-        const drawW = 256;
-        const drawH = 128;
-        ctx.drawImage(drgTex, -drawW * 0.5, -drawH * 0.5375, drawW, drawH);
+      ctx.scale(d.dir || 1, 1);
+      if (sheet) {
+        const { bmp, meta } = sheet;
+        const fps = isSky ? 13 : 11;
+        const fIdx = Math.floor((d.age || time) * fps) % meta.frameCount;
+        const drawW = (isSky ? 256 : 196) * profile.pet;
+        const drawH = drawW * (meta.frameH / Math.max(1, meta.frameW));
+        const dx = -drawW * (meta.anchorXNorm || 0.5);
+        const spineY = isSky ? (meta.spineNormY || 0.454) : Math.max(meta.spineNormY || 0.431, 0.455);
+        const dy = -drawH * spineY;
+        drawSheetFrame(ctx, bmp, meta, fIdx, dx, dy, drawW, drawH, false);
       } else {
-        ctx.fillStyle = '#1358d8'; ctx.strokeStyle = '#060e24'; ctx.lineWidth = 2.6;
-        ctx.beginPath(); ctx.roundRect(-ds.halfW, 0, ds.halfW * 2, 22, 8); ctx.fill(); ctx.stroke();
+        const fallbackTex = getVfx(isSky ? 'sky_dragon_red_0' : 'drake_orig_0');
+        if (fallbackTex) {
+          const drawW = (isSky ? 256 : 196) * profile.pet;
+          const drawH = drawW * (fallbackTex.height / Math.max(1, fallbackTex.width));
+          ctx.drawImage(fallbackTex, -drawW * 0.5, -drawH * 0.44, drawW, drawH);
+        } else {
+          ctx.fillStyle = isSky ? '#b91c1c' : '#334155'; ctx.strokeStyle = '#060e24'; ctx.lineWidth = 2.6;
+          ctx.beginPath(); ctx.roundRect(-(d.halfW || 78), 0, (d.halfW || 78) * 2, 22, 8); ctx.fill(); ctx.stroke();
+        }
       }
 
-      // Animated ice-blue wind slipstream wisps trailing off back & wingtips
+      // Animated wind slipstream wisps trailing cleanly behind the wings
       ctx.globalCompositeOperation = 'lighter';
-      ctx.strokeStyle = 'rgba(186, 230, 253, 0.58)';
+      ctx.strokeStyle = wispCol;
       ctx.lineWidth = 1.9;
       ctx.lineCap = 'round';
       for (let w = 0; w < 3; w++) {
-        const prog = ((time * 1.9 + w * 0.33 + (drg.phase || 0)) % 1.0);
-        const wx = 24 - prog * 124;
-        const wy = -5 + w * 9 + Math.sin(time * 10 + w) * 2.2;
-        ctx.globalAlpha = (1 - prog) * 0.65;
+        const prog = ((time * 1.9 + w * 0.33 + (d.phase || 0)) % 1.0);
+        const wx = 24 - prog * 142;
+        const wy = 4 + w * 11 + Math.sin(time * 10 + w) * 2.2;
+        ctx.globalAlpha = (1 - prog) * 0.62;
         ctx.beginPath();
         ctx.moveTo(wx + 20, wy);
         ctx.quadraticCurveTo(wx + 5, wy - 2.2, wx - 14, wy + 1);
         ctx.stroke();
       }
       ctx.restore();
+      ctx.restore();
+    }
 
+    for (const drg of legacyList) {
+      const ds = getRideDragonState(drg, time);
+      if (!this.isInView(ds.x, ds.y, 240)) continue;
+      const isRed = drg.color === 'red';
+      const sheet = getCreatureSheet('sky_dragon', isRed ? 'sky_dragon_red_sheet' : 'sky_dragon_blue_sheet');
+      ctx.save();
+      ctx.translate(ds.x, ds.topY);
+      ctx.scale(ds.facing, 1);
+      if (sheet) {
+        const { bmp, meta } = sheet;
+        const fIdx = Math.floor(time * 13) % meta.frameCount;
+        const drawW = 248;
+        const drawH = drawW * (meta.frameH / Math.max(1, meta.frameW));
+        drawSheetFrame(ctx, bmp, meta, fIdx, -drawW * meta.anchorXNorm, -drawH * meta.spineNormY, drawW, drawH, false);
+      }
+      ctx.restore();
+    }
+  }
+
+  drawLeaves(ctx, time, sprites, count, ambScale) {
+    ctx.globalCompositeOperation = 'source-over';
+    const totalLeaves = Math.round(count * ambScale);
+    for (let i = 0; i < totalLeaves; i++) {
+      const s = this.ambientSeeds[i % this.ambientSeeds.length];
+      const tier = i % 3;
+      // Spawn directly inside/under the thick full-width upper canopy (y=120..360 across x=0..4050) and drift smoothly down to the courtyard!
+      const spawnY = 120 + ((i * 47 + Math.round(s.phase * 29)) % 220);
+      const fallSpeed = 0.038 + s.spd * 0.028 + tier * 0.009;
+      const fallProg = ((time * fallSpeed + s.phase * 0.23 + i * 0.071) % 1.0);
+      const breezeX = Math.sin(time * (0.8 + s.spd * 0.45) + s.phase + i * 0.4) * (24 + fallProg * 22);
+      const windDrift = ((i % 2 === 0 ? 1 : -0.45) * fallProg * 145);
+      const baseX = ((s.x + i * 97) % (WORLD_W - 60)) + 30;
+      const lx = ((baseX + windDrift + breezeX) % (WORLD_W + 80) + (WORLD_W + 80)) % (WORLD_W + 80) - 40;
+      const ly = spawnY + fallProg * (1245 - spawnY);
+      if (!this.isInView(lx, ly, 26)) continue;
+      const topFade = fallProg < 0.08 ? clamp(fallProg / 0.08, 0, 1) : 1;
+      const groundFade = ly > 1165 ? clamp((1242 - ly) / 77, 0, 1) : 1;
+      const alpha = (0.84 - tier * 0.14) * topFade * groundFade;
+      if (alpha <= 0.04) continue;
+      const scale = 1.08 - tier * 0.24;
+      const flutterY = 0.28 + 0.72 * Math.abs(Math.cos(time * (2.5 + s.spd * 1.5) + s.phase * 1.8));
+      const rot = Math.sin(time * 1.8 + s.phase + i) * 0.85 + 0.32 * Math.cos(time * 1.2 + s.phase);
+      const spr = sprites[i % sprites.length];
+      ctx.save();
+      ctx.translate(lx, ly);
+      ctx.rotate(rot);
+      ctx.scale(scale, scale * flutterY);
+      ctx.globalAlpha = alpha;
+      ctx.drawImage(spr, -14, -14, 28, 28);
       ctx.restore();
     }
   }
@@ -520,9 +629,10 @@ export class Arena2DEngine {
         const chevCol = isGold ? '#fef08a' : '#7dd3fc';
         ctx.save();
         ctx.fillStyle = padBase; ctx.strokeStyle = INK; ctx.lineWidth = 2.4;
-        ctx.beginPath(); ctx.roundRect(jp.x - 28, jp.y - 9, 56, 11, 5); ctx.fill(); ctx.stroke();
+        const half = jp.halfW ?? 28;
+        ctx.beginPath(); ctx.roundRect(jp.x - half, jp.y - 9, half * 2, 11, 5); ctx.fill(); ctx.stroke();
         ctx.fillStyle = padCore;
-        ctx.beginPath(); ctx.roundRect(jp.x - 20, jp.y - 7, 40, 5, 3); ctx.fill();
+        ctx.beginPath(); ctx.roundRect(jp.x - half + 6, jp.y - 7, half * 2 - 12, 5, 3); ctx.fill();
         // Rising light/wind chevrons
         ctx.globalCompositeOperation = 'lighter';
         for (let k = 0; k < 2; k++) {
@@ -541,6 +651,13 @@ export class Arena2DEngine {
 
   drawLivingAtmosphere(ctx, map, time) {
     const ambScale = perf.getAmbientScale();
+    const { chimney, lightningRod } = map;
+    if (chimney && this.isInView(chimney.x, chimney.y - 120, 205)) {
+      drawChimneySmoke(ctx, chimney, time, map.id === 'mountaintop');
+    }
+    if (lightningRod && this.isInView(lightningRod.x, lightningRod.y - 360, 540)) {
+      drawRodStrike(ctx, lightningRod, time, this.glows.amber);
+    }
     // 1. Flickering Braziers & Lantern Halos pinned 1:1 to painting lights (Frustum-culled!)
     if (map.lights) {
       ctx.save();
@@ -548,10 +665,11 @@ export class Arena2DEngine {
       for (let i = 0; i < map.lights.length; i++) {
         const l = map.lights[i];
         if (!this.isInView(l.x, l.y, l.r + 30)) continue;
-        const flick = 0.86 + 0.14 * Math.sin(time * 9.5 + i * 2.1) + 0.08 * Math.cos(time * 16.3 + i);
+        const flick = l.kind === 'canopy' ? 1 + 0.07 * Math.sin(time * 0.9)
+          : 0.86 + 0.14 * Math.sin(time * 9.5 + i * 2.1) + 0.08 * Math.cos(time * 16.3 + i);
         const rad = l.r * flick;
         const spr = this.pickGlow(l.color);
-        ctx.globalAlpha = l.kind === 'brazier' ? 0.65 : 0.48;
+        ctx.globalAlpha = l.kind === 'canopy' ? 0.20 : l.kind === 'brazier' ? 0.65 : 0.48;
         ctx.drawImage(spr, l.x - rad, l.y - rad, rad * 2, rad * 2);
 
         if (l.kind === 'brazier') {
@@ -592,7 +710,7 @@ export class Arena2DEngine {
       ctx.closePath();
       ctx.fill();
 
-      const flyCount = Math.round(32 * ambScale);
+      const flyCount = Math.round(48 * ambScale);
       for (let i = 0; i < flyCount; i++) {
         const s = this.ambientSeeds[i];
         const fx = (s.x + Math.sin(time * s.spd + s.phase) * 48 + WORLD_W) % WORLD_W;
@@ -604,6 +722,7 @@ export class Arena2DEngine {
         ctx.fillStyle = '#fef9c3';
         ctx.beginPath(); ctx.arc(fx, fy, s.sz * 0.7, 0, Math.PI * 2); ctx.fill();
       }
+      this.drawLeaves(ctx, time, this.greenLeaves, 40, ambScale);
       ctx.restore();
     } else if (map.id === 'liurnia') {
       ctx.save();
@@ -649,24 +768,15 @@ export class Arena2DEngine {
     } else if (map.id === 'erdtree') {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      if (!this._biomeGrads.erdtreeRay) {
-        const rg = ctx.createLinearGradient(1200, 120, 1200, 1180);
-        rg.addColorStop(0, '#fef9c3');
-        rg.addColorStop(1, 'rgba(254,249,195,0)');
-        this._biomeGrads.erdtreeRay = rg;
-      }
-      ctx.fillStyle = this._biomeGrads.erdtreeRay;
-      ctx.globalAlpha = 0.065 + Math.sin(time * 1.4) * 0.025;
-      const stepR = perf.isSmooth() ? 2 : 1;
-      for (let r = -3; r <= 3; r += stepR) {
-        const rx = 1200 + r * 140;
-        ctx.beginPath();
-        ctx.moveTo(1160 + r * 32, 120);
-        ctx.lineTo(1240 + r * 32, 120);
-        ctx.lineTo(rx + r * 220 + 90, 1180);
-        ctx.lineTo(rx + r * 220 - 50, 1180);
-        ctx.closePath();
-        ctx.fill();
+      // Soft shafts beside the trunk, fading out before the fighting lanes.
+      for (let i = 0; i < (perf.isSmooth() ? 2 : 4); i++) {
+        const side = i % 2 ? 1 : -1;
+        ctx.save();
+        ctx.translate(WORLD_W / 2 + side * (i < 2 ? 340 : 740), 468);
+        ctx.rotate(side * 0.38 + Math.sin(time * 0.32 + i) * 0.04);
+        ctx.globalAlpha = 0.16 + Math.sin(time * 0.66 + i) * 0.035;
+        ctx.drawImage(this.glows.amber, -116, -460, 232, 980);
+        ctx.restore();
       }
       // Layer 1: Sunlit golden pollen motes drifting softly in the Erdtree beams
       const moteCount = Math.round(18 * ambScale);
@@ -680,38 +790,7 @@ export class Arena2DEngine {
         ctx.drawImage(this.glows.amber, mx - 8, my - 8, 16, 16);
       }
 
-      // Layer 2: Rich Hand-Inked Falling Golden Leaves shedding continuously across the FULL-WIDTH upper Golden Erdtree Canopy!
-      ctx.globalCompositeOperation = 'source-over';
-      const totalLeaves = Math.round(86 * ambScale);
-      for (let i = 0; i < totalLeaves; i++) {
-        const s = this.ambientSeeds[i % this.ambientSeeds.length];
-        const tier = i % 3;
-        // Spawn directly inside/under the thick full-width upper canopy (y=120..360 across x=0..2400) and drift smoothly down to the courtyard!
-        const spawnY = 120 + ((i * 47 + Math.round(s.phase * 29)) % 220);
-        const fallSpeed = 0.058 + s.spd * 0.044 + tier * 0.012;
-        const fallProg = ((time * fallSpeed + s.phase * 0.23 + i * 0.071) % 1.0);
-        const breezeX = Math.sin(time * (1.5 + s.spd * 0.95) + s.phase + i * 0.4) * (36 + fallProg * 34);
-        const windDrift = ((i % 2 === 0 ? 1 : -0.45) * fallProg * 145);
-        const baseX = ((s.x + i * 97) % (WORLD_W - 60)) + 30;
-        const lx = ((baseX + windDrift + breezeX) % (WORLD_W + 80) + (WORLD_W + 80)) % (WORLD_W + 80) - 40;
-        const ly = spawnY + fallProg * (1245 - spawnY);
-        if (!this.isInView(lx, ly, 26)) continue;
-        const topFade = fallProg < 0.08 ? clamp(fallProg / 0.08, 0, 1) : 1;
-        const groundFade = ly > 1165 ? clamp((1242 - ly) / 77, 0, 1) : 1;
-        const alpha = (tier === 0 ? 0.96 : (tier === 1 ? 0.86 : 0.72)) * topFade * groundFade;
-        if (alpha <= 0.04) continue;
-        const scale = (tier === 0 ? 0.86 : (tier === 1 ? 0.70 : 0.56)) + (i % 3) * 0.08;
-        const flutterY = 0.28 + 0.72 * Math.abs(Math.cos(time * (2.5 + s.spd * 1.5) + s.phase * 1.8));
-        const rot = Math.sin(time * 1.8 + s.phase + i) * 0.85 + 0.32 * Math.cos(time * 1.2 + s.phase);
-        const spr = this.goldenLeaves[i % this.goldenLeaves.length];
-        ctx.save();
-        ctx.translate(lx, ly);
-        ctx.rotate(rot);
-        ctx.scale(scale, scale * flutterY);
-        ctx.globalAlpha = alpha;
-        ctx.drawImage(spr, -14, -14, 28, 28);
-        ctx.restore();
-      }
+      this.drawLeaves(ctx, time, this.goldenLeaves, 60, ambScale);
       ctx.restore();
     } else if (map.id === 'altus' && map.lavaPit) {
       const { x1, x2 } = map.lavaPit;
@@ -731,12 +810,12 @@ export class Arena2DEngine {
         ctx.fillStyle = this._biomeGrads.altusLava;
         ctx.fillRect(x1 - 40, 1080, (x2 - x1) + 80, 270);
 
-        const emberCount = Math.round(30 * ambScale);
+        const emberCount = Math.round(36 * ambScale);
         for (let i = 0; i < emberCount; i++) {
           const s = this.ambientSeeds[i];
           const prog = ((time * (0.28 + s.spd * 0.2) + s.phase) % 1.0);
-          const ex = x1 + 20 + ((s.x * 0.67) % (x2 - x1 - 40)) + Math.sin(time * 3 + s.phase) * 26;
-          const ey = 1335 - prog * 360;
+          const ex = x1 + 36 + ((s.x * 0.67) % (x2 - x1 - 72)) + (prog - 0.5) * Math.sin(s.phase) * 92;
+          const ey = 1315 - 4 * prog * (1 - prog) * (130 + s.spd * 122);
           if (!this.isInView(ex, ey, 20)) continue;
           const a = Math.sin(prog * Math.PI);
           ctx.globalAlpha = a * 0.9;
@@ -943,7 +1022,18 @@ export class Arena2DEngine {
       ctx.setLineDash([8, 6]);
       ctx.beginPath(); ctx.arc(mc.x, mc.y - 30, 125, 0, Math.PI * 2); ctx.stroke();
       ctx.setLineDash([]);
-      // Expanding inner charge wave!
+      // Expanding inner charge wave + Blender Arcane Blink Rune at feet!
+      const blinkTex = getVfx('blink_rune');
+      if (blinkTex) {
+        ctx.save();
+        ctx.translate(mc.x, mc.y - 2);
+        ctx.scale(1, 0.34);
+        ctx.rotate(time * 2.6);
+        const br = 44 + prog * 18;
+        ctx.globalAlpha = 0.85;
+        ctx.drawImage(blinkTex, -br, -br, br * 2, br * 2);
+        ctx.restore();
+      }
       ctx.fillStyle = mc.team === 'blue' ? 'rgba(56,189,248,0.16)' : 'rgba(168,85,247,0.16)';
       ctx.beginPath(); ctx.arc(mc.x, mc.y - 30, 125 * prog, 0, Math.PI * 2); ctx.fill();
       ctx.drawImage(glow, mc.x - 46, mc.y - 76, 92, 92);
@@ -976,12 +1066,23 @@ export class Arena2DEngine {
       ctx.setLineDash([]);
       ctx.fillStyle = gd.team === 'blue' ? 'rgba(56,189,248,0.18)' : 'rgba(249,115,22,0.18)';
       ctx.beginPath(); ctx.ellipse(gd.x, gd.y - 4, 245 * prog, 34 * prog, 0, 0, Math.PI * 2); ctx.fill();
-      // Falling glowing meteor-golem descending cleanly into target!
-      const dropY = gd.y - (1 - prog) * 460 - 28;
-      ctx.drawImage(gd.team === 'blue' ? this.glows.cyan : this.glows.orange, gd.x - 58, dropY - 58, 116, 116);
+      // Falling Colossus Golem (REAL `golem_colossus` GIF overhead-smash pose descending cleanly into ground slam!)
+      const dropY = gd.y - (1 - prog) * 440;
+      ctx.drawImage(gd.team === 'blue' ? this.glows.cyan : this.glows.orange, gd.x - 68, dropY - 96, 136, 128);
       ctx.globalCompositeOperation = 'source-over';
-      ctx.fillStyle = gd.team === 'blue' ? '#94a3b8' : '#44403c'; ctx.strokeStyle = INK; ctx.lineWidth = 2.8;
-      ctx.beginPath(); ctx.roundRect(gd.x - 24, dropY - 24, 48, 48, 10); ctx.fill(); ctx.stroke();
+      const colSheet = getCreatureSheet('golem_colossus', gd.team === 'blue' ? 'golem_colossus_blue_sheet' : 'golem_colossus_red_sheet');
+      if (colSheet) {
+        const { bmp, meta } = colSheet;
+        const sc = 1.32;
+        const targetBodyH = 84 * sc;
+        const drawH = targetBodyH / Math.max(0.2, meta.bodyHNorm || 0.888);
+        const drawW = drawH * (meta.frameW / Math.max(1, meta.frameH));
+        const fIdx = prog > 0.72 ? 38 : 36; // Overhead windup -> smash frame right on touchdown!
+        drawSheetFrame(ctx, bmp, meta, fIdx, gd.x - drawW * (meta.anchorXNorm || 0.308), dropY - drawH * (meta.footYNorm || 1.0) + 2, drawW, drawH, true);
+      } else {
+        ctx.fillStyle = gd.team === 'blue' ? '#94a3b8' : '#44403c'; ctx.strokeStyle = INK; ctx.lineWidth = 2.8;
+        ctx.beginPath(); ctx.roundRect(gd.x - 24, dropY - 52, 48, 48, 10); ctx.fill(); ctx.stroke();
+      }
       ctx.restore();
     }
   }
@@ -1547,16 +1648,60 @@ export class Arena2DEngine {
     }
   }
 
-  // Thick, Blinding Multi-Layer Jagged Lightning Bolts (Mage Lightning Staff & Sấm Sét!)
+  // Image-2 Style Single Fractal Electric-Blue & White-Core Lightning Bolt (Basic Attack) + Sky Strikes & Dash Flashes!
   drawLightningArcs(ctx, time) {
     if (state.lightningArcs.length === 0) return;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
+    const boltTex = getVfx('lightning_bolt');
+
     for (const arc of state.lightningArcs) {
       if (!arc.pts || arc.pts.length < 2) continue;
       const a = clamp(arc.life / arc.maxLife, 0, 1);
+
+      // Mage Basic Attack Lightning ('bolt'): Crisp SINGLE Image-2 fractal electric-blue + white-core bolt per hop!
+      if (arc.style === 'bolt' && boltTex) {
+        const uStart = 112 / 1024;
+        const uSpan = (948 - 112) / 1024;
+        for (let k = 0; k < arc.pts.length - 1; k++) {
+          const p1 = arc.pts[k], p2 = arc.pts[k + 1];
+          const bLen = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+          if (bLen < 6) continue;
+          const ang = Math.atan2(p2.y - p1.y, p2.x - p1.x);
+          const drawW = bLen / uSpan;
+          const drawH = clamp(bLen * 0.44, 72, 160);
+          const flipY = ((Math.floor(time * 24) + k + (arc.seed || 0)) % 2 === 0) ? 1 : -1;
+
+          ctx.save();
+          ctx.translate(p1.x, p1.y);
+          ctx.rotate(ang);
+          ctx.scale(1, flipY);
+          const pulse = 0.88 + 0.12 * Math.sin(time * 65 + k * 4.1);
+          const boltAlpha = Math.min(1, a * 1.18 * pulse);
+          // Pass 1 (source-over): rich cobalt/electric-blue corona & dendritic forks pop clearly even on bright daylight maps!
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.globalAlpha = boltAlpha;
+          ctx.drawImage(boltTex, -drawW * uStart, -drawH * 0.5, drawW, drawH);
+          // Pass 2 (lighter): luminous plasma bloom on core for crisp electric intensity on dark & night maps!
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = boltAlpha * 0.48;
+          ctx.drawImage(boltTex, -drawW * uStart, -drawH * 0.5, drawW, drawH);
+          ctx.restore();
+
+          // Luminous electric origin/impact glow nodes
+          if (this.glows?.cyan) {
+            const gR = k === 0 ? 34 : 26;
+            ctx.globalAlpha = a * 0.72;
+            ctx.drawImage(this.glows.cyan, p1.x - gR, p1.y - gR, gR * 2, gR * 2);
+            ctx.drawImage(this.glows.cyan, p2.x - 28, p2.y - 28, 56, 56);
+          }
+        }
+        continue;
+      }
+
+      // Procedural jagged lightning for Sấm Sét (purple), Farum Sky Bolts (red-gold), Dash Flashes & fallback
       const pts = [];
       for (let k = 0; k < arc.pts.length - 1; k++) {
         const p1 = arc.pts[k], p2 = arc.pts[k + 1];
@@ -1584,7 +1729,7 @@ export class Arena2DEngine {
       ctx.stroke();
       // Blinding white core
       ctx.globalAlpha = a;
-      ctx.strokeStyle = '#ffffff';
+      ctx.strokeStyle = arc.coreColor || '#ffffff';
       ctx.lineWidth = Math.max(2.6, (arc.width || 9) * 0.36);
       ctx.stroke();
     }
@@ -1610,9 +1755,15 @@ export class Arena2DEngine {
   drawShockwaves(ctx) {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
+    const goldWave = getVfx('shockwave_gold');
     for (const s of state.shockwaves) {
       const a = clamp(s.life / s.maxLife, 0, 1);
       ctx.globalAlpha = a * 0.82;
+      if (goldWave && (s.flat || (s.color && s.color.toLowerCase().includes('fbbf')))) {
+        const rx = Math.max(8, s.r);
+        const ry = s.flat ? rx * 0.36 : rx * 0.52;
+        ctx.drawImage(goldWave, s.x - rx, s.y - ry, rx * 2, ry * 2);
+      }
       ctx.strokeStyle = s.color || '#ffffff';
       ctx.lineWidth = 4.5 * a + 1.5;
       ctx.beginPath();

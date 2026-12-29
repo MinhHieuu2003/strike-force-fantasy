@@ -1,0 +1,22 @@
+﻿{
+    "frameW":  246,
+    "frameH":  310,
+    "cols":  5,
+    "rows":  4,
+    "frameCount":  20,
+    "anchorXNorm":  0.5069,
+    "footYNorm":  1,
+    "bodyHNorm":  0.5892,
+    "bodyWNorm":  0.9337,
+    "spineNormY":  0.4516,
+    "mouthXNorm":  0.9675,
+    "mouthYNorm":  0.5222,
+    "clips":  {
+                  "fly":  {
+                              "start":  0,
+                              "count":  20,
+                              "fps":  13,
+                              "loop":  true
+                          }
+              }
+}

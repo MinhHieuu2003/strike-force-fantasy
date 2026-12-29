@@ -95,6 +95,7 @@ export function buildWorldSnapshot() {
   const isPrac = state.playMode === 'practice';
 
   const snap = {
+    clock: Math.round(state.time * 1000),
     sb: state.scoreBlue,
     sr: state.scoreRed,
     mt: Math.round(state.matchTimeLeft * 10) / 10,
@@ -187,6 +188,10 @@ export function buildWorldSnapshot() {
         rp: +(s.runPhase || 0).toFixed(2),
       };
       if (s.shield) o.sh = Math.round(s.shield);
+      if (s.isColossus) o.ic = 1;
+      if (s.animState && s.animState !== 'idle') o.as = s.animState;
+      if (s.animTime) o.at = +(s.animTime.toFixed(2));
+      if (s.dying) { o.dy = 1; o.dt = +(s.deathTimer || 0).toFixed(2); }
       if (s.attackAnim > 0) o.aa = +(s.attackAnim.toFixed(2));
       if (s.hitFlash > 0) o.hf = +(s.hitFlash.toFixed(2));
       if (s.frenzyTimer > 0) o.frz = +(s.frenzyTimer.toFixed(1));
@@ -198,6 +203,13 @@ export function buildWorldSnapshot() {
       return o;
     });
   }
+  if (state.skyDragons?.length) {
+    snap.sd = state.skyDragons.map(d => ({
+      id: d.id, sp: d.species, dr: d.dir,
+      x: Math.round(d.x), y: Math.round(d.topY), vx: Math.round(d.vx),
+      hw: d.halfW, ag: +(d.age || 0).toFixed(2), ph: +(d.phase || 0).toFixed(2),
+    }));
+  }
   if (state.golemDrops?.length) snap.gd = state.golemDrops.map(g => ({ t: g.team, x: Math.round(g.x), y: Math.round(g.y), d: +(g.delay.toFixed(2)), md: g.maxDelay }));
   if (state.healCircles.length) snap.hc = state.healCircles.map(c => ({ team: c.team, x: Math.round(c.x), y: Math.round(c.y), r: c.r, life: +(c.life.toFixed(1)) }));
   if (state.blizzardZones.length) snap.bz = state.blizzardZones.map(b => ({ team: b.team, x: Math.round(b.x), halfW: b.halfW, cloudY: b.cloudY || 220, life: +(b.life.toFixed(2)) }));
@@ -208,6 +220,7 @@ export function buildWorldSnapshot() {
 }
 
 export function applyWorldSnapshot(snap) {
+  if (Number.isFinite(snap.clock)) state.time = snap.clock / 1000;
   state.scoreBlue = snap.sb;
   state.scoreRed = snap.sr;
   state.matchTimeLeft = snap.mt;
@@ -340,10 +353,24 @@ export function applyWorldSnapshot(snap) {
       id: s.id, kind: s.k, team: s.t, ownerId: s.o,
       x: curX, y: curY, netTargetX: s.x, netTargetY: s.y,
       facing: s.f, hp: s.hp, maxHp: s.mhp, shield: s.sh || 0,
+      isColossus: !!s.ic, animState: s.as || 'idle', animTime: s.at || 0,
+      dying: !!s.dy, deathTimer: s.dt || 0,
       scale: s.sc, life: s.l, maxLife: s.ml, attackAnim: s.aa || 0, hitFlash: s.hf || 0,
       frenzyTimer: s.frz || 0, runPhase: s.rp || 0, isCommandFlying: !!s.cf,
       iceBreathTimer: s.ibt || 0, iceBreathAngle: s.iba || 0,
       lastElement: s.le || 0, descending: !!s.dsc, ascending: !!s.asc,
+    };
+  });
+  const prevSkyMap = new Map((state.skyDragons || []).map(d => [d.id, d]));
+  state.skyDragons = (snap.sd || []).map(d => {
+    const prev = prevSkyMap.get(d.id);
+    const curX = prev && Math.abs(d.x - prev.x) < 260 ? prev.x : d.x;
+    const curY = prev && Math.abs(d.y - prev.topY) < 120 ? prev.topY : d.y;
+    return {
+      id: d.id, species: d.sp, dir: d.dr,
+      x: curX, prevX: curX, y: curY, topY: curY, prevTopY: curY,
+      netTargetX: d.x, netTargetY: d.y, vx: d.vx,
+      halfW: d.hw || 78, age: d.ag || 0, phase: d.ph || 0,
     };
   });
   state.golemDrops = (snap.gd || []).map(g => ({
@@ -390,7 +417,7 @@ export function applyWorldSnapshot(snap) {
     } else if (ev.t === 'arc') {
       state.lightningArcs.push({
         pts: ev.pts.map(([x, y]) => ({ x, y })),
-        color: ev.c, coreColor: ev.cc, width: ev.w, life: 0.32, maxLife: 0.32,
+        color: ev.c, coreColor: ev.cc, width: ev.w, style: ev.st || 'arc', seed: Math.floor(Math.random() * 1000), life: 0.32, maxLife: 0.32,
       });
     } else if (ev.t === 'rev') {
       state.reviveBeams.push({ x: ev.x, y: ev.y, life: 1.4, maxLife: 1.4 });
@@ -454,7 +481,7 @@ export function stepClientInterpolation(dt) {
     }
 
     if (h.onLadder && Math.abs(h.vy) > 10) {
-      h.climbPhase = (h.climbPhase || 0) + dt * 9;
+      h.climbPhase = (h.climbPhase || 0) + (h.vy < 0 ? 1 : -1) * dt * 10.5;
     } else if (Math.abs(h.vx) > 22 && h.onGround && h.rollTimer <= 0 && h.spawnPrepTimer <= 0 && h.swordDashTimer <= 0) {
       h.runPhase += dt * (Math.abs(h.vx) * 0.056);
     }
@@ -482,7 +509,20 @@ export function stepClientInterpolation(dt) {
     if (s.hitFlash > 0) s.hitFlash = Math.max(0, s.hitFlash - dt);
     if (s.attackAnim > 0) s.attackAnim = Math.max(0, s.attackAnim - dt);
     if (s.iceBreathTimer > 0) s.iceBreathTimer = Math.max(0, s.iceBreathTimer - dt);
+    if (s.dying && s.deathTimer > 0) s.deathTimer = Math.max(0, s.deathTimer - dt);
+    s.animTime = (s.animTime || 0) + dt;
     s.runPhase = (s.runPhase || 0) + dt * (s.ascending ? 16 : 6);
+  });
+  (state.skyDragons || []).forEach(d => {
+    d.prevX = d.x;
+    d.prevTopY = d.topY;
+    if (typeof d.netTargetX === 'number') {
+      d.netTargetX += (d.vx || 0) * dt;
+      d.x += (d.netTargetX - d.x) * remoteBlend;
+      d.topY += (d.netTargetY - d.topY) * remoteBlend;
+      d.y = d.topY;
+    }
+    d.age = (d.age || 0) + dt;
   });
   (state.mageClones || []).forEach(c => {
     c.life = Math.max(0, c.life - dt);
