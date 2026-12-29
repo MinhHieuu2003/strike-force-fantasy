@@ -1,4 +1,4 @@
-import { updateMapTraps } from './mapTraps.js';
+import { playTrapCues, updateMapTraps } from './mapTraps.js';
 // v8 Combat Engine:
 // - Vanguard:
 //     * Sword : Q short lunge thrust | R 3.0s COMPACT HORIZONTAL whirlwind (|dx|<=116, |dy|<=46, escalating DoT!)
@@ -129,9 +129,23 @@ export function isRollingDodging(h) {
   return !!(h && h.cls === 'archer' && h.rollTimer > 0);
 }
 
-export function playSfx(name) {
-  audio.play(name);
-  pushNetEvent({ t: 'sfx', n: name });
+export function playSfx(name, actor, cast) {
+  const event = { t: 'sfx', n: name };
+  if (actor) {
+    event.x = Math.round(actor.x);
+    event.actor = actor.slotId;
+  }
+  if (cast) Object.assign(event, cast);
+  audio.play(name, event, state.myHero);
+  pushNetEvent(event);
+}
+
+// Only called at the point of commitment, after target and cost checks.
+function playCast(h, slot) {
+  playSfx('cast', h, {
+    weapon: CLASSES[h.cls].weapons[h.weaponIdx].id,
+    slot, voice: h.cls + slot, red: h.team === 'red',
+  });
 }
 
 // STRICT ALLOWED FLOATING TEXTS ONLY (Numbers, Chí Mạng, Đóng Băng, Làm Chậm, Thiêu Đốt, Giảm Hồi Máu, Hất Tung, Choáng, Đẩy Lùi, Hồi Sinh)
@@ -451,15 +465,19 @@ export function applyDamage(target, attacker, rawDmg, opts = {}) {
     dmg = Math.max(1, Math.round(dmg * 0.5));
   }
 
+  let blocked = false;
   const incomingFromFront = attacker ? ((attacker.x - target.x) * target.facing >= -8) : true;
   if (!isExecute && target.cls === 'vanguard' && target.blocking && incomingFromFront && !pierceShield && dmg > 0) {
     if (target.res >= 5 || isPracticeInfiniteRes(target)) {
       if (!isPracticeInfiniteRes(target)) target.res -= 5;
       dmg = Math.max(1, Math.round(dmg * 0.4));
-      playSfx('block');
+      blocked = true;
+      playSfx('block', target);
       spawnParticles(target.x + target.facing * 18, target.y - 38, 8, '#60a5fa', 125, 3.4, 100);
     }
   }
+
+  if (!blocked && !isExecute && dmg >= 10 && target.hitFlash <= 0) playSfx('impact', target);
 
   if (isPracticeGod(target)) {
     const shown = isExecute ? target.hp : dmg;
@@ -667,7 +685,7 @@ export function launchVanguardSpearUlt(h, aimWx = state.mouse.wx, aimWy = state.
   h.spearThrowAnim = 0.42;
   h.attackAnim = 0.42;
   h.attackAnimMax = 0.42;
-  playSfx('spear_throw');
+  playCast(h, 'R');
   spawnParticles(sx, sy, 16, '#fbbf24', 180, 4.4, 40);
 
   state.projectiles.push({
@@ -711,7 +729,7 @@ export function triggerAttack(h, forcedBowPower = null) {
 
     if (wId === 'sword') {
       h.attackCd = 0.34; h.attackAnim = 0.28; h.attackAnimMax = 0.28;
-      playSfx('sword');
+      playSfx('sword', h);
       addShockwave({ x: h.x + h.facing * 40 * profile.reach, y: shoulderY, r: 10, maxR: 54, color: '#93c5fd', life: 0.18, maxLife: 0.18 });
       let hitAny = false;
       state.heroes.forEach(en => {
@@ -731,7 +749,7 @@ export function triggerAttack(h, forcedBowPower = null) {
       const empowered = h.qEmpowerTimer > 0;
       const bonusDmg = empowered ? 42 : 0;
       h.attackCd = 0.38; h.attackAnim = 0.32; h.attackAnimMax = 0.32;
-      playSfx(empowered ? 'empower' : 'spear');
+      playSfx(empowered ? 'empower' : 'spear', h);
       const tipX = h.x + Math.cos(h.aimAngle) * 145 * profile.reach;
       const tipY = shoulderY + Math.sin(h.aimAngle) * 90 * profile.reach;
       spawnParticles(tipX, tipY, empowered ? 14 : 7, empowered ? '#fde047' : '#e2e8f0', 120, 3.4, 40);
@@ -757,7 +775,7 @@ export function triggerAttack(h, forcedBowPower = null) {
     } else if (wId === 'hammer') {
       // Passive kept: AoE surrounding smash + 25% 1.0s standing-still STUN!
       h.attackCd = 0.78; h.attackAnim = 0.48; h.attackAnimMax = 0.48;
-      playSfx('hammer');
+      playSfx('hammer', h);
       if (h === state.myHero) state.screenShake = Math.max(state.screenShake, 7);
       const slamX = h.x + h.facing * 36 * profile.reach;
       addShockwave({ x: slamX, y: h.y - 10, r: 14, maxR: 145 * profile.reach, color: '#fbbf24', life: 0.34, maxLife: 0.34 });
@@ -795,7 +813,7 @@ export function triggerAttack(h, forcedBowPower = null) {
     h.attackAnim = 0.25; h.attackAnimMax = 0.25;
 
     if (wId === 'staff_fire') {
-      playSfx('fireball');
+      playSfx('fireball', h);
       state.projectiles.push({
         kind: 'fireball', team: h.team, owner: h, x: muzzleX, y: muzzleY,
         startX: muzzleX, startY: muzzleY, maxDist: 560,
@@ -804,7 +822,7 @@ export function triggerAttack(h, forcedBowPower = null) {
         spawnX: h.x, spawnY: h.y,
       });
     } else if (wId === 'staff_ice') {
-      playSfx('ice');
+      playSfx('ice', h);
       state.projectiles.push({
         kind: 'icebolt', team: h.team, owner: h, x: muzzleX, y: muzzleY,
         startX: muzzleX, startY: muzzleY, maxDist: 560,
@@ -813,7 +831,7 @@ export function triggerAttack(h, forcedBowPower = null) {
         spawnX: h.x, spawnY: h.y,
       });
     } else if (wId === 'staff_lightning') {
-      playSfx('lightning');
+      playSfx('lightning', h);
       const angDiff = (ang) => Math.abs(Math.atan2(Math.sin(ang - h.aimAngle), Math.cos(ang - h.aimAngle)));
       const firstTargets = state.heroes.filter(en =>
         en.team !== h.team && !en.downed && en.spawnPrepTimer <= 0 &&
@@ -873,7 +891,7 @@ export function triggerAttack(h, forcedBowPower = null) {
 
     if (wId === 'tome_light') {
       // v8: Ultra-fast radiant golden Tia Sáng (1180 px/s!)
-      playSfx('heal');
+      playSfx('heal', h);
       state.projectiles.push({
         kind: 'holy_beam', team: h.team, owner: h, x: muzzleX, y: muzzleY,
         vx: Math.cos(h.aimAngle) * 1180, vy: Math.sin(h.aimAngle) * 1180,
@@ -881,7 +899,7 @@ export function triggerAttack(h, forcedBowPower = null) {
         spawnX: h.x, spawnY: h.y,
       });
     } else if (wId === 'tome_wave') {
-      playSfx('holy_wave');
+      playSfx('holy_wave', h);
       addShockwave({ x: h.x, y: shoulderY, r: 14, maxR: 165, color: '#34d399', life: 0.35, maxLife: 0.35 });
       spawnParticles(h.x, shoulderY, 12, '#34d399', 145, 3.8, -40);
       applyHeal(h, 16, h);
@@ -900,7 +918,7 @@ export function triggerAttack(h, forcedBowPower = null) {
       });
     } else if (wId === 'tome_orb') {
       // v8: Purple glass potion flask arcing cleanly -> splashes AoE on ground/wall OR hit!
-      playSfx('heal');
+      playSfx('orb', h);
       state.projectiles.push({
         kind: 'cleric_orb', team: h.team, owner: h, x: muzzleX, y: muzzleY,
         vx: Math.cos(h.aimAngle) * 560, vy: Math.sin(h.aimAngle) * 560 - 175,
@@ -931,7 +949,7 @@ export function triggerAttack(h, forcedBowPower = null) {
       if (h.shortAmmo <= 0) h.shortReload = isPracticeNoCd(h) ? 0.1 : 3.0;
       h.attackCd = 0.23; h.attackAnim = 0.22; h.attackAnimMax = 0.22;
       handleShotStealth();
-      playSfx('arrow');
+      playSfx('arrow', h);
       state.projectiles.push({
         kind: 'arrow', team: h.team, owner: h, x: muzzleX, y: muzzleY,
         vx: Math.cos(h.aimAngle) * 880 * spdMult, vy: Math.sin(h.aimAngle) * 880 * spdMult,
@@ -947,7 +965,7 @@ export function triggerAttack(h, forcedBowPower = null) {
       if (h.xbowAmmo <= 0) h.xbowReload = isPracticeNoCd(h) ? 0.1 : 3.0;
       h.attackCd = 0.34; h.attackAnim = 0.24; h.attackAnimMax = 0.24;
       handleShotStealth();
-      playSfx('xbow');
+      playSfx('xbow', h);
       state.projectiles.push({
         kind: 'xbow_bolt', team: h.team, owner: h, x: muzzleX, y: muzzleY,
         vx: Math.cos(h.aimAngle) * 1020 * spdMult, vy: Math.sin(h.aimAngle) * 1020 * spdMult,
@@ -970,7 +988,7 @@ export function triggerAttack(h, forcedBowPower = null) {
       h.attackCd = 0.22; h.attackAnim = 0.28; h.attackAnimMax = 0.28;
       h.bowCharge = 0; h.chargingBow = false; h.bowStaminaSpent = 0;
       handleShotStealth();
-      playSfx('arrow');
+      playSfx('short_arrow', h);
       state.projectiles.push({
         kind: 'arrow', team: h.team, owner: h, x: muzzleX, y: muzzleY,
         vx: Math.cos(h.aimAngle) * speed, vy: Math.sin(h.aimAngle) * speed,
@@ -991,7 +1009,7 @@ export function triggerAttack(h, forcedBowPower = null) {
     if (wId === 'daggers') {
       h.attackCd = 0.42; h.attackAnim = 0.24; h.attackAnimMax = 0.24;
       h.daggerHit2Timer = 0.13; // Automatic rapid 2nd dagger strike!
-      playSfx('dagger');
+      playSfx('dagger', h);
       addShockwave({ x: h.x + h.facing * 32 * profile.reach, y: shoulderY, r: 8, maxR: 46, color: col, life: 0.14, maxLife: 0.14 });
       state.heroes.forEach(en => {
         if (en.team !== h.team && !en.downed && Math.abs(en.x - (h.x + h.facing * 34 * profile.reach)) < 56 * profile.reach && Math.abs(en.y - h.y) < 62 * profile.reach) {
@@ -1002,9 +1020,9 @@ export function triggerAttack(h, forcedBowPower = null) {
       });
       hitSummonsInRadius(h.team, h, h.x + h.facing * 34 * profile.reach, shoulderY, 60 * profile.reach, 22, h.facing * 55);
     } else if (wId === 'shuriken') {
-      // Passive: Ranged Shuriken basic attack!
-      h.attackCd = 0.30; h.attackAnim = 0.20; h.attackAnimMax = 0.20;
-      playSfx('shuriken');
+      // Passive: Ranged Shuriken basic attack — crisp 1-hand forward flick!
+      h.attackCd = 0.30; h.attackAnim = 0.24; h.attackAnimMax = 0.24;
+      playSfx('shuriken', h);
       state.projectiles.push({
         kind: 'shuriken', team: h.team, owner: h, x: muzzleX, y: muzzleY,
         startX: muzzleX, startY: muzzleY, maxDist: 520,
@@ -1017,7 +1035,7 @@ export function triggerAttack(h, forcedBowPower = null) {
       h.attackCd = 0.36; h.attackAnim = 0.26; h.attackAnimMax = 0.26;
       h.katanaCombo = (h.katanaCombo + 1) % 3;
       const isThird = h.katanaCombo === 0;
-      playSfx('katana');
+      playSfx('katana', h);
       addShockwave({ x: h.x + h.facing * 48 * profile.reach, y: shoulderY, r: 10, maxR: isThird ? 72 : 60, color: isThird ? '#fde047' : col, life: 0.18, maxLife: 0.18 });
       state.heroes.forEach(en => {
         const dx = en.x - h.x;
@@ -1052,7 +1070,7 @@ export function triggerAttack(h, forcedBowPower = null) {
     const col = h.team === 'blue' ? '#38bdf8' : '#f43f5e';
 
     if (wId === 'runestone') {
-      playSfx('ice');
+      playSfx('rune', h);
       state.projectiles.push({
         kind: 'rune_stone', team: h.team, owner: h, x: muzzleX, y: muzzleY,
         startX: muzzleX, startY: muzzleY, maxDist: 600,
@@ -1061,7 +1079,7 @@ export function triggerAttack(h, forcedBowPower = null) {
         spawnX: h.x, spawnY: h.y,
       });
     } else if (wId === 'necronomicon') {
-      playSfx('heal');
+      playSfx('bone_bolt', h);
       state.projectiles.push({
         kind: 'necro_bolt', team: h.team, owner: h, x: muzzleX, y: muzzleY,
         startX: muzzleX, startY: muzzleY, maxDist: 650,
@@ -1070,7 +1088,7 @@ export function triggerAttack(h, forcedBowPower = null) {
         spawnX: h.x, spawnY: h.y,
       });
     } else if (wId === 'beast_staff') {
-      playSfx('bird_flock');
+      playSfx('bird_flock', h);
       state.projectiles.push({
         kind: 'beast_claw', team: h.team, owner: h, x: muzzleX, y: muzzleY,
         startX: muzzleX, startY: muzzleY, maxDist: 620,
@@ -1101,7 +1119,7 @@ export function triggerSkillQ(h, inputDirs = null, aimWx = state.mouse.wx, aimWy
         h.summonRecastCd = noCd ? 0.4 : 4.0;
         myGolem.shield = 40;
         myGolem.shieldTimer = 2.5;
-        playSfx('shield_wall');
+        playSfx('shield_wall', h);
         addShockwave({ x: myGolem.x, y: myGolem.y - 34, r: 12, maxR: 58, color: '#fde047', life: 0.28, maxLife: 0.28 });
         return;
       }
@@ -1112,7 +1130,7 @@ export function triggerSkillQ(h, inputDirs = null, aimWx = state.mouse.wx, aimWy
       h.summonGlowAnim = 0.85;
       dissolveOwnerPrimarySummons(h, api, 35, ['golem']);
       const golem = spawnSummon(h, 'golem', h.x + h.facing * 58, h.y);
-      playSfx('summon');
+      playCast(h, 'Q');
       addShockwave({ x: golem.x, y: golem.y - 8, r: 10, maxR: 85, color: h.team === 'blue' ? '#38bdf8' : '#f97316', life: 0.3, maxLife: 0.3 });
       spawnParticles(golem.x, golem.y - 16, 16, h.team === 'blue' ? '#7dd3fc' : '#fb923c', 165, 4.0, 220);
       state.heroes.forEach(en => {
@@ -1130,7 +1148,7 @@ export function triggerSkillQ(h, inputDirs = null, aimWx = state.mouse.wx, aimWy
       dissolveOwnerPrimarySummons(h, api, 35, ['skel_melee', 'skel_archer']);
       const s1 = spawnSummon(h, 'skel_melee', h.x + h.facing * 46, h.y);
       const s2 = spawnSummon(h, 'skel_archer', h.x - h.facing * 32, h.y);
-      playSfx('summon');
+      playCast(h, 'Q');
       const col = h.team === 'blue' ? '#38bdf8' : '#c084fc';
       spawnParticles(s1.x, s1.y - 24, 12, col, 130, 3.6, -50);
       spawnParticles(s2.x, s2.y - 24, 12, col, 130, 3.6, -50);
@@ -1146,7 +1164,7 @@ export function triggerSkillQ(h, inputDirs = null, aimWx = state.mouse.wx, aimWy
       h.facing = Math.cos(ang) >= 0 ? 1 : -1;
       h.attackAnim = 0.34; h.attackAnimMax = 0.34;
       h.summonGlowAnim = 0.85;
-      playSfx('bird_flock');
+      playCast(h, 'Q');
       const col = h.team === 'blue' ? '#e0f2fe' : '#f43f5e';
       spawnParticles(h.x + Math.cos(ang) * 24, shoulderY, 14, col, 155, 3.8, -40);
       state.projectiles.push({
@@ -1179,7 +1197,7 @@ export function triggerSkillQ(h, inputDirs = null, aimWx = state.mouse.wx, aimWy
     if (wId === 'katana') {
       if (!noCd) h.cdQ = 9;
       h.katanaCounterTimer = 0.85;
-      playSfx('empower');
+      playCast(h, 'Q');
       addShockwave({ x: h.x, y: h.y - 34 * profile.scale, r: 10, maxR: 52, color: '#fde047', life: 0.24, maxLife: 0.24 });
       spawnParticles(h.x, h.y - 34 * profile.scale, 12, '#fde047', 125, 3.4, -40);
     } else {
@@ -1191,7 +1209,7 @@ export function triggerSkillQ(h, inputDirs = null, aimWx = state.mouse.wx, aimWy
       state.smokeZones.push({
         team: h.team, ownerId: h.id, x: h.x, y: h.y - 16, r: 170, life: 3.0, maxLife: 3.0,
       });
-      playSfx('smoke');
+      playCast(h, 'Q');
       addShockwave({ x: h.x, y: h.y - 14, r: 18, maxR: 170, color: h.team === 'blue' ? '#38bdf8' : '#f43f5e', life: 0.36, maxLife: 0.36 });
       spawnParticles(h.x, h.y - 16, 24, '#64748b', 210, 5.4, -30);
     }
@@ -1209,14 +1227,14 @@ export function triggerSkillQ(h, inputDirs = null, aimWx = state.mouse.wx, aimWy
       h.vx = h.facing * 1120;
       h.vy = 0;
       h.attackAnim = 0.26; h.attackAnimMax = 0.26;
-      playSfx('sword_dash');
+      playCast(h, 'Q');
       h.afterimages.push({ x: h.x, y: h.y, color: '#38bdf8', life: 0.30, maxLife: 0.30 });
       spawnParticles(h.x, h.y - 36 * profile.scale, 12, '#7dd3fc', 150, 3.8, 30);
     } else if (wId === 'spear') {
       // v8 Spear Q: 2.0s weapon glow (+dmg next thrust) + +38% movement speed boost!
       if (!noCd) h.cdQ = CLASSES.vanguard.cdQ;
       h.qEmpowerTimer = 2.0;
-      playSfx('empower');
+      playCast(h, 'Q');
       addShockwave({ x: h.x, y: h.y - 36 * profile.scale, r: 10, maxR: 58, color: '#fde047', life: 0.26, maxLife: 0.26 });
       spawnParticles(h.x, h.y - 36 * profile.scale, 14, '#fde047', 135, 3.8, -50);
     } else if (wId === 'hammer') {
@@ -1231,7 +1249,7 @@ export function triggerSkillQ(h, inputDirs = null, aimWx = state.mouse.wx, aimWy
       h.hammerAway = true;
       h.hammerThrowAnim = 0.38;
       h.attackAnim = 0.36; h.attackAnimMax = 0.36;
-      playSfx('hammer');
+      playCast(h, 'Q');
       spawnParticles(sx, sy, 10, '#fbbf24', 140, 3.6, 50);
       state.projectiles.push({
         kind: 'hammer_q',
@@ -1282,7 +1300,7 @@ export function triggerSkillQ(h, inputDirs = null, aimWx = state.mouse.wx, aimWy
     h.x = safePos.x;
     h.y = safePos.y;
     h.vy = Math.min(h.vy, -80);
-    playSfx('blink');
+    playCast(h, 'Q');
     spawnParticles(h.x, h.y - 38, 16, '#38bdf8', 175, 3.8, 0);
   } else if (h.cls === 'archer') {
     if (!noCd) h.cdQ = CLASSES.archer.cdQ;
@@ -1292,7 +1310,7 @@ export function triggerSkillQ(h, inputDirs = null, aimWx = state.mouse.wx, aimWy
     h.rollDir = h.facing;
     h.vx = h.rollDir * (128 / 0.34);
     h.afterimages.push({ x: h.x, y: h.y, color: '#2dd4bf', life: 0.28, maxLife: 0.28 });
-    playSfx('roll');
+    playCast(h, 'Q');
     spawnParticles(h.x, h.y - 16, 10, '#5eead4', 105, 3.4, 40);
   } else if (h.cls === 'cleric') {
     if (!infRes && h.res < 25) return;
@@ -1303,7 +1321,7 @@ export function triggerSkillQ(h, inputDirs = null, aimWx = state.mouse.wx, aimWy
     state.healCircles.push({ team: h.team, owner: h, x: cx, y: h.y, r: 220, life: 6.0, maxLife: 6.0, tick: 0 });
     h.bookSnapAnim = 0.55;
     h.attackAnim = 0.36; h.attackAnimMax = 0.36;
-    playSfx('holy_wave');
+    playCast(h, 'Q');
     spawnParticles(cx, h.y - 8, 18, '#34d399', 155, 4.0, -100);
   }
 }
@@ -1339,7 +1357,7 @@ export function triggerUltR(h, aimWx = state.mouse.wx, aimWy = state.mouse.wy) {
       h.facing = target.x >= h.x ? 1 : -1;
       h.attackAnim = 0.34; h.attackAnimMax = 0.34;
 
-      playSfx('shadow_step');
+      playCast(h, 'R');
       addShockwave({ x: target.x, y: target.y - 34 * profile.scale, r: 12, maxR: 88, color: col, life: 0.26, maxLife: 0.26 });
       addLightningArc([{ x: h.afterimages[h.afterimages.length - 1].x, y: h.afterimages[h.afterimages.length - 1].y - 34 }, { x: target.x, y: target.y - 34 * profile.scale }], col, '#ffffff', 8);
 
@@ -1366,9 +1384,10 @@ export function triggerUltR(h, aimWx = state.mouse.wx, aimWy = state.mouse.wy) {
       h.vy = -440;
       h.onGround = false;
       h.shurikenRecallReady = false;
-      h.attackAnim = 0.30; h.attackAnimMax = 0.30;
-      playSfx('shuriken');
-      playSfx('double_jump');
+      h.shurikenUltAnim = 0.42;
+      h.attackAnim = 0.42; h.attackAnimMax = 0.42;
+      playCast(h, 'R');
+
       const sy = h.y - (h.crouching ? HERO_SHOULDER_CROUCH : HERO_SHOULDER_STAND);
       const sharedCast = { outHits: new Map(), hitEnemyIds: new Set(), execRefunded: false };
       const count = 10;
@@ -1395,7 +1414,7 @@ export function triggerUltR(h, aimWx = state.mouse.wx, aimWy = state.mouse.wy) {
       h.katanaUltAngle = Math.atan2((aimWy) - (h.y - 36 * profile.scale), aimWx - h.x);
       h.facing = Math.cos(h.katanaUltAngle) >= 0 ? 1 : -1;
       h.vx *= 0.15;
-      playSfx('empower');
+      playCast(h, 'R');
       spawnParticles(h.x, h.y - 36 * profile.scale, 16, col, 155, 4.0, 0);
       return;
     }
@@ -1412,6 +1431,7 @@ export function triggerUltR(h, aimWx = state.mouse.wx, aimWy = state.mouse.wy) {
       if (!infRes) h.res -= 55;
       if (!noCd) h.cdR = 19;
       h.summonGlowAnim = 0.95;
+      playCast(h, 'R');
       const myGolem = state.summons.find(s => s.ownerId === h.id && s.kind === 'golem' && s.hp > 0);
       if (myGolem) {
         myGolem.maxHp += 150;
@@ -1425,7 +1445,6 @@ export function triggerUltR(h, aimWx = state.mouse.wx, aimWy = state.mouse.wy) {
       } else {
         const floorY = findSupportYBelow(tx, aimWy - 16, state.activeMapId);
         state.golemDrops.push({ ownerId: h.id, team: h.team, x: tx, y: floorY, delay: 0.55, maxDelay: 0.55 });
-        playSfx('summon');
       }
       return;
     } else if (wId === 'necronomicon') {
@@ -1439,7 +1458,7 @@ export function triggerUltR(h, aimWx = state.mouse.wx, aimWy = state.mouse.wy) {
       h.facing = Math.cos(ang) >= 0 ? 1 : -1;
       h.bookSnapAnim = 0.55;
       h.attackAnim = 0.36; h.attackAnimMax = 0.36;
-      playSfx('soul_curse');
+      playCast(h, 'R');
       const col = h.team === 'blue' ? '#38bdf8' : '#c084fc';
       spawnParticles(h.x + h.facing * 20, sy, 16, col, 145, 4.0, -30);
       state.projectiles.push({
@@ -1477,7 +1496,7 @@ export function triggerUltR(h, aimWx = state.mouse.wx, aimWy = state.mouse.wy) {
       const startX = clamp(anchorX + diveSide * 145, minX + 40, maxX - 40);
       const drake = spawnSummon(h, 'drake', startX, -110, { flying: true, descending: true, hoverX: anchorX, hoverY: anchorY });
       drake.facing = anchorX >= startX ? 1 : -1;
-      playSfx('drake_breath');
+      playCast(h, 'R');
       spawnParticles(h.x, h.y - 46, 12, h.team === 'blue' ? '#38bdf8' : '#f97316', 140, 3.8, -140);
       return;
     }
@@ -1493,7 +1512,7 @@ export function triggerUltR(h, aimWx = state.mouse.wx, aimWy = state.mouse.wy) {
       h.swordSpinTimer = 3.0;
       h.swordSpinElapsed = 0;
       h.swordSpinTick = 0.05;
-      playSfx('sword_spin');
+      playCast(h, 'R');
       return;
     }
 
@@ -1501,7 +1520,7 @@ export function triggerUltR(h, aimWx = state.mouse.wx, aimWy = state.mouse.wy) {
       if (!h.spearUltAiming) {
         h.spearUltAiming = true;
         h.spearUltCharge = 0;
-        playSfx('empower');
+        playSfx('empower', h);
       }
       return;
     }
@@ -1522,7 +1541,7 @@ export function triggerUltR(h, aimWx = state.mouse.wx, aimWy = state.mouse.wy) {
       h.leapTimer = 0.50;
       h.onGround = false;
       h.facing = dx0 >= 0 ? 1 : -1;
-      playSfx('sword_dash');
+      playCast(h, 'R');
       h.afterimages.push({ x: h.x, y: h.y, color: '#fbbf24', life: 0.36, maxLife: 0.36 });
       spawnParticles(h.x, h.y - 24, 16, '#fbbf24', 180, 4.4, 120);
       return;
@@ -1541,7 +1560,7 @@ export function triggerUltR(h, aimWx = state.mouse.wx, aimWy = state.mouse.wy) {
     const halfSpan = CLASSES.mage.ultWidth * 0.5;
 
     if (wId === 'staff_fire') {
-      playSfx('fireball');
+      playCast(h, 'R');
       for (let i = 0; i < 8; i++) {
         const delay = i * 0.14;
         const tx = center - halfSpan + (i + 0.5) * (CLASSES.mage.ultWidth / 8) + (Math.random() - 0.5) * 24;
@@ -1554,7 +1573,7 @@ export function triggerUltR(h, aimWx = state.mouse.wx, aimWy = state.mouse.wy) {
       }
     } else if (wId === 'staff_ice') {
       // v8 Ice Ult (Bão Tuyết): Smooth continuous DoT (0.45s ticks over 3.6s) + Slow + 25% Freeze!
-      playSfx('blizzard');
+      playCast(h, 'R');
       const cloudY = Math.max(120, Math.min(aimWy - 310, 320));
       state.blizzardZones.push({
         team: h.team, owner: h, x: center, halfW: halfSpan,
@@ -1569,7 +1588,7 @@ export function triggerUltR(h, aimWx = state.mouse.wx, aimWy = state.mouse.wy) {
         })),
       });
     } else if (wId === 'staff_lightning') {
-      playSfx('lightning');
+      playCast(h, 'R');
       const count = 5;
       const gid = Date.now() + h.id * 31;
       for (let i = 0; i < count; i++) {
@@ -1595,7 +1614,7 @@ export function triggerUltR(h, aimWx = state.mouse.wx, aimWy = state.mouse.wy) {
     breakArcherStealth(h);
     const shoulderY = h.y - (h.crouching ? HERO_SHOULDER_CROUCH : HERO_SHOULDER_STAND);
     h.attackAnim = 0.28; h.attackAnimMax = 0.28;
-    playSfx('mark_ult');
+    playCast(h, 'R');
     [-0.14, 0, 0.14].forEach(off => {
       const ang = h.aimAngle + off;
       state.projectiles.push({
@@ -1616,7 +1635,7 @@ export function triggerUltR(h, aimWx = state.mouse.wx, aimWy = state.mouse.wy) {
     if (!noCd) h.cdR = CLASSES.cleric.cdR;
     h.bookSnapAnim = 0.55;
     h.attackAnim = 0.58; h.attackAnimMax = 0.58;
-    playSfx('revive');
+    playCast(h, 'R');
     addReviveBeam(target.x, target.y);
     spawnParticles(target.x, target.y - 38, 20, '#fde047', 165, 4.2, -90);
     if (target.downed) {
@@ -1741,7 +1760,7 @@ export function applyPlayerControl(h, inp, dt) {
       if (inp.spaceJump) {
         h.onLadder = false;
         h.vy = JUMP_VEL * 0.86;
-        playSfx('jump');
+        playSfx('jump', h);
       }
     } else {
       h.wantStairUp = !!inp.up;
@@ -1785,7 +1804,7 @@ export function applyPlayerControl(h, inp, dt) {
         h.y += wasRiding ? 6 : 10;
         h.vy = Math.max(h.vy, 175);
         h.onGround = false;
-        playSfx('jump');
+        playSfx('jump', h);
         spawnParticles(h.x, h.y - 6, 5, '#cbd5e1', 70, 2.8, 120);
       }
 
@@ -1813,7 +1832,7 @@ export function applyPlayerControl(h, inp, dt) {
         h.vy = JUMP_VEL;
         h.onGround = false;
         h.squashX = 0.86; h.squashY = 1.14;
-        playSfx('jump');
+        playSfx('jump', h);
         spawnParticles(h.x, h.y, 5, '#cbd5e1', 75, 3, 180);
       } else if (h.cls === 'assassin' && !h.onGround && !h.onLadder && inp.jumpTap && h.airJumpsLeft > 0 && h.katanaUltWindup <= 0) {
         // v9 ASSASSIN PASSIVE: Mid-Air Double Jump (costs 15 TL!)
@@ -1823,7 +1842,7 @@ export function applyPlayerControl(h, inp, dt) {
           h.airJumpsLeft = 0;
           h.vy = JUMP_VEL * 0.94;
           h.squashX = 0.84; h.squashY = 1.16;
-          playSfx('double_jump');
+          playSfx('double_jump', h);
           const dCol = h.team === 'blue' ? '#38bdf8' : '#fb7185';
           addShockwave({ x: h.x, y: h.y - 4, r: 8, maxR: 46, flat: true, color: dCol, life: 0.22, maxLife: 0.22 });
           spawnParticles(h.x, h.y, 10, dCol, 130, 3.4, 90);
@@ -1917,6 +1936,7 @@ export function updateHero(h, dt, updateBotAI) {
   if (h.bookSnapAnim > 0) h.bookSnapAnim = Math.max(0, h.bookSnapAnim - dt);
   if (h.summonGlowAnim > 0) h.summonGlowAnim = Math.max(0, h.summonGlowAnim - dt);
   if (h.katanaCounterStrikeAnim > 0) h.katanaCounterStrikeAnim = Math.max(0, h.katanaCounterStrikeAnim - dt);
+  if (h.shurikenUltAnim > 0) h.shurikenUltAnim = Math.max(0, h.shurikenUltAnim - dt);
   if (h.assassinKillSpeedTimer > 0) h.assassinKillSpeedTimer = Math.max(0, h.assassinKillSpeedTimer - dt);
   if (h.smokeSpeedTimer > 0) h.smokeSpeedTimer = Math.max(0, h.smokeSpeedTimer - dt);
   if (h.smokeRevealTimer > 0) h.smokeRevealTimer = Math.max(0, h.smokeRevealTimer - dt);
@@ -1933,7 +1953,7 @@ export function updateHero(h, dt, updateBotAI) {
       const sy = h.y - (h.crouching ? HERO_SHOULDER_CROUCH : HERO_SHOULDER_STAND);
       const col = h.team === 'blue' ? '#7dd3fc' : '#fca5a5';
       h.attackAnim = 0.22; h.attackAnimMax = 0.22;
-      playSfx('dagger');
+      playSfx('dagger', h);
       addShockwave({ x: h.x + h.facing * 38 * profile.reach, y: sy, r: 8, maxR: 50, color: col, life: 0.14, maxLife: 0.14 });
       state.heroes.forEach(en => {
         if (en.team !== h.team && !en.downed && Math.abs(en.x - (h.x + h.facing * 36 * profile.reach)) < 58 * profile.reach && Math.abs(en.y - h.y) < 62 * profile.reach) {
@@ -1969,7 +1989,7 @@ export function updateHero(h, dt, updateBotAI) {
       h.vx = Math.cos(h.katanaUltAngle) * 140;
       h.vy = Math.min(0, Math.sin(h.katanaUltAngle) * 120);
       h.attackAnim = 0.34; h.attackAnimMax = 0.34;
-      playSfx('katana_ult');
+      playSfx('katana_ult', h);
       if (h === state.myHero) state.screenShake = Math.max(state.screenShake, 9);
 
       const y1 = startY - 34 * profile.scale, y2 = safeEnd.y - 34 * profile.scale;
@@ -2026,7 +2046,7 @@ export function updateHero(h, dt, updateBotAI) {
       h.swordSpinTick = 0.35;
       const prog = clamp(h.swordSpinElapsed / 3.0, 0, 1);
       const tickDmg = Math.round(18 + prog * 38);
-      playSfx('sword');
+      playSfx('sword', h);
       addShockwave({ x: h.x, y: h.y - 32 * profile.scale, r: 26, maxR: 116, flat: true, color: prog > 0.6 ? '#fde047' : '#38bdf8', life: 0.22, maxLife: 0.22 });
       spawnParticles(h.x, h.y - 32 * profile.scale, 8, prog > 0.6 ? '#fde047' : '#7dd3fc', 160, 3.5, 20);
       state.heroes.forEach(en => {
@@ -2235,7 +2255,7 @@ export function updateHero(h, dt, updateBotAI) {
     h, dt, state.activeMapId, state.heroes,
     triggerVanguardSlam,
     (jp) => {
-      playSfx('jumppad');
+      playSfx('jumppad', h);
       spawnParticles(jp.x, jp.y - 6, 10, '#38bdf8', 145, 3.8, -120);
     },
     triggerHazardDeath
@@ -2246,7 +2266,10 @@ export function updateHero(h, dt, updateBotAI) {
 export function updateCombatSystems(dt) {
   const map = getMap(state.activeMapId);
 
-  if (!state.matchOver) updateMapTraps(map, state.time, state.heroes, applyDamage);
+  if (!state.matchOver) {
+    playTrapCues(map, state.time, dt, playSfx);
+    updateMapTraps(map, state.time, state.heroes, applyDamage);
+  }
 
   // Clean up expired or slain Resurrected Undead AI Clones
   state.heroes = state.heroes.filter(h => !h.isUndeadClone || (!h.downed && h.undeadLife > 0));

@@ -1,7 +1,6 @@
 // v14 Summoner Creatures Module — Authentic Multi-Frame GIF Animations & Frame-Synced Skill VFX!
 // - Regular Q Golem (golem Q.png), Colossus R Golem (58-frame Golem .gif w/ smash arc & erupting stone wave)
-// - Skeleton Melee (53-frame skeleton 2.gif w/ walk/jump/overhead sword slash/bone-collapse death)
-// - Skeleton Archer (59-frame skeleton.gif w/ quiver->nock->draw->release bow shot synced on exact frame F54!)
+// - Articulated bone guards share their attack timing with the damage simulation.
 // - Team-Specific Summoner R Dragons: Blue Team -> 20-frame Sky Dragon (Blue), Red Team -> 9-frame Drake (Red)!
 // - Command Mark (4.0s): ALL summons enter Spectral Flight & fly straight THROUGH walls/floors/roofs directly to the marked enemy!
 
@@ -10,6 +9,7 @@ import { getMap, getPlatformYAt } from './maps.js';
 import { state } from './state.js';
 import { clamp, getPlatformBottomY, hitTerrainSegment, findSupportYBelow } from './physics.js';
 import { getVfx, getCreatureSheet, drawSheetFrame, CREATURE_SHEET_DEFAULTS } from './assets2d.js';
+import { BOW_X, BOW_Y, drawBoneGuard } from './boneGuard.js';
 
 let nextSummonId = 1;
 
@@ -376,7 +376,6 @@ function fireSummonAttackImpact(s, owner, target, api) {
       });
     }
   } else if (s.kind === 'skel_melee') {
-    // Syncs directly to skeleton 2.gif F44 overhead greatsword slash arc!
     const slashX = s.x + s.facing * 36;
     api.playSfx('sword');
     api.spawnParticles(slashX, s.y - 32, 7, s.team === 'blue' ? '#7dd3fc' : '#fb7185', 135, 3.0, 40);
@@ -392,9 +391,8 @@ function fireSummonAttackImpact(s, owner, target, api) {
       api.applyDamage(target, owner, Math.round(18 * dmgMult), { knockX: s.facing * 75, color: '#cbd5e1' });
     }
   } else if (s.kind === 'skel_archer') {
-    // Syncs directly to skeleton.gif F54 bowstring release — arrow spawns straight off the exact bowtip shaft!
-    const bowX = s.x + s.facing * 34;
-    const bowY = s.y - 48;
+    const bowX = s.x + s.facing * BOW_X;
+    const bowY = s.y - BOW_Y;
     const tgt = (target && !target.downed) ? target : null;
     const ang = tgt
       ? Math.atan2((tgt.y - 36 * profile.scale) - bowY, tgt.x - bowX)
@@ -734,7 +732,7 @@ export function updateSummons(dt, api) {
     const dist = target ? Math.hypot(dx, dy) : 9999;
     const isAttacking = s.attackAnim > 0;
 
-    // Fire frame-exact impact halfway through the attack clip (aligned 1:1 with GIF F66 / F44 / F54!)
+    // Apply damage on the clip's contact frame.
     if (isAttacking && s.attackPending) {
       const elapsed = Math.max(0, (s.attackDuration || 0.45) - s.attackAnim);
       const family = s.kind === 'skel_melee' ? 'skel_melee'
@@ -920,7 +918,8 @@ export function drawSummon2D(ctx, s, time, glows) {
   const runeCol = isBlue ? '#38bdf8' : '#f97316';
   const glowSpr = isBlue ? glows.cyan : glows.orange;
   const sc = s.scale || 1;
-  const hasDeathClip = (s.kind === 'golem' || s.kind === 'skel_melee' || s.kind === 'skel_archer');
+  const isGuard = s.kind === 'skel_melee' || s.kind === 'skel_archer';
+  const hasDeathClip = s.kind === 'golem' || isGuard;
   const fade = s.dying
     ? Math.min(1, (s.deathTimer || 0) * 3.4)
     : (hasDeathClip ? 1.0 : Math.min(1, s.life * 2.2));
@@ -932,10 +931,12 @@ export function drawSummon2D(ctx, s, time, glows) {
   if (s.isCommandFlying && !s.dying && glowSpr) {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = 0.65 * fade;
+    ctx.globalAlpha = (isGuard ? 0.36 : 0.65) * fade;
     ctx.drawImage(glowSpr, s.x - 42 * sc, s.y - 44 * sc, 84 * sc, 74 * sc);
-    ctx.strokeStyle = runeCol; ctx.lineWidth = 2.4;
-    ctx.beginPath(); ctx.arc(s.x, s.y - 26 * sc, 28 * sc, 0, Math.PI * 2); ctx.stroke();
+    if (!isGuard) {
+      ctx.strokeStyle = runeCol; ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.arc(s.x, s.y - 26 * sc, 28 * sc, 0, Math.PI * 2); ctx.stroke();
+    }
     ctx.restore();
   }
 
@@ -1063,23 +1064,14 @@ export function drawSummon2D(ctx, s, time, glows) {
     }
   }
   // -------------------------------------------------------------------------
-  // 2. SKELETON MELEE (53-frame `skeleton 2.gif`) & SKELETON ARCHER (59-frame `skeleton.gif`)!
-  //    Real idle, walk, jump, overhead sword slash arc / quiver-draw-shoot bow, hit flash, bone-scatter death!
+  // 2. Skeleton guard and archer, using the original simulation clip timings.
   // -------------------------------------------------------------------------
-  else if (s.kind === 'skel_melee' || s.kind === 'skel_archer') {
+  else if (isGuard) {
     const family = s.kind;
-    const sheetKey = `${family}_${isBlue ? 'blue' : 'red'}_sheet`;
-    const sheet = getCreatureSheet(family, sheetKey);
-    if (sheet) {
-      const { bmp, meta } = sheet;
+    const atlas = getVfx('bone_guard');
+    if (atlas) {
       const clipName = s.dying ? 'death' : (s.animState || 'idle');
-      const fIdx = resolveClipFrame(meta, clipName, s.animTime, time + s.id);
-      const targetBodyH = 66;
-      const drawH = targetBodyH / Math.max(0.2, meta.bodyHNorm || 0.72);
-      const drawW = drawH * (meta.frameW / Math.max(1, meta.frameH));
-      const dx = -drawW * (meta.anchorXNorm || 0.45);
-      const dy = -drawH * (meta.footYNorm || 0.98) + 2;
-      drawSheetFrame(ctx, bmp, meta, fIdx, dx, dy, drawW, drawH, true);
+      drawBoneGuard(ctx, atlas, s, getClipMeta(family, clipName));
     } else {
       const skTex = getVfx(`${family}_${isBlue ? 'blue' : 'red'}`);
       if (skTex) {

@@ -203,6 +203,7 @@ export function createHero(slot, mapId = state.activeMapId, withSpawnPrep = fals
     katanaCombo: 0,             // 0, 1, 2 -> 3rd hit fires 300px Kiếm Khí!
     katanaCounterTimer: 0,      // Q Iaido Counter stance (0.85s — sheathed!)
     katanaCounterStrikeAnim: 0, // Q Counter flash unsheathe draw-slash animation!
+    shurikenUltAnim: 0,         // R 2-hand simultaneous Shuriken volley thrust animation!
     katanaUltWindup: 0,         // R 0.50s crouch windup before 460px flash dash!
     katanaUltAngle: 0,
 

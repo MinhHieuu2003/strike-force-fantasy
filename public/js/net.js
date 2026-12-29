@@ -131,6 +131,7 @@ export function buildWorldSnapshot() {
       if (h.bookSnapAnim > 0) o.bs = +(h.bookSnapAnim.toFixed(2));
       if (h.summonGlowAnim > 0) o.sg = +(h.summonGlowAnim.toFixed(2));
       if (h.katanaCounterStrikeAnim > 0) o.kcs = +(h.katanaCounterStrikeAnim.toFixed(2));
+      if (h.shurikenUltAnim > 0) o.shua = +(h.shurikenUltAnim.toFixed(2));
       if (h.chargingBow) { o.cb = 1; o.bc = +(h.bowCharge.toFixed(2)); }
       if (h.cls === 'archer') {
         o.la = h.longAmmo; if (h.longReload > 0) o.lr = +(h.longReload.toFixed(1));
@@ -301,6 +302,7 @@ export function applyWorldSnapshot(snap) {
     local.bookSnapAnim = sh.bs || 0;
     local.summonGlowAnim = sh.sg || 0;
     local.katanaCounterStrikeAnim = sh.kcs || 0;
+    local.shurikenUltAnim = sh.shua || 0;
     local.chargingBow = !!sh.cb; local.bowCharge = sh.bc || 0;
     if (sh.la !== undefined) local.longAmmo = sh.la;
     local.longReload = sh.lr || 0;
@@ -397,7 +399,7 @@ export function applyWorldSnapshot(snap) {
 
   (snap.ev || []).forEach(ev => {
     if (ev.t === 'sfx') {
-      audio.play(ev.n);
+      audio.play(ev.n, ev, state.myHero);
     } else if (ev.t === 'txt') {
       state.floatingTexts.push({ x: ev.x, y: ev.y, vy: -46, text: ev.s, color: ev.c, size: ev.sz, life: 1.05, maxLife: 1.05 });
     } else if (ev.t === 'pt') {
@@ -497,6 +499,7 @@ export function stepClientInterpolation(dt) {
     if (h.summonGlowAnim > 0) h.summonGlowAnim = Math.max(0, h.summonGlowAnim - dt);
     if (h.katanaCounterTimer > 0) h.katanaCounterTimer = Math.max(0, h.katanaCounterTimer - dt);
     if (h.katanaCounterStrikeAnim > 0) h.katanaCounterStrikeAnim = Math.max(0, h.katanaCounterStrikeAnim - dt);
+    if (h.shurikenUltAnim > 0) h.shurikenUltAnim = Math.max(0, h.shurikenUltAnim - dt);
     if (h.katanaUltWindup > 0) h.katanaUltWindup = Math.max(0, h.katanaUltWindup - dt);
   });
 

@@ -35,10 +35,13 @@ export function showScreen(target) {
   document.body.classList.toggle('in-game', target === 'game');
 
   if (target === 'game') {
-    audio.startBgm();
+    audio.clearEffects();
+    audio.startBgm(state.activeMapId);
     if (resizeCanvasRef) setTimeout(resizeCanvasRef, 20);
   } else {
-    audio.stopBgm();
+    audio.clearEffects();
+    if (target === 'lobby') audio.startBgm('lobby');
+    else audio.stopBgm();
     state.tabHeld = false;
     document.getElementById('kdaModal').classList.add('hidden');
     if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
@@ -99,6 +102,8 @@ export function renderKdaOverlay() {
 }
 
 export function showMatchOverBanner(winnerTeam) {
+  audio.stopBgm();
+  audio.play(winnerTeam === 'draw' ? 'draw' : winnerTeam === state.myHero?.team ? 'victory' : 'defeat');
   const title = winnerTeam === 'blue'
     ? '🏆 ĐỘI XANH CHIẾN THẮNG!'
     : (winnerTeam === 'red' ? '🏆 ĐỘI ĐỎ CHIẾN THẮNG!' : '🤝 TRẬN ĐẤU HÒA!');
@@ -783,6 +788,7 @@ export function bindClientUI() {
   document.querySelectorAll('.prac-class-btn').forEach(b => b.onclick = (e) => {
     e.currentTarget.blur();
     if (state.playMode !== 'practice' || !state.myHero) return;
+    audio.play('ui_click');
     const cls = b.dataset.pracClass;
     const def = CLASSES[cls];
     const h = state.myHero;

@@ -156,7 +156,7 @@
       const box = document.createElement('div');
       box.className = 'checker tall';
       const img = new Image();
-      img.src = `./assets/cutout_rig/step1_clean/${id}.png?v=12`;
+      img.src = `./assets/cutout_rig/step1_clean/${id}.png?v=13`;
       img.onerror = () => { box.innerHTML = '<div class="missing">Chờ quota<br/>Bước 1</div>'; };
       box.appendChild(img);
       const lbl = document.createElement('div');
@@ -263,6 +263,9 @@
     document.getElementById('qBtn').addEventListener('click', () => {
       if (hero.cls === 'assassin' && hero.weaponIdx === 2) {
         hero.katanaCounterTimer = hero.katanaCounterTimer > 0 ? 0 : 3.0;
+      } else if (hero.cls === 'assassin' && hero.weaponIdx === 1) {
+        hero.shurikenUltAnim = 0.55;
+        hero.attackAnim = 0.55; hero.attackAnimMax = 0.55;
       } else if (hero.cls === 'vanguard') {
         hero.blocking = !hero.blocking;
       } else {
@@ -309,6 +312,7 @@
       else if (pose === 'climb_down') hero.climbPhase = (hero.climbPhase || 0) - dt * 10.5;
       if (hero.attackAnim > 0) hero.attackAnim = Math.max(0, hero.attackAnim - dt);
       if (hero.katanaCounterTimer > 0) hero.katanaCounterTimer = Math.max(0, hero.katanaCounterTimer - dt);
+      if (hero.shurikenUltAnim > 0) hero.shurikenUltAnim = Math.max(0, hero.shurikenUltAnim - dt);
       if (hero.bookSnapAnim > 0) hero.bookSnapAnim = Math.max(0, hero.bookSnapAnim - dt);
       if (hero.summonGlowAnim > 0) hero.summonGlowAnim = Math.max(0, hero.summonGlowAnim - dt);
       if (hero.rollTimer > 0) hero.rollTimer = Math.max(0, hero.rollTimer - dt);

@@ -852,17 +852,21 @@ public static class PolygonRigSlicerV5
         }
     }
 
-    // Cleric: 1:1 Faithful Illustrated Backpack + Bedroll + Star Ribbon + Pointed White/Silver-Blue Cloak Tail (matches Step 1 ref!)
+    // Cleric: 1:1 Faithful Illustrated Backpack + Bedroll + Star Ribbon + Seamless Team-Lined Cloak Tail (matches Step 1 ref!)
     public static CutResult ExtractClericBackV5(Bitmap src, PointF[] packPoly, PointF[] cloakHemPoly, PointF[] armSubPoly, PointF[] headSubPoly, float pivotSrcX, float pivotSrcY, float footX, float footY, string outPath, string fileName, bool isRed, Color inkCol)
     {
         Rectangle b1, b2, b3, b4, b5;
+        // Hood-only subtraction strictly right of the bedroll so the rolled bedroll stays 100% round & intact!
+        PointF[] hoodOnlySub = new PointF[] {
+            new PointF(186, 160), new PointF(460, 160), new PointF(460, 340), new PointF(192, 340)
+        };
         using (var mPack0 = MaskByPolygon(src, packPoly, false, out b1))
         using (var mPack1 = MaskByPolygon(mPack0, armSubPoly, true, out b3))
-        using (var mPack  = MaskByPolygon(mPack1, headSubPoly, true, out b5))
+        using (var mPack  = MaskByPolygon(mPack1, hoodOnlySub, true, out b5))
         using (var mHem0  = MaskByPolygon(src, cloakHemPoly, false, out b2))
         using (var mHem   = MaskByPolygon(mHem0, armSubPoly, true, out b4))
         {
-            int minX = 6, minY = 178, cw = 216, ch = 594;
+            int minX = 6, minY = 170, cw = 216, ch = 602;
             using (var crop = new Bitmap(cw, ch, PixelFormat.Format32bppArgb))
             using (var g = Graphics.FromImage(crop))
             {
@@ -870,33 +874,30 @@ public static class PolygonRigSlicerV5
                 g.InterpolationMode = InterpolationMode.HighQualityBicubic;
                 g.Clear(Color.Transparent);
 
-                // 1. Subtle inner cloak continuation strictly matching the EXACT pointed triangular silhouette of the Step 1 Cleric cloak!
-                //    NO oversized flat box, NO extra bright blue stripe below her real pointed hem!
-                Color cloakOuter = isRed ? Color.FromArgb(255, 248, 238, 230) : Color.FromArgb(255, 236, 243, 250);
-                Color cloakInner = isRed ? Color.FromArgb(255, 198, 174, 172) : Color.FromArgb(255, 166, 186, 210);
-                Color cloakDeep  = isRed ? Color.FromArgb(255, 162, 134, 134) : Color.FromArgb(255, 132, 154, 182);
+                // 1. Seamless full-height cloak backing behind the entire backpack down into the pointed hem (ZERO empty V-gap!)
+                Color cloakOuter  = isRed ? Color.FromArgb(255, 250, 242, 234) : Color.FromArgb(255, 244, 247, 251);
+                Color cloakLining = isRed ? Color.FromArgb(255, 159, 29, 44)   : Color.FromArgb(255, 30, 77, 183);
+                Color cloakDeep   = isRed ? Color.FromArgb(255, 107, 17, 28)   : Color.FromArgb(255, 20, 52, 128);
 
                 using (var cloakPath = new GraphicsPath())
                 {
-                    // Connects smoothly behind the lower backpack down into her real pointed cloak hem (ZERO horizontal split gap!)
-                    cloakPath.AddBezier(138, 254, 114, 345, 92, 442, 70, 534);
-                    cloakPath.AddBezier(70, 534, 108, 534, 148, 514, 188, 496);
-                    cloakPath.AddBezier(188, 496, 196, 412, 194, 330, 174, 254);
+                    cloakPath.AddBezier(110, 128, 86, 224, 78, 290, 62, 435);
+                    cloakPath.AddBezier(62, 435, 59, 490, 58, 538, 112, 540);
+                    cloakPath.AddBezier(112, 540, 138, 532, 164, 514, 192, 494);
+                    cloakPath.AddBezier(192, 494, 198, 396, 196, 300, 174, 128);
                     cloakPath.CloseFigure();
 
-                    using (var br = new LinearGradientBrush(new RectangleF(66, 304, 134, 236), cloakOuter, cloakInner, LinearGradientMode.Horizontal))
+                    using (var br = new LinearGradientBrush(new RectangleF(56, 128, 148, 418), cloakOuter, cloakLining, LinearGradientMode.Horizontal))
                         g.FillPath(br, cloakPath);
 
                     g.SetClip(cloakPath);
-                    using (var shBr = new SolidBrush(Color.FromArgb(140, cloakDeep.R, cloakDeep.G, cloakDeep.B)))
+                    using (var fold = new GraphicsPath())
                     {
-                        using (var fold = new GraphicsPath())
-                        {
-                            fold.AddBezier(148, 316, 136, 392, 126, 462, 114, 536);
-                            fold.AddLine(196, 512, 194, 312);
-                            fold.CloseFigure();
-                            g.FillPath(shBr, fold);
-                        }
+                        fold.AddBezier(130, 198, 114, 318, 98, 428, 82, 546);
+                        fold.AddLine(200, 546, 200, 188);
+                        fold.CloseFigure();
+                        using (var lbr = new LinearGradientBrush(new RectangleF(80, 190, 122, 360), cloakLining, cloakDeep, LinearGradientMode.Horizontal))
+                            g.FillPath(lbr, fold);
                     }
                     g.ResetClip();
 
@@ -907,20 +908,20 @@ public static class PolygonRigSlicerV5
                 // 2. Original painted pointed lower cloak tail pixels cleanly on top (100% authentic silhouette!)
                 g.DrawImage(mHem, new Rectangle(0, 0, cw, ch), new Rectangle(minX, minY, cw, ch), GraphicsUnit.Pixel);
 
-                // 3. Compact tucked leather inner side of backpack strictly ABOVE y=322 (never hangs below her backpack!)
+                // 3. Compact rounded leather inner-back uniting backpack smoothly to cloak & torso (y=102..342)
                 using (var packBack = new GraphicsPath())
                 {
                     packBack.AddClosedCurve(new PointF[] {
-                        new PointF(122, 104), new PointF(168, 122), new PointF(170, 214),
-                        new PointF(146, 302), new PointF(108, 306), new PointF(102, 200)
+                        new PointF(122, 102), new PointF(168, 122), new PointF(172, 224),
+                        new PointF(152, 336), new PointF(108, 342), new PointF(98, 214)
                     }, 0.35f);
-                    using (var br = new LinearGradientBrush(new RectangleF(98, 100, 78, 212), Color.FromArgb(255, 112, 76, 48), Color.FromArgb(255, 74, 48, 30), LinearGradientMode.Horizontal))
+                    using (var br = new LinearGradientBrush(new RectangleF(96, 100, 80, 246), Color.FromArgb(255, 112, 76, 48), Color.FromArgb(255, 74, 48, 30), LinearGradientMode.Horizontal))
                         g.FillPath(br, packBack);
                     using (var pen = new Pen(inkCol, 4.4f))
                         g.DrawPath(pen, packBack);
                 }
 
-                // 4. Original crisp illustrated leather backpack + bedroll + star ribbon on top!
+                // 4. Original crisp illustrated leather backpack + intact round bedroll + star ribbon on top!
                 g.DrawImage(mPack, new Rectangle(0, 0, cw, ch), new Rectangle(minX, minY, cw, ch), GraphicsUnit.Pixel);
                 RemoveTinyDisconnectedScraps(crop, 45);
                 crop.Save(outPath, ImageFormat.Png);
@@ -1406,25 +1407,25 @@ foreach ($t in @(
 #    - Full upper-thigh leg extension + pelvis bridge!
 # =========================================================================
 $cHeadP    = Pts @(@(85,12),@(458,12),@(458,284),@(392,334),@(294,336),@(232,288),@(196,246),@(194,196),@(85,196))
-$cPackP    = Pts @(@(10,184),@(192,184),@(164,332),@(130,545),@(12,555))
-$cCloakHem = Pts @(@(14,520),@(196,520),@(196,762),@(105,764),@(14,685))
+$cPackP    = Pts @(@(8,172),@(196,172),@(194,350),@(164,552),@(10,562))
+$cCloakHem = Pts @(@(14,515),@(192,515),@(182,648),@(164,730),@(105,764),@(14,685))
 $cArmFP    = Pts @(@(168,282),@(255,288),@(238,415),@(198,522),@(214,638),@(182,650),@(122,642),@(110,565),@(108,472),@(135,420),@(132,332))
 $cArmFUp   = Pts @(@(166,280),@(258,286),@(240,418),@(206,486),@(108,488),@(134,418),@(132,330))
 $cArmFLow  = Pts @(@(106,456),@(182,458),@(178,548),@(182,642),@(168,652),@(120,644),@(106,565))
 $cArmBP    = Pts @(@(395,305),@(465,315),@(512,595),@(478,648),@(428,625),@(398,505))
 $cLegFP    = Pts @(@(188,622),@(262,622),@(268,892),@(162,892),@(176,735))
 $cLegBP    = Pts @(@(335,622),@(406,622),@(410,725),@(434,865),@(305,865),@(328,735))
-# Keep entire cowl scarf intact on torso!
-$cTorsoP   = Pts @(@(210,278),@(408,294),@(436,616),@(364,622),@(360,650),@(316,700),@(262,648),@(256,622),@(182,616))
-$cInpaint  = Pts @(@(194,344),@(248,334),@(246,596),@(186,592),@(190,462))
-$cPelvis   = Pts @(@(196,574),@(402,574),@(402,664),@(300,678),@(192,662))
+# Keep entire cowl scarf intact on torso while trimming outer gold pauldron horn spikes!
+$cTorsoP   = Pts @(@(218,294),@(292,282),@(398,296),@(424,614),@(364,622),@(360,650),@(316,700),@(262,648),@(256,622),@(188,614))
+$cInpaint  = Pts @(@(198,354),@(248,342),@(246,592),@(194,588),@(196,466))
+$cPelvis   = Pts @(@(208,582),@(386,582),@(382,658),@(300,672),@(206,656))
 $cSub      = PolyList @($cPackP, $cCloakHem, $cArmFP, $cArmBP)
 $cInfEll   = New-Object 'System.Collections.Generic.List[System.Drawing.RectangleF]'
 $cInfEll.Add((New-Object System.Drawing.RectangleF(238,278,136,78)))
 
 foreach ($t in @(
-  @{ key='cleric_blue'; isRed=$false; hFill=(Col 248 250 252); armB=(Col 29 78 216); legF=(Col 42 78 148); legFD=(Col 26 52 108); legB=(Col 30 58 118); legBD=(Col 20 40 86); tBackA=(Col 220 230 242); tBackB=(Col 248 250 252); gCol='#f1f5f9'; bgCol='#f1f5f9' },
-  @{ key='cleric_red';  isRed=$true;  hFill=(Col 255 247 237); armB=(Col 159 18 57); legF=(Col 128 38 46); legFD=(Col 88 22 28);  legB=(Col 98 28 34);  legBD=(Col 68 18 22); tBackA=(Col 234 218 214); tBackB=(Col 255 247 237); gCol='#fef2f2'; bgCol='#fef2f2' }
+  @{ key='cleric_blue'; isRed=$false; hFill=(Col 248 250 252); armB=(Col 29 78 216); legF=(Col 42 78 148); legFD=(Col 26 52 108); legB=(Col 30 58 118); legBD=(Col 20 40 86); tBackA=(Col 198 214 234); tBackB=(Col 238 244 252); gCol='#f1f5f9'; bgCol='#f1f5f9' },
+  @{ key='cleric_red';  isRed=$true;  hFill=(Col 255 247 237); armB=(Col 159 18 57); legF=(Col 128 38 46); legFD=(Col 88 22 28);  legB=(Col 98 28 34);  legBD=(Col 68 18 22); tBackA=(Col 222 204 198); tBackB=(Col 248 238 230); gCol='#fef2f2'; bgCol='#fef2f2' }
 )) {
   Build-HeroRigV5 @{
     key=$t.key; isRed=$t.isRed; footX=285; footY=880; scale=0.088; isDress=$false; softenFringe=$false; cleanRects=$null

@@ -143,20 +143,20 @@
                                                     },
                                           "cape_cloth":  {
                                                              "cape_cloth":  {
-                                                                                "y":  -10.8,
+                                                                                "y":  -10.5,
                                                                                 "width":  19,
                                                                                 "name":  "cape_cloth",
-                                                                                "height":  52.3,
+                                                                                "height":  53,
                                                                                 "x":  -4.4
                                                                             }
                                                          },
                                           "torso":  {
                                                         "torso":  {
                                                                       "y":  4,
-                                                                      "width":  23.9,
+                                                                      "width":  23.1,
                                                                       "name":  "torso",
                                                                       "height":  40,
-                                                                      "x":  0.7
+                                                                      "x":  1
                                                                   }
                                                     },
                                           "arm_f_upper":  {

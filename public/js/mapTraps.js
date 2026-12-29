@@ -1,6 +1,8 @@
 import { ART_SCALE as K, getPlatformYAt } from './maps.js';
 import { HERO_HALF_W, HERO_CROUCH_H, HERO_STAND_H } from './constants.js';
 
+const DROP_START = 1.35;
+const DROP_TIME = .5;
 export const STONE_PERIOD = 7.2;
 export const SPIKE_PERIOD = 4.8;
 export const SPIKE_UP = 3.55;
@@ -9,13 +11,13 @@ export const PORTAL = { x: 69 * K, y: 143 * K };
 // Sample the same path for rendering and host collision. The stone falls inside
 // the arch, accelerates along the deck, and keeps its momentum past the lip.
 export function academyStone(map, time) {
-  const elapsed = time % STONE_PERIOD - 1.35;
+  const elapsed = time % STONE_PERIOD - DROP_START;
   if (elapsed < 0 || elapsed > 4) return null;
   const [deck, ramp] = map.platforms;
   const r = 10 * K;
-  const roll = elapsed - 0.5;
+  const roll = elapsed - DROP_TIME;
   if (roll < 0) {
-    const y = PORTAL.y + (deck.y1 - r - PORTAL.y) * (elapsed / 0.5) ** 2;
+    const y = PORTAL.y + (deck.y1 - r - PORTAL.y) * (elapsed / DROP_TIME) ** 2;
     return { x: PORTAL.x, y, r, spin: 0 };
   }
   const run = ramp.x2 - PORTAL.x;
@@ -33,6 +35,20 @@ export function academyStone(map, time) {
   }
   const cx = roll <= duration ? x : ramp.x2 + 2 * run / duration * (roll - duration);
   return { x: cx, y, r, spin: (cx - PORTAL.x) / r };
+}
+
+// Emit once at the actual transition, even if a frame skips over it.
+export function playTrapCues(map, time, dt, play) {
+  if (map.id !== 'liurnia' && !map.spikes.length) return;
+  // Align both sides of frame boundaries despite floating-point roundoff.
+  const crossed = (offset, period) =>
+    Math.floor((time + offset + 1e-8) / period) > Math.floor((time - dt + offset + 1e-8) / period);
+  if (map.id === 'liurnia' && crossed(-DROP_START - DROP_TIME, STONE_PERIOD)) {
+    play('rolling_stone', PORTAL);
+  }
+  for (const p of map.spikes) {
+    if (crossed(p.phase - SPIKE_UP, SPIKE_PERIOD)) play('spikes', p);
+  }
 }
 
 export function updateMapTraps(map, time, heroes, damage) {

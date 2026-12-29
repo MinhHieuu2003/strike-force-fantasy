@@ -71,6 +71,18 @@ for (const fps of [30, 60, 120, 144]) {
     }
     check(landed('village', end), 'cross village bridge ' + key);
   }
+  for (const [startX, key, dir] of [[558,'d',1],[675,'a',-1]]) {
+    on('village', 10, startX);
+    for (let j = 0; j < fps * 2 && (hero.x / K - startX) * dir < 115; j++) {
+      const before = hero.x;
+      move(key);
+      check(hero.onGround && (hero.x - before) * dir > 0, 'walk across east boulder');
+      check(hero.y >= 291*K && hero.y <= 317*K, 'feet follow rock silhouette');
+    }
+    check(landed('village', 10) && (hero.x/K - startX)*dir >= 115, 'back on dirt');
+  }
+  check(!hitTerrainSegment(560*K,289*K,670*K,289*K,'village'), 'shot clears boulder');
+  check(hitTerrainSegment(620*K,289*K,620*K,292*K,'village')?.num === 25, 'shot hits rock crest');
   on('altus', 1, 207);
   jumpTo(181, 25);
   jumpTo(178, 5);

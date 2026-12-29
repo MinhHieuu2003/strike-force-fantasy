@@ -241,6 +241,7 @@ function loop(ts) {
     updateWorld(dt);
 
     if (state.screen === 'game') {
+      if (!state.matchOver) audio.movement(state.myHero);
       engine.render(state.time);
       renderHudOverlay(hudCtx, engine);
       if (perf.tickFrame(rawDt, resizeCanvases)) {

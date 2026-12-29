@@ -7,7 +7,7 @@
 
 import { profile, WORLD_W, WORLD_H, INK } from './constants.js';
 import { getMap, getPlatformYAt, getRideDragonState, isWindCurrentActive } from './maps.js';
-import { bakeMapScenery, drawMapTraps, drawChimneySmoke, drawRodStrike } from './mapScenery.js';
+import { bakeMapScenery, drawMapScenery, drawMapTraps, drawChimneySmoke, drawRodStrike } from './mapScenery.js';
 import { state } from './state.js';
 import { clamp } from './physics.js';
 import { perf } from './perf.js';
@@ -341,9 +341,7 @@ export class Arena2DEngine {
       ctx.fillRect(this._vMinX, this._vMinY, this._vMaxX - this._vMinX, this._vMaxY - this._vMinY);
     }
 
-    for (const part of this.mapScenery.get(map.id)) {
-      ctx.drawImage(part.canvas, part.x, part.y);
-    }
+    drawMapScenery(ctx, this.mapScenery.get(map.id));
     // Swirling Wind Updraft Columns (natural wind-ladders), Rideable Blue Wind Dragons & Jump Pads!
     this.drawWindCurrents(ctx, map, time);
     this.drawRideDragons(ctx, map, time);

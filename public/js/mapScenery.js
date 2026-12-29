@@ -1,4 +1,5 @@
 import { academyStone, PORTAL, STONE_PERIOD, SPIKE_PERIOD, SPIKE_UP } from './mapTraps.js';
+import { getVfx } from './assets2d.js';
 
 // Bake the softly shaded billows once, outside the render loop.
 function smokePuff(snow) {
@@ -84,11 +85,81 @@ export function drawRodStrike(g, rod, time, glow) {
   g.restore();
 }
 
+// Bake a soft contact shadow once against the trunk, leaving the rungs open.
+const bambooLadders = new WeakMap();
+function villageLadder(kit, ladder) {
+  const cached = bambooLadders.get(ladder);
+  if (cached) return cached;
+  const { x, w, topY, botY } = ladder;
+  const part = sprite(x - w, topY - 24, 2*w, botY - topY + 36, g => {
+    g.fillStyle = '#22170766';
+    g.beginPath();
+    g.ellipse(x, botY + 1, w * .82, 6, -.12, 0, 2 * Math.PI);
+    g.fill();
+    g.imageSmoothingQuality = 'high';
+    g.shadowColor = '#1d130ee6';
+    g.shadowOffsetY = 2;
+    g.shadowBlur = 3;
+    // The painted rails are 100 pixels apart, centered on source x = 118.
+    g.drawImage(kit, 30, 4, 176, 622, x - .88*w, topY - 20, 1.76*w, botY - topY + 24);
+  });
+  bambooLadders.set(ladder, part);
+  return part;
+}
+
+function drawStakeTrap(g, kit, p, phase) {
+  const floor = p.y + p.h;
+  const raised = phase >= SPIKE_UP;
+  const warning = !raised && phase >= SPIKE_UP - 1;
+  // Only the sharpened span is dangerous. The bindings extend past both edges.
+  const width = p.w * 364 / 275;
+  const x = p.x + (p.w - width) / 2;
+  const pulse = .5 + .5 * Math.cos((SPIKE_UP - phase) * 6 * Math.PI);
+  const shown = raised ? p.h : warning ? 6 + pulse * 4 : 3;
+  if (raised) {
+    const glow = g.createLinearGradient(0, p.y, 0, floor);
+    glow.addColorStop(0, '#ff5b1d00');
+    glow.addColorStop(1, '#f3410dba');
+    g.fillStyle = glow;
+    g.fillRect(p.x, p.y, p.w, p.h);
+  }
+  g.save();
+  g.beginPath();
+  g.rect(p.x - 2, p.y, p.w + 4, p.h + 1);
+  g.clip();
+  g.drawImage(kit, 277, 33, 277, 131, p.x, floor - shown, p.w, p.h + 1);
+  g.restore();
+  g.drawImage(kit, 233, 258, 364, 42, x, floor - 1, width, 12);
+  if (warning || raised) {
+    g.save();
+    g.fillStyle = raised ? '#ff803c' : '#ffbb40';
+    g.globalAlpha = raised ? .85 : .55 + .45 * pulse;
+    g.fillRect(p.x, floor, p.w, 2);
+    if (warning) {
+      g.translate(p.x + p.w / 2, floor - 28 - pulse * 3);
+      g.strokeStyle = '#391d13';
+      g.lineWidth = 2;
+      g.beginPath();
+      g.moveTo(0, -14); g.lineTo(13, 0); g.lineTo(0, 14); g.lineTo(-13, 0);
+      g.closePath(); g.fill(); g.stroke();
+      g.fillStyle = '#391d13';
+      g.fillRect(-1.7, -7, 3.4, 9); g.fillRect(-1.7, 4, 3.4, 3);
+    }
+    g.restore();
+  }
+}
+
 export function drawMapTraps(g, map, time) {
   if (map.id !== 'liurnia' && !map.spikes.length) return;
   g.save();
+  const kit = getVfx('village_props');
+  g.imageSmoothingQuality = 'high';
   for (const p of map.spikes) {
     const phase = (time + p.phase) % SPIKE_PERIOD;
+    if (kit) {
+      drawStakeTrap(g, kit, p, phase);
+      continue;
+    }
     const y = p.y + p.h;
     g.fillStyle = '#47291a';
     g.fillRect(p.x, y, p.w, 10);
@@ -137,6 +208,12 @@ export function drawMapTraps(g, map, time) {
     if (ball) {
       g.translate(ball.x, ball.y);
       const r = ball.r;
+      if (kit) {
+        g.rotate(ball.spin);
+        g.drawImage(kit, 263, 329, 285, 283, -r, -r, 2*r, 2*r);
+        g.restore();
+        return;
+      }
       const stone = g.createRadialGradient(-14, -17, 3, 0, 0, r);
       stone.addColorStop(0, '#e3ecf4'); stone.addColorStop(.6, '#697d96'); stone.addColorStop(1, '#213551');
       g.strokeStyle = '#101c33'; g.lineWidth = 4;
@@ -198,8 +275,20 @@ function ladderFoot({ x, w, paintedBottom, botY }) {
 export function bakeMapScenery(map) {
   const parts = [];
   for (const ladder of map.ladders) {
-    if (map.id === "village") parts.push(ladderFoot({ ...ladder, paintedBottom: ladder.topY }));
+    if (map.id === 'village') {
+      // Asset decoding can finish after the map is baked.
+      const fallback = ladderFoot({ ...ladder, paintedBottom: ladder.topY });
+      parts.push({ ...fallback, ladder });
+    }
     else if (ladder.paintedBottom < ladder.botY) parts.push(ladderFoot(ladder));
   }
   return parts;
+}
+
+export function drawMapScenery(g, parts) {
+  for (const part of parts) {
+    const kit = part.ladder && getVfx('village_props');
+    const layer = kit ? villageLadder(kit, part.ladder) : part;
+    g.drawImage(layer.canvas, layer.x, layer.y);
+  }
 }

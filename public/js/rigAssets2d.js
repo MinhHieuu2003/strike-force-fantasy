@@ -7,7 +7,7 @@
 import { getVfx } from './assets2d.js';
 
 const WEAPON_VER = '?v=12';
-const RIG_VER = '?v=12';
+const RIG_VER = '?v=13';
 const WEAPON_MANIFEST = {
   vanguard_sword: './assets/weapons/vanguard_sword.png' + WEAPON_VER,
   vanguard_spear: './assets/weapons/vanguard_spear.png' + WEAPON_VER,
@@ -1029,11 +1029,72 @@ export function tryDrawCutoutRig2D(ctx, h, time, anim, drawWeaponLayerFn, glowSp
       gripRot = bladeAng;
       backArmRot = (aimInTorso - 0.65 - atkSweep * 0.35) - ik.backNeutralAng;
     } else {
-      // Shuriken — coiled elbow windup throwing pose
-      tgtHandX = shP.attachX + cosA * (maxReach * 0.76 + atkExtend * 0.5);
-      tgtHandY = shP.attachY + sinA * (maxReach * 0.76 + atkExtend * 0.5);
+      // Shuriken — authentic 2-hand pressed ready stance, 1-hand flick throw, & 2-hand Ultimate R volley!
+      const isShurikenUlt = (h.shurikenUltAnim || 0) > 0 && !h.downed;
+      elbowBend = 1;
+      drawMainGrip = true;
+      drawBackGrip = true;
       gripRot = aimInTorso;
-      backArmRot = isMoving ? (runSin * 0.55 - 0.35) : -0.45;
+      if (isShurikenUlt) {
+        // Ultimate R (Vũ Bão Phi Tiêu): Coil briefly -> BOTH hands thrust forward simultaneously in a wide dual-hand fan volley!
+        const uProg = Math.max(0, Math.min(1, 1 - h.shurikenUltAnim / 0.42));
+        let thrustAmt = 0;
+        let spread = 0;
+        if (uProg < 0.20) {
+          const w = uProg / 0.20;
+          thrustAmt = -0.34 * w;
+          spread = 0.04 * w;
+        } else if (uProg < 0.72) {
+          const f = (uProg - 0.20) / 0.52;
+          const ease = Math.sin(Math.min(1, f * 1.15) * Math.PI * 0.5);
+          thrustAmt = -0.34 + ease * 1.30;
+          spread = ease * 0.24;
+        } else {
+          const r = (uProg - 0.72) / 0.28;
+          thrustAmt = 0.96 * (1 - r);
+          spread = 0.24 * (1 - r);
+        }
+        const bLen = ik.backLen || 19.5;
+        const fReach = Math.max(maxReach * 0.46, maxReach * Math.min(0.98, 0.58 + thrustAmt * 0.40));
+        const bReach = Math.max(bLen * 0.46, bLen * Math.min(0.98, 0.58 + thrustAmt * 0.40));
+        tgtHandX = shP.attachX + Math.cos(aimInTorso - spread) * fReach;
+        tgtHandY = shP.attachY + Math.sin(aimInTorso - spread) * fReach;
+        backTargetX = backP.attachX + Math.cos(aimInTorso + spread) * bReach;
+        backTargetY = backP.attachY + Math.sin(aimInTorso + spread) * bReach;
+      } else if (atkProg >= 0) {
+        // Normal Attack: Support hand stays steady at chest; front throwing hand snaps sharply forward & returns!
+        const holdX = 7.5 + cosA * 5.0;
+        const holdY = -36.5 + sinA * 4.5;
+        backTargetX = holdX;
+        backTargetY = holdY;
+        if (atkProg < 0.18) {
+          const c = atkProg / 0.18;
+          const r = maxReach * (0.58 - 0.06 * c);
+          tgtHandX = shP.attachX + Math.cos(aimInTorso - 0.12 * c) * r;
+          tgtHandY = shP.attachY + Math.sin(aimInTorso - 0.12 * c) * r;
+        } else if (atkProg < 0.66) {
+          const snap = Math.sin(((atkProg - 0.18) / 0.48) * Math.PI * 0.65);
+          const r = maxReach * (0.54 + snap * 0.44);
+          tgtHandX = shP.attachX + cosA * r;
+          tgtHandY = shP.attachY + sinA * r;
+        } else {
+          const rec = (atkProg - 0.66) / 0.34;
+          const endR = maxReach * 0.90;
+          const ex = shP.attachX + cosA * endR;
+          const ey = shP.attachY + sinA * endR;
+          tgtHandX = ex + (holdX - cosA * 1.4 - ex) * rec;
+          tgtHandY = ey + (holdY - sinA * 1.4 - ey) * rec;
+        }
+      } else {
+        // Idle / Run / Crouch: BOTH hands pressed closely together in front of chest clamping the shuriken!
+        const pressDist = 11.5 + (isMoving ? Math.sin(h.runPhase * 2) * 0.7 : breath * 0.4);
+        const cxP = 3.5 + cosA * pressDist;
+        const cyP = -37.0 + sinA * pressDist;
+        tgtHandX = cxP - cosA * 1.0;
+        tgtHandY = cyP - sinA * 1.0 + 0.8;
+        backTargetX = cxP + cosA * 1.4;
+        backTargetY = cyP + sinA * 1.4 - 0.8;
+      }
     }
   } else if (h.cls === 'summoner') {
     const wIdx = h.weaponIdx;

@@ -39,9 +39,9 @@
                 "cape_cloth":  {
                                    "file":  "cape_cloth.png",
                                    "w":  216,
-                                   "h":  594,
+                                   "h":  602,
                                    "pivotX":  0.7315,
-                                   "pivotY":  0.2929,
+                                   "pivotY":  0.3023,
                                    "attachX":  -10.65,
                                    "attachY":  -46.46
                                },
@@ -101,9 +101,9 @@
                           },
                 "torso":  {
                               "file":  "torso.png",
-                              "w":  272,
+                              "w":  263,
                               "h":  455,
-                              "pivotX":  0.4706,
+                              "pivotX":  0.4563,
                               "pivotY":  0.6,
                               "attachX":  1.14,
                               "attachY":  -30.36

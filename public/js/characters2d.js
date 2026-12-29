@@ -706,12 +706,50 @@ export function drawHero2D(ctx, h, time, glowSprites) {
           ctx.restore();
         }
       } else if (wId === 'shuriken') {
-        if (!drawFront) return;
-        ctx.save();
-        ctx.translate(hx + Math.cos(aimAng) * 4, hy + Math.sin(aimAng) * 4);
-        ctx.rotate(time * 14);
-        drawWeaponSprite(ctx, 'assassin_shuriken', 22, 22, 0.50, 0.50, 0, 0);
-        ctx.restore();
+        const isShurikenUlt = (h.shurikenUltAnim || 0) > 0 && !h.downed;
+        const atkProg = (h.attackAnim > 0 && !h.downed) ? Math.max(0, Math.min(1, 1 - h.attackAnim / Math.max(0.12, h.attackAnimMax || 0.24))) : -1;
+        if (isShurikenUlt) {
+          // Ultimate R: glowing spinning shuriken in BOTH hands during the dual-arm thrust!
+          if (drawBack) {
+            ctx.save();
+            ctx.translate(bhx + Math.cos(aimAng) * 4, bhy + Math.sin(aimAng) * 4);
+            ctx.rotate(-time * 24);
+            drawWeaponSprite(ctx, 'assassin_shuriken', 22, 22, 0.50, 0.50, 0, 0);
+            ctx.restore();
+          }
+          if (drawFront) {
+            ctx.save();
+            ctx.translate(hx + Math.cos(aimAng) * 4, hy + Math.sin(aimAng) * 4);
+            ctx.rotate(time * 24);
+            drawWeaponSprite(ctx, 'assassin_shuriken', 22, 22, 0.50, 0.50, 0, 0);
+            ctx.restore();
+          }
+        } else if (atkProg >= 0) {
+          // Normal 1-hand flick throw: briefly hide launched front shuriken while backup stays ready in support hand!
+          if (drawBack) {
+            ctx.save();
+            ctx.translate(bhx + Math.cos(aimAng) * 2, bhy + Math.sin(aimAng) * 2);
+            ctx.rotate(time * 12);
+            drawWeaponSprite(ctx, 'assassin_shuriken', 19, 19, 0.50, 0.50, 0, 0);
+            ctx.restore();
+          }
+          if (drawFront && (atkProg < 0.25 || atkProg >= 0.65)) {
+            ctx.save();
+            ctx.translate(hx + Math.cos(aimAng) * 4, hy + Math.sin(aimAng) * 4);
+            ctx.rotate(time * 18);
+            drawWeaponSprite(ctx, 'assassin_shuriken', 21, 21, 0.50, 0.50, 0, 0);
+            ctx.restore();
+          }
+        } else if (drawFront) {
+          // Idle / Run / Crouch: shuriken clamped right between both pressed palms (peeking cleanly out)!
+          const mx = (hx + bhx) * 0.5 + Math.cos(aimAng) * 3;
+          const my = (hy + bhy) * 0.5 + Math.sin(aimAng) * 3;
+          ctx.save();
+          ctx.translate(mx, my);
+          ctx.rotate(time * 10);
+          drawWeaponSprite(ctx, 'assassin_shuriken', 20, 20, 0.50, 0.50, 0, 0);
+          ctx.restore();
+        }
       } else if (drawFront) {
         // 2-HANDED KATANA anchored cleanly at upper tsuka (hx, hy) — back hand sits locked on lower hilt!
         const counterFlash = h.katanaCounterStrikeAnim > 0;

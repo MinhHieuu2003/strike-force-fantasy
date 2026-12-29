@@ -2,6 +2,8 @@
 
 const ASSET_VER = '?v=26';
 const VFX_MANIFEST = {
+  village_props: './assets/maps/trap-kit.webp' + ASSET_VER,
+  bone_guard: './assets/creatures/bone-guard.webp' + ASSET_VER,
   // Single preview / fallback frames for Rideable Sky Dragons & Summoner Creatures
   sky_dragon_0: './assets/vfx/sky_dragon_blue_0.png' + ASSET_VER,
   sky_dragon_red_0: './assets/vfx/sky_dragon_red_0.png' + ASSET_VER,
@@ -15,10 +17,6 @@ const VFX_MANIFEST = {
   drake_blue_sheet: './assets/creatures/drake_blue_sheet.png' + ASSET_VER,
   golem_colossus_blue_sheet: './assets/creatures/golem_colossus_blue_sheet.png' + ASSET_VER,
   golem_colossus_red_sheet: './assets/creatures/golem_colossus_red_sheet.png' + ASSET_VER,
-  skel_melee_blue_sheet: './assets/creatures/skel_melee_blue_sheet.png' + ASSET_VER,
-  skel_melee_red_sheet: './assets/creatures/skel_melee_red_sheet.png' + ASSET_VER,
-  skel_archer_blue_sheet: './assets/creatures/skel_archer_blue_sheet.png' + ASSET_VER,
-  skel_archer_red_sheet: './assets/creatures/skel_archer_red_sheet.png' + ASSET_VER,
 
   // Regular Q Golem (golem Q.png) + Single Frame Fallbacks
   golem_blue: './assets/creatures/golem_blue.png' + ASSET_VER,
