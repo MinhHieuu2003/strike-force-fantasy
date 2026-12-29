@@ -98,6 +98,30 @@ function createLeafSprite(fillCol, shadeCol, size = 28) {
   return c;
 }
 
+// One-time pre-baked map toning presets (SFH figure-ground separation, zero per-frame FPS cost!)
+const MAP_TONE_PRESETS = {
+  village:     { filter: 'saturate(0.76) contrast(0.90) brightness(1.02)', haze: 'rgba(218, 236, 228, 0.09)' },
+  liurnia:     { filter: 'saturate(0.80) contrast(0.91) brightness(1.03)', haze: 'rgba(196, 210, 238, 0.08)' },
+  erdtree:     { filter: 'saturate(0.77) contrast(0.90) brightness(1.01)', haze: 'rgba(244, 236, 206, 0.08)' },
+  altus:       { filter: 'saturate(0.74) contrast(0.89) brightness(0.98)', haze: 'rgba(236, 214, 194, 0.09)' },
+  mountaintop: { filter: 'saturate(0.78) contrast(0.90) brightness(0.98)', haze: 'rgba(210, 228, 242, 0.08)' },
+  farum:       { filter: 'saturate(0.75) contrast(0.89) brightness(0.96)', haze: 'rgba(228, 214, 192, 0.09)' },
+};
+
+function bakeTonedMapSurface(img, mapId) {
+  const c = document.createElement('canvas');
+  c.width = img.naturalWidth;
+  c.height = img.naturalHeight;
+  const g = c.getContext('2d');
+  const preset = MAP_TONE_PRESETS[mapId] || MAP_TONE_PRESETS.village;
+  try { g.filter = preset.filter; } catch (_) {}
+  g.drawImage(img, 0, 0, c.width, c.height);
+  try { g.filter = 'none'; } catch (_) {}
+  g.fillStyle = preset.haze;
+  g.fillRect(0, 0, c.width, c.height);
+  return c;
+}
+
 export class Arena2DEngine {
   constructor(canvas) {
     this.canvas = canvas;
@@ -176,9 +200,12 @@ export class Arena2DEngine {
     const img = new Image();
     img.decoding = 'async';
     img.onload = () => {
-      // Pre-decode image into an exact offscreen canvas so Chrome blits cropped viewports at max GPU speed!
+      // Pre-bake softened SFH color grading once on load (zero per-frame filter cost!)
+      const tonedCanvas = bakeTonedMapSurface(img, id);
+      this.bakedMaps.set(id, tonedCanvas);
+      // Asynchronously promote to a GPU-ready ImageBitmap for fast cropped viewport blitting
       if (typeof createImageBitmap === 'function') {
-        createImageBitmap(img).then(bmp => this.bakedMaps.set(id, bmp)).catch(() => {});
+        createImageBitmap(tonedCanvas).then(bmp => this.bakedMaps.set(id, bmp)).catch(() => {});
       }
     };
     img.src = map.img;

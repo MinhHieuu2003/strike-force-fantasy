@@ -95,6 +95,8 @@
           <option value="altus">🌋 Nền Map: Cao Nguyên</option>
           <option value="liurnia">🏰 Nền Map: Học Viện</option>
           <option value="erdtree">🌳 Nền Map: Cây Thần</option>
+          <option value="mountaintop">❄️ Nền Map: Đỉnh Băng</option>
+          <option value="farum">🌪️ Nền Map: Đảo Thiên Không</option>
         </select>
         <button data-pose="idle">Idle</button>
         <button data-pose="run" class="active">Run</button>
@@ -216,8 +218,10 @@
     const bgSel = document.getElementById('bgSel');
     const modeBadge = document.getElementById('modeBadge');
     const mapBgs = {};
-    for (const m of ['village', 'altus', 'liurnia', 'erdtree']) {
-      const im = new Image(); im.src = `./assets/maps/${m}.jpg`; mapBgs[m] = im;
+    for (const m of ['village', 'altus', 'liurnia', 'erdtree', 'mountaintop', 'farum']) {
+      const im = new Image();
+      im.src = (m === 'mountaintop' || m === 'farum') ? `./assets/maps/${m}-wide.jpg` : `./assets/maps/${m}.jpg`;
+      mapBgs[m] = im;
     }
     let pose = 'run';
     let mouseX = 480, mouseY = 170;
@@ -318,13 +322,15 @@
       hero.aimAngle = Math.atan2(dy, dx);
       hero.x = 0; hero.y = 0;
 
-      // Map background preview (match 1:1 visual harmony with painted SFH maps!)
+      // Map background preview (match 1:1 softened SFH tone with live in-game maps!)
       const bgKey = bgSel.value;
       const bgImg = mapBgs[bgKey];
       if (bgKey !== 'none' && bgImg && bgImg.complete && bgImg.naturalWidth > 0) {
         ctx.save();
+        try { ctx.filter = 'saturate(0.76) contrast(0.90)'; } catch (_) {}
         ctx.globalAlpha = 0.72;
         ctx.drawImage(bgImg, bgImg.naturalWidth * 0.25, bgImg.naturalHeight * 0.35, bgImg.naturalWidth * 0.5, bgImg.naturalHeight * 0.45, 0, 0, cw, ch);
+        try { ctx.filter = 'none'; } catch (_) {}
         ctx.fillStyle = 'rgba(9,13,22,0.28)';
         ctx.fillRect(0, 0, cw, ch);
         ctx.restore();
