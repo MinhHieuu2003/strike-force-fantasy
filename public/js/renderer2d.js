@@ -12,7 +12,7 @@ import { state } from './state.js';
 import { clamp } from './physics.js';
 import { perf } from './perf.js';
 import { preloadVfxAssets, getVfx, getCreatureSheet, drawSheetFrame } from './assets2d.js';
-import { preloadWeaponAssets, preloadStep1BaseSprites, preloadCutoutRigs, preloadBlenderRigs } from './rigAssets2d.js';
+import { drawWarHammer, preloadWeaponAssets, preloadStep1BaseSprites, preloadCutoutRigs, preloadBlenderRigs } from './rigAssets2d.js';
 import { drawHero2D } from './characters2d.js';
 import { drawSummon2D } from './summons.js';
 
@@ -1216,21 +1216,12 @@ export class Arena2DEngine {
       ctx.ellipse(dh.x, dh.y - 2, 24 * pulse, 7, 0, 0, Math.PI * 2);
       ctx.stroke();
 
-      // Exact Inked Steel-and-Gold War Hammer embedded upright at an angle on the ground!
       ctx.globalCompositeOperation = 'source-over';
-      ctx.globalAlpha = 1.0;
-      ctx.translate(dh.x, dh.y - 12);
-      ctx.rotate(dh.angle || -0.35);
-      // Shaft
-      ctx.strokeStyle = INK; ctx.lineWidth = 7; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(0, 12); ctx.lineTo(0, -24); ctx.stroke();
-      ctx.strokeStyle = '#6b3e1f'; ctx.lineWidth = 3.8;
-      ctx.beginPath(); ctx.moveTo(0, 12); ctx.lineTo(0, -24); ctx.stroke();
-      // Massive hammer head
-      ctx.fillStyle = '#cbd5e1'; ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
-      ctx.beginPath(); ctx.roundRect(-14, -30, 28, 17, 3); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#f5b324';
-      ctx.fillRect(-3, -30, 6, 17); ctx.strokeRect(-3, -30, 6, 17);
+      ctx.globalAlpha = 1;
+      ctx.translate(dh.x, dh.y - 3);
+      ctx.rotate((dh.angle ?? -.35) - Math.PI / 2);
+      ctx.scale(profile.scale, profile.scale);
+      drawWarHammer(ctx, 'cap');
       ctx.restore();
     }
   }
@@ -1427,6 +1418,22 @@ export class Arena2DEngine {
       ctx.translate(p.x, p.y);
 
       if (p.kind === 'fireball' || p.kind === 'meteor' || p.kind === 'drake_meteor') {
+        const isUltMet = p.kind === 'meteor' || p.kind === 'drake_meteor';
+        const ultMetTex = isUltMet ? getVfx('fire_meteor_ult') : null;
+        if (ultMetTex) {
+          ctx.rotate(ang);
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.drawImage(this.glows.orange, -46, -46, 92, 92);
+          const drawW = p.kind === 'meteor' ? 148 : 132;
+          const drawH = drawW * (ultMetTex.height / ultMetTex.width);
+          const dx = -drawW * 0.7829; // measured headU from extract_vfx_sprites.ps1
+          const dy = -drawH * 0.5;
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.drawImage(ultMetTex, dx, dy, drawW, drawH);
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = 0.35;
+          ctx.drawImage(ultMetTex, dx, dy, drawW, drawH);
+        } else {
         const sc = p.kind === 'meteor' ? 1.85 : (p.kind === 'drake_meteor' ? 1.65 : 1.05);
         ctx.rotate(ang);
         ctx.scale(sc, sc);
@@ -1452,6 +1459,7 @@ export class Arena2DEngine {
           ctx.beginPath(); ctx.arc(0, 0, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
           ctx.fillStyle = '#fef9c3';
           ctx.beginPath(); ctx.arc(2, -1, 5.5, 0, Math.PI * 2); ctx.fill();
+        }
         }
       } else if (p.kind === 'icebolt') {
         // FACETED SPINNING ICE CRYSTAL ORB (Uses Blender ice_crystal.png if loaded!)
@@ -1504,19 +1512,12 @@ export class Arena2DEngine {
           ctx.fillRect(-3, -14, 6, 4.5); ctx.strokeRect(-3, -14, 6, 4.5);
         }
       } else if (p.kind === 'hammer_q') {
-        // v8 VANGUARD THROWN SPINNING WAR HAMMER!
         ctx.globalCompositeOperation = 'lighter';
         ctx.drawImage(this.glows.amber, -32, -32, 64, 64);
         ctx.globalCompositeOperation = 'source-over';
         ctx.rotate(time * 22 * Math.sign(p.vx || 1));
-        ctx.strokeStyle = INK; ctx.lineWidth = 7; ctx.lineCap = 'round';
-        ctx.beginPath(); ctx.moveTo(0, 14); ctx.lineTo(0, -18); ctx.stroke();
-        ctx.strokeStyle = '#6b3e1f'; ctx.lineWidth = 3.6;
-        ctx.beginPath(); ctx.moveTo(0, 14); ctx.lineTo(0, -18); ctx.stroke();
-        ctx.fillStyle = '#cbd5e1'; ctx.strokeStyle = INK; ctx.lineWidth = 2.4;
-        ctx.beginPath(); ctx.roundRect(-14, -25, 28, 16, 3); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#f5b324';
-        ctx.fillRect(-3, -25, 6, 16); ctx.strokeRect(-3, -25, 6, 16);
+        ctx.scale(profile.scale, profile.scale);
+        drawWarHammer(ctx, 'head');
       } else if (p.kind === 'spear_ult') {
         // Vanguard Hurled Blazing War Spear!
         ctx.rotate(ang);
@@ -1724,6 +1725,40 @@ export class Arena2DEngine {
           }
         }
         continue;
+      }
+
+      // Sky Lightning Strikes: Mage Lightning Ult & Dragon Ascend ('ult_bolt') + Farum Sky Bolt ('sky_bolt')
+      if ((arc.style === 'ult_bolt' || arc.style === 'sky_bolt') && arc.pts.length >= 2) {
+        const isSky = arc.style === 'sky_bolt';
+        const skyTex = getVfx(isSky ? 'farum_sky_bolt' : 'thunder_ult_bolt');
+        if (skyTex) {
+          const pTop = arc.pts[0], pBot = arc.pts[arc.pts.length - 1];
+          const boltH = Math.max(120, pBot.y - pTop.y + 18);
+          const aspect = skyTex.width / Math.max(1, skyTex.height);
+          const drawW = isSky ? clamp(boltH * aspect * 0.92, 260, 520) : clamp(boltH * aspect, 140, 320);
+          const anchorU = isSky ? 0.72 : 0.5;
+          const flipX = ((arc.seed || 0) % 2 === 0) ? 1 : -1;
+          const pulse = 0.86 + 0.14 * Math.sin(time * 68 + (arc.seed || 0));
+          const boltAlpha = Math.min(1, a * 1.22 * pulse);
+
+          ctx.save();
+          ctx.translate(pTop.x, pTop.y - 10);
+          ctx.scale(flipX, 1);
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.globalAlpha = boltAlpha;
+          ctx.drawImage(skyTex, -drawW * anchorU, 0, drawW, boltH);
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = boltAlpha * 0.55;
+          ctx.drawImage(skyTex, -drawW * anchorU, 0, drawW, boltH);
+          ctx.restore();
+
+          const gTex = isSky ? this.glows?.violet : this.glows?.cyan;
+          if (gTex) {
+            ctx.globalAlpha = a * 0.78;
+            ctx.drawImage(gTex, pBot.x - 56, pBot.y - 64, 112, 112);
+          }
+          continue;
+        }
       }
 
       // Procedural jagged lightning for Sấm Sét (purple), Farum Sky Bolts (red-gold), Dash Flashes & fallback

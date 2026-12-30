@@ -68,6 +68,34 @@ export function getWeaponSprite(key) {
   return (img && img.complete && img.naturalWidth > 0) ? img : null;
 }
 
+// Same silhouette and scale in the hand, in flight and on the pickup ring.
+// Pivots on the horizontal artwork: grip wrap, blue gem and handle cap.
+export function drawWarHammer(ctx, anchor = 'grip', offset = 0) {
+  const pivot = anchor === 'head' ? .817 : anchor === 'cap' ? .075 : .33;
+  if (drawWeaponSprite(ctx, 'vanguard_hammer', 64, 39, pivot, .5, offset)) return;
+  // Keep the hammer visible during image loading.
+  ctx.save();
+  ctx.translate(offset - 64 * pivot, 0);
+  ctx.strokeStyle = '#111520';
+  ctx.lineWidth = 1.7;
+  ctx.fillStyle = '#734724';
+  ctx.fillRect(4, -1.8, 48, 3.6);
+  ctx.strokeRect(4, -1.8, 48, 3.6);
+  ctx.fillStyle = '#cbd5e1';
+  ctx.fillRect(43, -14, 18, 28);
+  ctx.strokeRect(43, -14, 18, 28);
+  ctx.fillStyle = '#f5b324';
+  for (const y of [-16, 12]) {
+    ctx.fillRect(41, y, 22, 4);
+    ctx.strokeRect(41, y, 22, 4);
+  }
+  ctx.fillStyle = '#38bdf8';
+  ctx.beginPath();
+  ctx.moveTo(52, -6); ctx.lineTo(56, 0); ctx.lineTo(52, 6); ctx.lineTo(48, 0);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.restore();
+}
+
 // Helper: Draw a weapon sprite anchored cleanly around its grip pivot (px, py in 0..1 normalized sprite space)
 export function drawWeaponSprite(ctx, key, drawW, drawH, pivotX = 0.25, pivotY = 0.5, offX = 0, offY = 0) {
   const spr = getWeaponSprite(key);

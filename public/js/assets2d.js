@@ -1,6 +1,6 @@
 // GPU ImageBitmap Asset Loader for Transparent Skill VFX, Wind Columns & Authentic GIF Creature Sprite Sheets (Zero-Stutter 60/144 FPS!)
 
-const ASSET_VER = '?v=26';
+const ASSET_VER = '?v=27';
 const VFX_MANIFEST = {
   village_props: './assets/maps/trap-kit.webp' + ASSET_VER,
   bone_guard: './assets/creatures/bone-guard.webp' + ASSET_VER,
@@ -47,6 +47,9 @@ const VFX_MANIFEST = {
   ice_crystal: './assets/vfx/ice_crystal.png' + ASSET_VER,
   potion_purple: './assets/vfx/potion_purple.png' + ASSET_VER,
   lightning_bolt: './assets/vfx/lightning_bolt.png' + ASSET_VER,
+  fire_meteor_ult: './assets/vfx/fire_meteor_ult.png' + ASSET_VER,
+  thunder_ult_bolt: './assets/vfx/thunder_ult_bolt.png' + ASSET_VER,
+  farum_sky_bolt: './assets/vfx/farum_sky_bolt.png' + ASSET_VER,
   blink_rune: './assets/vfx/blink_rune.png' + ASSET_VER,
   shockwave_gold: './assets/vfx/shockwave_gold.png' + ASSET_VER,
 };

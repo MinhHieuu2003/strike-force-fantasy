@@ -80,6 +80,8 @@ class SoundEngine {
   }
 
   stopMusic() {
+    this.fanfare?.stop();
+    this.fanfare = null;
     this.loading?.abort();
     this.loading = null;
     if (!this.music) return;
@@ -171,6 +173,7 @@ class SoundEngine {
     this.selfVoiceUntil = 0;
     for (const node of this.active) node.stop();
     this.active.clear();
+    this.fanfare = null;
     this.last.clear();
     this.voiceUntil = 0;
     if (this.musicBus) {
@@ -184,6 +187,8 @@ class SoundEngine {
   }
 
   layer(output, [key, rate, level, delay = 0], variation = 1) {
+    const isFanfare = key === 'dragonFanfare';
+    if (isFanfare && this.bgmMuted) return;
     const [start, length] = CUES[key];
     const node = this.ctx.createBufferSource();
     node.buffer = this.bank;
@@ -192,7 +197,14 @@ class SoundEngine {
     gain.gain.value = level;
     node.connect(gain).connect(output);
     this.active.add(node);
-    node.onended = () => this.active.delete(node);
+    if (isFanfare) {
+      this.fanfare?.stop();
+      this.fanfare = node;
+    }
+    node.onended = () => {
+      this.active.delete(node);
+      if (node === this.fanfare) this.fanfare = null;
+    };
     node.start(this.ctx.currentTime + delay, start, length);
   }
 

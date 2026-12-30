@@ -5,7 +5,7 @@ import { CLASSES } from '../public/js/constants.js';
 import { playTrapCues, SPIKE_PERIOD, STONE_PERIOD } from '../public/js/mapTraps.js';
 import { MAP_LIST, getMap } from '../public/js/maps.js';
 import { resetMatchWorld, state } from '../public/js/state.js';
-import { triggerAttack, triggerSkillQ, triggerUltR, launchVanguardSpearUlt } from '../public/js/combat.js';
+import { updateCombatSystems, triggerAttack, triggerSkillQ, triggerUltR, launchVanguardSpearUlt } from '../public/js/combat.js';
 import { buildWorldSnapshot, applyWorldSnapshot } from '../public/js/net.js';
 import { audio } from '../public/js/audio.js';
 import { CASTS, EFFECTS } from '../public/js/audioPalette.js';
@@ -60,6 +60,14 @@ function setup(cls, index) {
   return hero;
 }
 
+// Only the dragon summon may play the arrival sting and roar.
+for (const key of ['dragonFanfare', 'dragonRoar']) {
+  assert.equal(CASTS.beast_staff.R.filter(([sample]) => sample === key).length, 1);
+  assert.equal([...recipes, ...Object.values(EFFECTS)].flat().filter(([sample]) => sample === key).length, 1);
+}
+const roarDelay = CASTS.beast_staff.R.find(([key]) => key === 'dragonRoar')[3];
+assert(roarDelay > 0 && roarDelay < CUES.summonerR[1]);
+
 const voices = new Set();
 const weapons = new Set();
 for (const [cls, def] of Object.entries(CLASSES)) {
@@ -100,6 +108,15 @@ for (const [cls, def] of Object.entries(CLASSES)) {
 }
 assert.equal(voices.size, 12);
 assert.equal(weapons.size, 18);
+// A hammer that exits the arena has no pickup to restore the hand sprite.
+const thrower = setup('vanguard', 2);
+thrower.x = 38;
+thrower.aimAngle = Math.PI;
+triggerSkillQ(thrower, null, 0, thrower.y);
+assert(thrower.hammerAway);
+updateCombatSystems(1/60);
+assert(!thrower.hammerAway && !state.droppedHammers.length);
+
 const mage = setup('mage', 0);
 mage.res = 0;
 triggerUltR(mage);

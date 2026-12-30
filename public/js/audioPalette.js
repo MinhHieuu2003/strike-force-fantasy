@@ -71,7 +71,7 @@ export const CASTS = {
   },
   beast_staff: {
     Q: [['swing', 1.22, .58], ['swing', 1.6, .51, .14], ['swing', 1.4, .57, .3]],
-    R: [['roar', .77, .79], ['fire', .84, .69, .16]],
+    R: [['dragonFanfare', 1, .64], ['dragonRoar', .95, 1.01, .38], ['fire', .88, .36, .59]],
   },
 };
 

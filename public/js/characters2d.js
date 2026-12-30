@@ -16,7 +16,12 @@
 import { profile, INK, CLASSES } from './constants.js';
 import { state } from './state.js';
 import { getVfx } from './assets2d.js';
-import { drawWeaponSprite, tryDrawCutoutRig2D, tryDrawBlenderSheet2D, tryDrawStep1Sprite2D } from './rigAssets2d.js';
+import { drawWarHammer, drawWeaponSprite, tryDrawCutoutRig2D, tryDrawBlenderSheet2D, tryDrawStep1Sprite2D } from './rigAssets2d.js';
+
+// Q releases immediately. Keep the arm animation without a second hammer.
+function hasHammerInHand(h) {
+  return !h.hammerAway || h.leapActive || (h.hammerThrowAnim <= 0 && h.attackAnim > 0);
+}
 
 function roundRectPath(ctx, x, y, w, h, r) {
   ctx.beginPath();
@@ -598,7 +603,7 @@ export function drawHero2D(ctx, h, time, glowSprites) {
             ext = tp >= 0.30 ? Math.sin(((tp - 0.30) / 0.70) * Math.PI) * 8 : -3;
           }
           ctx.rotate(ang);
-          drawWeaponSprite(ctx, 'vanguard_hammer', 64, 39, 0.33, 0.50, ext, 0);
+          if (hasHammerInHand(h)) drawWarHammer(ctx, 'grip', ext);
         }
         ctx.restore();
       }
@@ -2144,14 +2149,7 @@ function drawVanguardWeapon(ctx, h, time, shoulderY, localAim, swing, teamMain, 
       ctx.rotate(-Math.PI * 0.5);
       drawInkedSeg(ctx, 0, 0, 12, 0, 5.6, '#8b9bb0');
       drawInkedSeg(ctx, 12, 0, 22, 0, 5.4, '#cbd5e1');
-      ctx.strokeStyle = INK; ctx.lineWidth = 6.8; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(2, 0); ctx.lineTo(44, 0); ctx.stroke();
-      ctx.strokeStyle = '#6b3e1f'; ctx.lineWidth = 3.6;
-      ctx.beginPath(); ctx.moveTo(2, 0); ctx.lineTo(44, 0); ctx.stroke();
-      ctx.fillStyle = '#cbd5e1'; ctx.strokeStyle = INK; ctx.lineWidth = 2.4;
-      roundRectPath(ctx, 36, -15, 19, 30, 3); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#f5b324'; ctx.fillRect(43, -15, 5.5, 30); ctx.strokeRect(43, -15, 5.5, 30);
-      ctx.fillStyle = '#fde047'; ctx.beginPath(); ctx.arc(45.7, 0, 4.2, 0, Math.PI * 2); ctx.fill();
+      drawWarHammer(ctx, 'grip', 18);
     } else {
       // HAMMER Q ARM THROW SWING (`hammerThrowAnim > 0`): crisp overhead windup -> explosive forward arm whip!
       let ang = localAim - 0.65 + swing * 2.15;
@@ -2172,18 +2170,7 @@ function drawVanguardWeapon(ctx, h, time, shoulderY, localAim, swing, teamMain, 
       ctx.rotate(ang);
       drawInkedSeg(ctx, 0, 0, 8 + ext * 0.4, 2, 5.5, '#8b9bb0');
       drawInkedSeg(ctx, 8 + ext * 0.4, 2, 15 + ext, 0, 5.3, '#cbd5e1');
-      if (!drawWeaponSprite(ctx, 'vanguard_hammer', 66, 40, 0.34, 0.5, 15 + ext, 0)) {
-        ctx.strokeStyle = INK; ctx.lineWidth = 6.5; ctx.lineCap = 'round';
-        ctx.beginPath(); ctx.moveTo(-8 + ext, 0); ctx.lineTo(36 + ext, 0); ctx.stroke();
-        ctx.strokeStyle = '#6b3e1f'; ctx.lineWidth = 3.5;
-        ctx.beginPath(); ctx.moveTo(-8 + ext, 0); ctx.lineTo(36 + ext, 0); ctx.stroke();
-        ctx.fillStyle = '#cbd5e1'; ctx.strokeStyle = INK; ctx.lineWidth = 2.4;
-        roundRectPath(ctx, 28 + ext, -14, 18, 28, 3); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#f5b324';
-        ctx.fillRect(34.5 + ext, -14, 5, 28); ctx.strokeRect(34.5 + ext, -14, 5, 28);
-        ctx.fillStyle = '#38bdf8';
-        ctx.beginPath(); ctx.moveTo(37 + ext, -4); ctx.lineTo(40 + ext, 0); ctx.lineTo(37 + ext, 4); ctx.lineTo(34 + ext, 0); ctx.closePath(); ctx.fill();
-      }
+      if (hasHammerInHand(h)) drawWarHammer(ctx, 'grip', 15 + ext);
     }
   }
 

@@ -2614,9 +2614,9 @@ export function updateCombatSystems(dt) {
         ts.struck = true;
         ts.flashLife = 0.42;
         const isEnv = !!ts.isEnvHazard;
-        const boltCol = isEnv ? '#ef4444' : '#a855f7';
-        const boltCore = isEnv ? '#fef08a' : '#ffffff';
-        const chainCol = isEnv ? '#fb923c' : '#38bdf8';
+        const boltCol = isEnv ? '#818cf8' : '#60a5fa';
+        const boltCore = '#ffffff';
+        const chainCol = isEnv ? '#a5b4fc' : '#38bdf8';
         playSfx('thunder');
         if (state.myHero && Math.abs(state.myHero.x - ts.x) < 750) state.screenShake = Math.max(state.screenShake, isEnv ? 6 : 8);
         addShockwave({ x: ts.x, y: map.groundY - 8, r: 14, maxR: 110, color: boltCol, life: 0.34, maxLife: 0.34 });
@@ -2627,7 +2627,7 @@ export function updateCombatSystems(dt) {
           boltPts.push({ x: ts.x + (y === cloudY || y >= map.groundY ? 0 : (Math.random() - 0.5) * 44), y });
         }
         boltPts.push({ x: ts.x, y: map.groundY });
-        addLightningArc(boltPts, boltCol, boltCore, isEnv ? 14 : 13);
+        addLightningArc(boltPts, boltCol, boltCore, isEnv ? 14 : 13, isEnv ? 'sky_bolt' : 'ult_bolt');
 
         const boltDmg = ts.dmg || 64;
         const chainDmg = ts.chainDmg || 34;
@@ -2761,6 +2761,9 @@ export function updateCombatSystems(dt) {
     p.x += p.vx * dt; p.y += p.vy * dt;
 
     let remove = p.life <= 0 || p.x < 10 || p.x > WORLD_W - 10 || p.y > map.groundY + 25;
+
+    // A throw leaving the arena never reaches the pickup code.
+    if (remove && p.kind === 'hammer_q' && p.owner) p.owner.hammerAway = false;
 
     // Cleric Purple Potion Flask or Dragon Fire Meteor hitting ground floor -> Explosion!
     if (p.kind === 'cleric_orb' && p.y >= map.groundY - 4) {
