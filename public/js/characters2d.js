@@ -18,11 +18,6 @@ import { state } from './state.js';
 import { getVfx } from './assets2d.js';
 import { drawWarHammer, drawWeaponSprite, tryDrawCutoutRig2D, tryDrawBlenderSheet2D, tryDrawStep1Sprite2D } from './rigAssets2d.js';
 
-// Q releases immediately. Keep the arm animation without a second hammer.
-function hasHammerInHand(h) {
-  return !h.hammerAway || h.leapActive || (h.hammerThrowAnim <= 0 && h.attackAnim > 0);
-}
-
 function roundRectPath(ctx, x, y, w, h, r) {
   ctx.beginPath();
   ctx.roundRect(x, y, w, h, r);
@@ -603,7 +598,7 @@ export function drawHero2D(ctx, h, time, glowSprites) {
             ext = tp >= 0.30 ? Math.sin(((tp - 0.30) / 0.70) * Math.PI) * 8 : -3;
           }
           ctx.rotate(ang);
-          if (hasHammerInHand(h)) drawWarHammer(ctx, 'grip', ext);
+          drawWarHammer(ctx, 'grip', ext);
         }
         ctx.restore();
       }
@@ -2170,7 +2165,7 @@ function drawVanguardWeapon(ctx, h, time, shoulderY, localAim, swing, teamMain, 
       ctx.rotate(ang);
       drawInkedSeg(ctx, 0, 0, 8 + ext * 0.4, 2, 5.5, '#8b9bb0');
       drawInkedSeg(ctx, 8 + ext * 0.4, 2, 15 + ext, 0, 5.3, '#cbd5e1');
-      if (hasHammerInHand(h)) drawWarHammer(ctx, 'grip', 15 + ext);
+      drawWarHammer(ctx, 'grip', 15 + ext);
     }
   }
 
