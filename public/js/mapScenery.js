@@ -1,4 +1,4 @@
-import { academyStone, PORTAL, STONE_PERIOD, SPIKE_PERIOD, SPIKE_UP } from './mapTraps.js';
+import { academyStone, libraryStone, PORTAL, EAST_PORTAL, EAST_OFFSET, STONE_PERIOD, SPIKE_PERIOD, SPIKE_UP } from './mapTraps.js';
 import { getVfx } from './assets2d.js';
 
 // Bake the softly shaded billows once, outside the render loop.
@@ -37,50 +37,6 @@ export function drawChimneySmoke(g, rim, time, snow) {
     const r = 18 + age * (55 + 16 * Math.sin(i * 2.1));
     g.globalAlpha = (snow ? .7 : .84) * Math.min(1, age * 35) * (1 - age * age);
     g.drawImage(puff, x - r, y - r * .84, r * 2, r * 1.68);
-  }
-  g.restore();
-}
-
-// A grounded discharge is scenery. Damaging storm strikes still use combat.js.
-// Derive timing and forks from the shared match clock without consuming gameplay RNG.
-export function drawRodStrike(g, rod, time, glow) {
-  const cycle = Math.floor(time / 6);
-  const noise = i => {
-    const v = Math.sin((cycle + 1) * 92.17 + i * 15.73) * 43758.5453;
-    return v - Math.floor(v);
-  };
-  const age = time - cycle * 6 - 1 - noise(0) * 4;
-  if (age < -.38 || age > .75) return;
-  const flash = age < 0 ? 0 : Math.max(0, 1 - age * 7, .82 - Math.abs(age - .19) * 4);
-  g.save();
-  g.translate(rod.x, rod.y);
-  g.globalCompositeOperation = 'lighter';
-  g.globalAlpha = age < 0 ? (age + .38) * .9 : .7 * (1 - age / .75);
-  const size = 65 + flash * 95;
-  g.drawImage(glow, -size, -size, size * 2, size * 2);
-  if (flash > 0) {
-    const drift = (noise(1) - .5) * 430;
-    g.lineJoin = g.lineCap = 'round';
-    g.beginPath();
-    g.moveTo(0, 0);
-    for (let i = 1; i <= 36; i++) {
-      const x = drift * i / 36 + Math.sin(i * .55) * 21 + (noise(i + 1) - .5) * 52;
-      const y = -i * 21;
-      g.lineTo(x, y);
-      if (i % 9 === 5) {
-        const dx = (noise(50 + i) > .5 ? 1 : -1) * 42;
-        g.lineTo(x + dx, y + 14);
-        g.lineTo(x + dx * 1.4, y + 45);
-        g.lineTo(x + dx * 2, y + 56);
-        g.moveTo(x, y);
-      }
-    }
-    for (const [width, alpha, color] of [[30,.09,'#ff9438'],[13,.28,'#ffbd54'],[4,1,'#fff6ce']]) {
-      g.lineWidth = width;
-      g.globalAlpha = flash * alpha;
-      g.strokeStyle = color;
-      g.stroke();
-    }
   }
   g.restore();
 }
@@ -184,52 +140,59 @@ export function drawMapTraps(g, map, time) {
     }
   }
   if (map.id === 'liurnia') {
-    const t = time % STONE_PERIOD;
-    if (t < 1.85) {
-      g.save();
-      g.translate(PORTAL.x, PORTAL.y);
-      g.rotate(t * 1.5);
-      g.globalAlpha = Math.min(1, 0.1 + 3 * t, (1.85 - t) * 2);
-      g.shadowColor = '#009cff'; g.shadowBlur = 14;
-      g.strokeStyle = '#9dfbff'; g.lineWidth = 3;
-      g.fillStyle = '#096eb477';
-      for (const r of [51, 42]) {
-        g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.fill(); g.stroke();
-      }
-      for (let i = 0; i < 12; i++) {
-        g.rotate(Math.PI / 6);
-        g.beginPath(); g.moveTo(43, 0); g.lineTo(50, 0);
-        if (i % 2 === 0) { g.moveTo(38, 0); g.lineTo(-19, 33); }
-        g.stroke();
-      }
-      g.restore();
-    }
-    const ball = academyStone(map, time);
-    if (ball) {
-      g.translate(ball.x, ball.y);
-      const r = ball.r;
-      if (kit) {
-        g.rotate(ball.spin);
-        g.drawImage(kit, 263, 329, 285, 283, -r, -r, 2*r, 2*r);
-        g.restore();
-        return;
-      }
-      const stone = g.createRadialGradient(-14, -17, 3, 0, 0, r);
-      stone.addColorStop(0, '#e3ecf4'); stone.addColorStop(.6, '#697d96'); stone.addColorStop(1, '#213551');
-      g.strokeStyle = '#101c33'; g.lineWidth = 4;
-      g.beginPath(); g.arc(0, 0, r, 0, 2*Math.PI);
-      g.fillStyle = stone; g.fill(); g.stroke();
-      g.rotate(ball.spin);
-      for (let i = 0; i < 6; i++) {
-        g.rotate(Math.PI/3);
-        g.beginPath(); g.moveTo(r-1, 0); g.lineTo(22, 5); g.lineTo(15, 17);
-        g.strokeStyle = '#273750'; g.lineWidth = 3; g.stroke();
-      }
-      g.rotate(Math.PI/4);
-      g.fillStyle = '#78efff'; g.fillRect(-9,-9,18,18); g.strokeRect(-9,-9,18,18);
-    }
+    drawStone(g, kit, PORTAL, time, academyStone(map, time));
+    drawStone(g, kit, EAST_PORTAL, time + EAST_OFFSET, libraryStone(map, time));
   }
   g.restore();
+}
+
+function drawStone(g, kit, portal, time, ball) {
+  const t = time % STONE_PERIOD;
+  if (t < 1.85) {
+    g.save();
+    g.translate(portal.x, portal.y);
+    g.rotate(t * 1.5);
+    g.globalAlpha = Math.min(1, 0.1 + 3 * t, (1.85 - t) * 2);
+    g.shadowColor = '#009cff'; g.shadowBlur = 14;
+    g.strokeStyle = '#9dfbff'; g.lineWidth = 3;
+    g.fillStyle = '#096eb477';
+    for (const r of [51, 42]) {
+      g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.fill(); g.stroke();
+    }
+    for (let i = 0; i < 12; i++) {
+      g.rotate(Math.PI / 6);
+      g.beginPath(); g.moveTo(43, 0); g.lineTo(50, 0);
+      if (i % 2 === 0) { g.moveTo(38, 0); g.lineTo(-19, 33); }
+      g.stroke();
+    }
+    g.restore();
+  }
+
+  if (ball) {
+    g.save();
+    g.translate(ball.x, ball.y);
+    const r = ball.r;
+    if (kit) {
+      g.rotate(ball.spin);
+      g.drawImage(kit, 263, 329, 285, 283, -r, -r, 2*r, 2*r);
+      g.restore();
+      return;
+    }
+    const stone = g.createRadialGradient(-14, -17, 3, 0, 0, r);
+    stone.addColorStop(0, '#e3ecf4'); stone.addColorStop(.6, '#697d96'); stone.addColorStop(1, '#213551');
+    g.strokeStyle = '#101c33'; g.lineWidth = 4;
+    g.beginPath(); g.arc(0, 0, r, 0, 2*Math.PI);
+    g.fillStyle = stone; g.fill(); g.stroke();
+    g.rotate(ball.spin);
+    for (let i = 0; i < 6; i++) {
+      g.rotate(Math.PI/3);
+      g.beginPath(); g.moveTo(r-1, 0); g.lineTo(22, 5); g.lineTo(15, 17);
+      g.strokeStyle = '#273750'; g.lineWidth = 3; g.stroke();
+    }
+    g.rotate(Math.PI/4);
+    g.fillStyle = '#78efff'; g.fillRect(-9,-9,18,18); g.strokeRect(-9,-9,18,18);
+    g.restore();
+  }
 }
 
 // Small world-space sprites are baked once.

@@ -1,3 +1,4 @@
+import { drawWater, drawForge, drawSkyStrike } from './mapEffects.js';
 // v8 HiDPI 2D Painted Map, Living Atmosphere & Additive Combat VFX Renderer
 // - Renders exact 1:1 high-res painted SFH maps from public/assets/maps/*.jpg onto 4050x1350 world space
 // - Pre-baked radial glow sprites (ZERO shadowBlur lag, locked 60/144 FPS!)
@@ -7,12 +8,12 @@
 
 import { profile, WORLD_W, WORLD_H, INK } from './constants.js';
 import { getMap, getPlatformYAt, getRideDragonState, isWindCurrentActive } from './maps.js';
-import { bakeMapScenery, drawMapScenery, drawMapTraps, drawChimneySmoke, drawRodStrike } from './mapScenery.js';
+import { bakeMapScenery, drawMapScenery, drawMapTraps, drawChimneySmoke } from './mapScenery.js';
 import { state } from './state.js';
 import { clamp } from './physics.js';
 import { perf } from './perf.js';
 import { preloadVfxAssets, getVfx, getCreatureSheet, drawSheetFrame } from './assets2d.js';
-import { drawWarHammer, preloadWeaponAssets, preloadStep1BaseSprites, preloadCutoutRigs, preloadBlenderRigs } from './rigAssets2d.js';
+import { drawWarHammer, drawWeaponSprite, preloadWeaponAssets, preloadStep1BaseSprites, preloadCutoutRigs, preloadBlenderRigs } from './rigAssets2d.js';
 import { drawHero2D } from './characters2d.js';
 import { drawSummon2D } from './summons.js';
 
@@ -676,15 +677,14 @@ export class Arena2DEngine {
 
   drawLivingAtmosphere(ctx, map, time) {
     const ambScale = perf.getAmbientScale();
-    const { chimney, lightningRod } = map;
+    const { chimney } = map;
     if (chimney && this.isInView(chimney.x, chimney.y - 120, 205)) {
       drawChimneySmoke(ctx, chimney, time, map.id === 'mountaintop');
     }
-    if (lightningRod && this.isInView(lightningRod.x, lightningRod.y - 360, 540)) {
-      drawRodStrike(ctx, lightningRod, time, this.glows.amber);
-    }
+    if (map.id === 'village') drawWater(ctx, this, time);
+    if (map.id === 'altus') drawForge(ctx, this, map, time, state.eruption);
     // 1. Flickering Braziers & Lantern Halos pinned 1:1 to painting lights (Frustum-culled!)
-    if (map.lights) {
+    if (map.lights && map.id !== 'altus') {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       for (let i = 0; i < map.lights.length; i++) {
@@ -1310,100 +1310,58 @@ export class Arena2DEngine {
     }
   }
 
-  // Thunderstorm: Supports Multiple Separate Storm Clouds (Full 560px Mage Sấm Sét & Half-Width 290px Dragon Sky Thundercloud!)
+  // Thunderstorm: Clean Hitbox-Only Telegraph + Luminous Sky Origin (NO dark rain-shadow or black storm cloud!)
   drawThunderstorms(ctx, time) {
     if (state.thunderStrikes.length === 0) return;
     const map = getMap(this.activeMapId);
-    const groups = new Map();
-    for (const ts of state.thunderStrikes) {
-      const gid = ts.groupId || 0;
-      if (!groups.has(gid)) groups.set(gid, []);
-      groups.get(gid).push(ts);
-    }
 
-    for (const strikes of groups.values()) {
-      let sumX = 0, minCloudY = 9999, anyFlash = false, flashX = 0, spanW = 560;
-      for (const ts of strikes) {
-        sumX += ts.x;
-        minCloudY = Math.min(minCloudY, ts.cloudY || 180);
-        if (ts.cloudW) spanW = ts.cloudW;
-        if (ts.struck && ts.flashLife > 0.06) { anyFlash = true; flashX = ts.x; }
+    for (const ts of state.thunderStrikes) {
+      if (ts.isEnvHazard) {
+        drawSkyStrike(ctx, this, ts);
+        continue;
       }
-      const avgX = sumX / strikes.length;
-      const scaleW = clamp(spanW / 560, 0.45, 1.1);
+      const originY = ts.cloudY || 180;
+      const hitRad = ts.hitRadius || 78;
 
       ctx.save();
-      // Subtle dark atmospheric rain-shadow under thunderhead + telegraph warning beams
-      const shadowG = ctx.createLinearGradient(avgX, minCloudY, avgX, map.groundY);
-      shadowG.addColorStop(0, 'rgba(15, 23, 42, 0.34)');
-      shadowG.addColorStop(0.5, 'rgba(30, 27, 75, 0.10)');
-      shadowG.addColorStop(1, 'rgba(15, 23, 42, 0)');
-      ctx.fillStyle = shadowG;
-      ctx.fillRect(avgX - spanW * 0.48, minCloudY, spanW * 0.96, map.groundY - minCloudY);
-
-      for (const ts of strikes) {
-        if (!ts.struck) {
-          const isEnv = !!ts.isEnvHazard;
-          const warnDur = ts.warnDuration || (isEnv ? 0.95 : 0.35);
-          const prog = 1 - clamp(ts.delay / warnDur, 0, 1);
-          ctx.save();
-          ctx.globalCompositeOperation = 'lighter';
-          ctx.fillStyle = isEnv
-            ? `rgba(239,68,68,${0.14 + prog * 0.30})`
-            : `rgba(216,180,254,${0.12 + prog * 0.22})`;
-          ctx.fillRect(ts.x - (isEnv ? 22 : 16), ts.cloudY || 180, isEnv ? 44 : 32, map.groundY - (ts.cloudY || 180));
-          ctx.strokeStyle = isEnv ? '#fde047' : '#e879f9'; ctx.lineWidth = isEnv ? 3.0 : 2.4;
-          ctx.beginPath(); ctx.ellipse(ts.x, map.groundY - 4, (isEnv ? 56 : 36) * (1 - prog * 0.35), 11, 0, 0, Math.PI * 2); ctx.stroke();
-          ctx.restore();
-        }
-      }
-
-      // VOLUMETRIC DARK SUPERCELL THUNDERHEAD (Proportional puff count to spanW!)
-      const topN = Math.max(5, Math.round(10 * scaleW));
-      const botN = Math.max(6, Math.round(12 * scaleW));
-      for (let i = 0; i < topN; i++) {
-        const frac = (i / Math.max(1, topN - 1)) - 0.5;
-        const arch = 1 - Math.abs(frac) * 1.2;
-        const drift = Math.sin(time * 0.8 + i * 1.5) * 10;
-        const px = avgX + frac * spanW + drift;
-        const py = minCloudY - 30 - arch * 36 * scaleW;
-        const w = (115 + arch * 72) * Math.max(0.72, scaleW);
-        const h = (74 + arch * 44) * Math.max(0.72, scaleW);
-        ctx.globalAlpha = 0.82 + arch * 0.14;
-        ctx.drawImage(this.clouds.stormTop, px - w * 0.5, py - h * 0.5, w, h);
-      }
-      for (let i = 0; i < botN; i++) {
-        const frac = (i / Math.max(1, botN - 1)) - 0.5;
-        const arch = 1 - Math.abs(frac) * 1.15;
-        const drift = Math.cos(time * 1.1 + i * 1.8) * 12;
-        const px = avgX + frac * (spanW * 0.96) + drift;
-        const py = minCloudY + 4 - arch * 16 + (i % 2) * 10;
-        const w = (122 + arch * 68) * Math.max(0.72, scaleW);
-        const h = (74 + arch * 32) * Math.max(0.72, scaleW);
-        ctx.globalAlpha = 0.90 + arch * 0.08;
-        ctx.drawImage(this.clouds.stormDark, px - w * 0.5, py - h * 0.5, w, h);
-      }
-
-      // Dynamic Internal Sheet-Lightning Illumination + Intra-Cloud Electric Arcs!
       ctx.globalCompositeOperation = 'lighter';
-      const ambientFlicker = 0.25 + 0.22 * Math.abs(Math.sin(time * 13)) + (anyFlash ? 0.55 : 0);
-      const illumX = anyFlash ? flashX : avgX + Math.sin(time * 4) * (spanW * 0.18);
-      ctx.globalAlpha = clamp(ambientFlicker, 0.18, 0.95);
-      ctx.drawImage(this.clouds.stormFlash, illumX - 130 * scaleW, minCloudY - 52, 260 * scaleW, 114);
-      ctx.drawImage(this.glows.violet, illumX - 155 * scaleW, minCloudY - 62, 310 * scaleW, 134);
+      if (!ts.struck) {
+        const warnDur = ts.warnDuration || 0.24;
+        const prog = 1 - clamp(ts.delay / warnDur, 0, 1);
+        const colMain = '#7dd3fc';
+        const colEdge = '#38bdf8';
 
-      if (anyFlash || Math.sin(time * 19) > 0.55) {
-        ctx.strokeStyle = anyFlash ? '#ffffff' : '#d8b4fe';
-        ctx.lineWidth = anyFlash ? 2.8 : 1.6;
-        ctx.globalAlpha = anyFlash ? 0.9 : 0.55;
+        // Crisp translucent vertical hitbox column matching exact hitRadius
+        ctx.fillStyle = `rgba(96, 165, 250, ${0.08 + prog * 0.16})`;
+        ctx.fillRect(ts.x - hitRad, originY, hitRad * 2, map.groundY - originY);
+
+        // Clean pulsing hitbox ring on the ground
+        ctx.strokeStyle = colMain;
+        ctx.lineWidth = 2.4;
+        ctx.globalAlpha = 0.65 + prog * 0.35;
         ctx.beginPath();
-        const halfArc = 90 * scaleW;
-        const bx0 = illumX - halfArc;
-        ctx.moveTo(bx0, minCloudY - 8);
-        for (let s = 1; s <= 5; s++) {
-          ctx.lineTo(bx0 + (s / 5) * (halfArc * 2), minCloudY - 8 + Math.sin(s * 9.3 + Math.floor(time * 30)) * 13);
-        }
+        ctx.ellipse(ts.x, map.groundY - 4, hitRad * (1 - prog * 0.18), 11, 0, 0, Math.PI * 2);
         ctx.stroke();
+
+        ctx.strokeStyle = colEdge;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.ellipse(ts.x, map.groundY - 4, hitRad, 13, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Subtle glowing sky-origin spark node (no dark clouds!)
+        const gTex = this.glows?.cyan;
+        if (gTex) {
+          const gR = 26 + prog * 18;
+          ctx.globalAlpha = 0.45 + prog * 0.4;
+          ctx.drawImage(gTex, ts.x - gR, originY - gR, gR * 2, gR * 2);
+        }
+      } else if (ts.flashLife > 0.04) {
+        const gTex = this.glows?.cyan;
+        if (gTex) {
+          ctx.globalAlpha = clamp(ts.flashLife / 0.42, 0, 1) * 0.65;
+          ctx.drawImage(gTex, ts.x - 48, originY - 48, 96, 96);
+        }
       }
       ctx.restore();
     }
@@ -1519,17 +1477,37 @@ export class Arena2DEngine {
         ctx.scale(profile.scale, profile.scale);
         drawWarHammer(ctx, 'head');
       } else if (p.kind === 'spear_ult') {
-        // Vanguard Hurled Blazing War Spear!
+        // Vanguard Hurled Blazing War Spear (real vanguard_spear sprite + contoured crimson-gold aura!)
         ctx.rotate(ang);
         ctx.globalCompositeOperation = 'lighter';
-        ctx.drawImage(this.glows.crimson, -44, -24, 96, 48);
+        const trG = ctx.createLinearGradient(-96, 0, 12, 0);
+        trG.addColorStop(0, 'rgba(251,113,133,0)');
+        trG.addColorStop(0.65, 'rgba(251,113,133,0.48)');
+        trG.addColorStop(1, 'rgba(254,240,138,0.82)');
+        ctx.strokeStyle = trG; ctx.lineWidth = 10; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(-96, 0); ctx.lineTo(12, 0); ctx.stroke();
+        ctx.drawImage(this.glows.crimson, -42, -24, 92, 48);
         ctx.globalCompositeOperation = 'source-over';
-        ctx.strokeStyle = INK; ctx.lineWidth = 7; ctx.lineCap = 'round';
-        ctx.beginPath(); ctx.moveTo(-42, 0); ctx.lineTo(28, 0); ctx.stroke();
-        ctx.strokeStyle = '#fde047'; ctx.lineWidth = 3.5;
-        ctx.beginPath(); ctx.moveTo(-42, 0); ctx.lineTo(28, 0); ctx.stroke();
-        ctx.fillStyle = '#fb7185'; ctx.strokeStyle = INK; ctx.lineWidth = 2.2;
-        ctx.beginPath(); ctx.moveTo(46, 0); ctx.lineTo(24, -9); ctx.lineTo(24, 9); ctx.closePath(); ctx.fill(); ctx.stroke();
+        if (drawWeaponSprite(ctx, 'vanguard_spear', 106, 35, 0.84, 0.50, 0, 0)) {
+          ctx.globalCompositeOperation = 'lighter';
+          const x0 = -106 * 0.84;
+          ctx.beginPath();
+          ctx.moveTo(x0 + 74, 0); ctx.lineTo(x0 + 88.5, -10.5); ctx.lineTo(x0 + 114, 0); ctx.lineTo(x0 + 88.5, 10.5);
+          ctx.closePath();
+          ctx.fillStyle = 'rgba(251,113,133,0.46)'; ctx.fill();
+          ctx.strokeStyle = '#fef08a'; ctx.lineWidth = 1.8; ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(x0 + 79, 0); ctx.lineTo(x0 + 89.5, -3.5); ctx.lineTo(x0 + 109, 0); ctx.lineTo(x0 + 89.5, 3.5);
+          ctx.closePath();
+          ctx.fillStyle = '#ffffff'; ctx.fill();
+        } else {
+          ctx.strokeStyle = INK; ctx.lineWidth = 7; ctx.lineCap = 'round';
+          ctx.beginPath(); ctx.moveTo(-42, 0); ctx.lineTo(28, 0); ctx.stroke();
+          ctx.strokeStyle = '#fde047'; ctx.lineWidth = 3.5;
+          ctx.beginPath(); ctx.moveTo(-42, 0); ctx.lineTo(28, 0); ctx.stroke();
+          ctx.fillStyle = '#fb7185'; ctx.strokeStyle = INK; ctx.lineWidth = 2.2;
+          ctx.beginPath(); ctx.moveTo(46, 0); ctx.lineTo(24, -9); ctx.lineTo(24, 9); ctx.closePath(); ctx.fill(); ctx.stroke();
+        }
       } else if (p.kind === 'mark_arrow') {
         // Archer R (Xạ Tiễn) — LARGER & WIDER CRIMSON-GOLD PIERCING ARROW!
         ctx.rotate(ang);
@@ -1727,16 +1705,15 @@ export class Arena2DEngine {
         continue;
       }
 
-      // Sky Lightning Strikes: Mage Lightning Ult & Dragon Ascend ('ult_bolt') + Farum Sky Bolt ('sky_bolt')
-      if ((arc.style === 'ult_bolt' || arc.style === 'sky_bolt') && arc.pts.length >= 2) {
-        const isSky = arc.style === 'sky_bolt';
-        const skyTex = getVfx(isSky ? 'farum_sky_bolt' : 'thunder_ult_bolt');
+      // Combat lightning keeps its damage telegraph and authored sprite.
+      if (arc.style === 'ult_bolt' && arc.pts.length >= 2) {
+        const skyTex = getVfx('thunder_ult_bolt');
         if (skyTex) {
           const pTop = arc.pts[0], pBot = arc.pts[arc.pts.length - 1];
           const boltH = Math.max(120, pBot.y - pTop.y + 18);
           const aspect = skyTex.width / Math.max(1, skyTex.height);
-          const drawW = isSky ? clamp(boltH * aspect * 0.92, 260, 520) : clamp(boltH * aspect, 140, 320);
-          const anchorU = isSky ? 0.72 : 0.5;
+          const drawW = clamp(boltH * aspect, 140, 320);
+          const anchorU = 0.5;
           const flipX = ((arc.seed || 0) % 2 === 0) ? 1 : -1;
           const pulse = 0.86 + 0.14 * Math.sin(time * 68 + (arc.seed || 0));
           const boltAlpha = Math.min(1, a * 1.22 * pulse);
@@ -1752,7 +1729,7 @@ export class Arena2DEngine {
           ctx.drawImage(skyTex, -drawW * anchorU, 0, drawW, boltH);
           ctx.restore();
 
-          const gTex = isSky ? this.glows?.violet : this.glows?.cyan;
+          const gTex = this.glows?.cyan;
           if (gTex) {
             ctx.globalAlpha = a * 0.78;
             ctx.drawImage(gTex, pBot.x - 56, pBot.y - 64, 112, 112);
@@ -1761,7 +1738,7 @@ export class Arena2DEngine {
         }
       }
 
-      // Procedural jagged lightning for Sấm Sét (purple), Farum Sky Bolts (red-gold), Dash Flashes & fallback
+      // Procedural jagged lightning for Sấm Sét (purple), Dash Flashes & fallback
       const pts = [];
       for (let k = 0; k < arc.pts.length - 1; k++) {
         const p1 = arc.pts[k], p2 = arc.pts[k + 1];

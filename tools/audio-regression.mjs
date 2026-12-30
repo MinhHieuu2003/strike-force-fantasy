@@ -5,10 +5,11 @@ import { CLASSES } from '../public/js/constants.js';
 import { playTrapCues, SPIKE_PERIOD, STONE_PERIOD } from '../public/js/mapTraps.js';
 import { MAP_LIST, getMap } from '../public/js/maps.js';
 import { resetMatchWorld, state } from '../public/js/state.js';
-import { updateCombatSystems, triggerAttack, triggerSkillQ, triggerUltR, launchVanguardSpearUlt } from '../public/js/combat.js';
+import { updateCombatSystems, updateHero, triggerAttack, triggerSkillQ, triggerUltR, launchVanguardSpearUlt } from '../public/js/combat.js';
 import { buildWorldSnapshot, applyWorldSnapshot } from '../public/js/net.js';
 import { audio } from '../public/js/audio.js';
 import { CASTS, EFFECTS } from '../public/js/audioPalette.js';
+import { SOUNDS } from '../public/js/mapSources.js';
 import { CUES } from '../public/js/audioCues.js';
 
 const src = name => readFileSync(new URL('../public/js/' + name + '.js', import.meta.url), 'utf8');
@@ -27,6 +28,10 @@ for (const layers of [...recipes, ...Object.values(EFFECTS)]) {
 }
 
 for (const { id } of MAP_LIST) assert(CUES[id], 'ambience ' + id);
+for (const {key,points} of Object.values(SOUNDS)) {
+  assert(CUES[key] && CUES[key][1]>0);
+  assert(points.every(([x,y,gain])=>x>0 && y>0 && gain>0 && gain<=1));
+}
 for (const fps of [30, 60, 144]) {
   for (const [id, period] of [['village', SPIKE_PERIOD], ['liurnia', STONE_PERIOD]]) {
     const map = getMap(id);
@@ -34,7 +39,7 @@ for (const fps of [30, 60, 144]) {
     for (let tick = 1; tick <= Math.round(2 * period * fps); tick++) {
       playTrapCues(map, tick / fps, 1 / fps, key => traps.push(key));
     }
-    assert.equal(traps.length, id === 'village' ? map.spikes.length * 2 : 2, id + ' at ' + fps);
+    assert.equal(traps.length, id === 'village' ? map.spikes.length * 2 : 4, id + ' at ' + fps);
     assert(traps.every(k => EFFECTS[k]));
   }
 }
@@ -87,6 +92,10 @@ for (const [cls, def] of Object.entries(CLASSES)) {
       if (weapon.id === 'spear' && slot === 'R') {
         assert(!heard.some(e => e.event.voice));
         launchVanguardSpearUlt(h, 1605, 875);
+      }
+      if (cls === 'mage' && slot === 'R') {
+        assert(h.mageUltCastTimer > 0 && !heard.some(e => e.name === 'cast'));
+        for (let i = 0; i < 95 && h.mageUltCastTimer > 0; i++) updateHero(h, 1/120, () => {});
       }
       const casts = heard.filter(e => e.name === 'cast');
       assert.equal(casts.length, 1, weapon.id + slot);

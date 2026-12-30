@@ -43,4 +43,6 @@ export const CUES = {
   farum: [60.31, 4.66],
   dragonRoar: [65.15, 3.88],
   dragonFanfare: [69.11, 3.4],
+  millstream: [72.69, 8.0],
+  forgefire: [80.97, 8.0],
 };

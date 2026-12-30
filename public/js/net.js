@@ -128,6 +128,8 @@ export function buildWorldSnapshot() {
       if (h.hammerThrowAnim > 0) o.hta = +(h.hammerThrowAnim.toFixed(2));
       if (h.leapActive) o.lp = 1;
       if (h.ultFloatTimer > 0) o.uf = +(h.ultFloatTimer.toFixed(2));
+      if (h.mageUltCastTimer > 0) { o.mu = +(h.mageUltCastTimer.toFixed(2)); o.mw = h.mageUltCastWeapon === 'staff_ice' ? 1 : (h.mageUltCastWeapon === 'staff_lightning' ? 2 : 0); }
+      if (h.clericUltVfxTimer > 0) o.cuv = +(h.clericUltVfxTimer.toFixed(2));
       if (h.bookSnapAnim > 0) o.bs = +(h.bookSnapAnim.toFixed(2));
       if (h.summonGlowAnim > 0) o.sg = +(h.summonGlowAnim.toFixed(2));
       if (h.katanaCounterStrikeAnim > 0) o.kcs = +(h.katanaCounterStrikeAnim.toFixed(2));
@@ -214,7 +216,11 @@ export function buildWorldSnapshot() {
   if (state.golemDrops?.length) snap.gd = state.golemDrops.map(g => ({ t: g.team, x: Math.round(g.x), y: Math.round(g.y), d: +(g.delay.toFixed(2)), md: g.maxDelay }));
   if (state.healCircles.length) snap.hc = state.healCircles.map(c => ({ team: c.team, x: Math.round(c.x), y: Math.round(c.y), r: c.r, life: +(c.life.toFixed(1)) }));
   if (state.blizzardZones.length) snap.bz = state.blizzardZones.map(b => ({ team: b.team, x: Math.round(b.x), halfW: b.halfW, cloudY: b.cloudY || 220, life: +(b.life.toFixed(2)) }));
-  if (state.thunderStrikes.length) snap.ts = state.thunderStrikes.map(t => ({ x: Math.round(t.x), cloudY: t.cloudY || 180, cloudW: t.cloudW || 560, groupId: t.groupId || 0, delay: +(t.delay.toFixed(2)), struck: t.struck, flashLife: +(t.flashLife.toFixed(2)), env: t.isEnvHazard ? 1 : 0 }));
+  if (state.eruption) {
+    const { x, y, start } = state.eruption;
+    snap.eruption = { x, y, start };
+  }
+  if (state.thunderStrikes.length) snap.ts = state.thunderStrikes.map(t => ({ x: Math.round(t.x), cloudY: t.cloudY || 180, cloudW: t.cloudW || 560, groupId: t.groupId || 0, delay: +(t.delay.toFixed(2)), struck: t.struck, flashLife: +(t.flashLife.toFixed(2)), endY: t.endY, env: t.isEnvHazard ? 1 : 0 }));
   if (events.length) snap.ev = events;
 
   return snap;
@@ -299,6 +305,9 @@ export function applyWorldSnapshot(snap) {
     local.hammerThrowAnim = sh.hta || 0;
     local.leapActive = !!sh.lp;
     local.ultFloatTimer = sh.uf || 0;
+    local.mageUltCastTimer = sh.mu || 0;
+    local.mageUltCastWeapon = sh.mu > 0 ? (['staff_fire', 'staff_ice', 'staff_lightning'][sh.mw || 0]) : '';
+    local.clericUltVfxTimer = sh.cuv || 0;
     local.bookSnapAnim = sh.bs || 0;
     local.summonGlowAnim = sh.sg || 0;
     local.katanaCounterStrikeAnim = sh.kcs || 0;
@@ -380,6 +389,7 @@ export function applyWorldSnapshot(snap) {
   }));
   state.necroPortals = [];
   state.healCircles = snap.hc || [];
+  state.eruption = snap.eruption || null;
   state.thunderStrikes = (snap.ts || []).map(t => ({ ...t, isEnvHazard: !!t.env }));
   state.healthPickups = snap.pk || state.healthPickups;
 
@@ -495,6 +505,8 @@ export function stepClientInterpolation(dt) {
     if (h.spearThrowAnim > 0) h.spearThrowAnim = Math.max(0, h.spearThrowAnim - dt);
     if (h.hammerThrowAnim > 0) h.hammerThrowAnim = Math.max(0, h.hammerThrowAnim - dt);
     if (h.ultFloatTimer > 0) h.ultFloatTimer = Math.max(0, h.ultFloatTimer - dt);
+    if (h.mageUltCastTimer > 0) h.mageUltCastTimer = Math.max(0, h.mageUltCastTimer - dt);
+    if (h.clericUltVfxTimer > 0) h.clericUltVfxTimer = Math.max(0, h.clericUltVfxTimer - dt);
     if (h.bookSnapAnim > 0) h.bookSnapAnim = Math.max(0, h.bookSnapAnim - dt);
     if (h.summonGlowAnim > 0) h.summonGlowAnim = Math.max(0, h.summonGlowAnim - dt);
     if (h.katanaCounterTimer > 0) h.katanaCounterTimer = Math.max(0, h.katanaCounterTimer - dt);

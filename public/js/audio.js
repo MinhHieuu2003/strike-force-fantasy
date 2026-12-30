@@ -1,3 +1,5 @@
+import { SOUNDS } from './mapSources.js';
+import { ART_SCALE } from './maps.js';
 import { CUES } from './audioCues.js';
 import { CASTS, EFFECTS } from './audioPalette.js';
 
@@ -135,10 +137,21 @@ class SoundEngine {
       const now = this.ctx.currentTime;
       this.ambience.gain.gain.setTargetAtTime(0, now, .025);
       this.ambience.source.stop(now + .14);
+      if (this.ambientSpot) {
+        this.ambientSpot.gain.gain.setTargetAtTime(0, now, .025);
+        this.ambientSpot.source.stop(now + .14);
+        this.ambientSpot = null;
+      }
       this.ambience = null;
     }
     if (!this.bank || !CUES[this.track] || this.sfxMuted) return;
-    const [start, duration] = CUES[this.track];
+    this.ambience = this.loop(this.track, .115);
+    const spot = SOUNDS[this.track];
+    if (spot) this.ambientSpot = this.loop(spot.key, 0);
+  }
+
+  loop(name, volume) {
+    const [start, duration] = CUES[name];
     const source = this.ctx.createBufferSource();
     source.buffer = this.bank;
     source.loop = true;
@@ -146,14 +159,28 @@ class SoundEngine {
     source.loopEnd = start + duration;
     const gain = this.ctx.createGain();
     gain.gain.value = 0;
-    gain.gain.setTargetAtTime(.115, this.ctx.currentTime, .2);
+    gain.gain.setTargetAtTime(volume, this.ctx.currentTime, .2);
     source.connect(gain).connect(this.fxBus);
     source.start(0, start);
-    this.ambience = { name: this.track, source, gain };
+    return { name, source, gain };
+  }
+
+  updateSpot(hero) {
+    // Use the nearest emitter, not multiple copies of the same loop.
+    const now = this.ctx.currentTime;
+    if (now < (this.ambientSpot.next ?? 0)) return;
+    this.ambientSpot.next = now + .06;
+    let level = 0;
+    for (const [x,y,gain] of SOUNDS[this.track].points) {
+      const d = Math.hypot(hero.x / ART_SCALE - x, (hero.y - 34) / ART_SCALE - y);
+      level = Math.max(level, gain * Math.max(0, 1 - d / 160) ** 2);
+    }
+    this.ambientSpot.gain.gain.setTargetAtTime(level, now, .11);
   }
 
   // Both local physics and remote interpolation already animate these phases.
   movement(hero) {
+    if (hero && this.ambientSpot) this.updateSpot(hero);
     if (!hero || hero.downed || hero.spawnPrepTimer > 0 || this.sfxMuted || !this.bank) return;
     const phase = hero.onLadder ? hero.climbPhase : hero.runPhase;
     const step = Math.floor(phase / Math.PI);

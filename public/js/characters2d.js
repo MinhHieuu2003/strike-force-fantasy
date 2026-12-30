@@ -23,6 +23,109 @@ function roundRectPath(ctx, x, y, w, h, r) {
   ctx.roundRect(x, y, w, h, r);
 }
 
+// Overhead rotating 3D-perspective magic circle for Mage (0.75s Ult channel) & Cleric (instant R)
+function drawOverheadMagicCircle(ctx, texKey, glowSpr, yOff, scaleIn, fade, time, size = 88) {
+  const tex = getVfx(texKey);
+  if (!tex && !glowSpr) return;
+  const s = 0.28 + 0.72 * Math.max(0, Math.min(1, scaleIn));
+  const a = Math.max(0, Math.min(1, fade));
+  ctx.save();
+  ctx.translate(0, yOff);
+  ctx.scale(s, s * 0.48); // crisp angled halo perspective floating over hero's head
+  if (glowSpr) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.42 * a;
+    ctx.drawImage(glowSpr, -size * 0.65, -size * 0.65, size * 1.3, size * 1.3);
+    ctx.restore();
+  }
+  ctx.rotate(time * 2.1);
+  if (tex) {
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 0.94 * a;
+    ctx.drawImage(tex, -size * 0.5, -size * 0.5, size, size);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.55 * a;
+    ctx.drawImage(tex, -size * 0.5, -size * 0.5, size, size);
+  }
+  ctx.restore();
+}
+
+// Contoured diamond aura matching vanguard_spear.png blade geometry (no floating rectangle bar!)
+function drawSpearAura(ctx, baseX, wideX, tipX, halfH, isUlt, charge, time) {
+  const pulse = 0.85 + 0.15 * Math.sin(time * (isUlt ? 30 : 20));
+  const c = isUlt ? Math.max(0, Math.min(1, charge || 0)) : 0;
+  const pad = isUlt ? (3.2 + c * 2.4) : 2.6;
+  const tipExt = isUlt ? (6 + c * 7) : 3.5;
+
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // Collar glint trailing along the shaft just behind the spearhead
+  const trailLen = isUlt ? (26 + c * 14) : 22;
+  const tg = ctx.createLinearGradient(baseX - trailLen, 0, baseX + 2, 0);
+  tg.addColorStop(0, isUlt ? 'rgba(251,113,133,0)' : 'rgba(253,224,71,0)');
+  tg.addColorStop(1, isUlt ? `rgba(251,113,133,${0.72 * pulse})` : `rgba(253,224,71,${0.65 * pulse})`);
+  ctx.strokeStyle = tg;
+  ctx.lineWidth = isUlt ? (3.0 + c * 1.4) : 2.4;
+  ctx.beginPath(); ctx.moveTo(baseX - trailLen, 0); ctx.lineTo(baseX + 2, 0); ctx.stroke();
+
+  // Outer blade diamond aura hugging the actual steel head
+  ctx.beginPath();
+  ctx.moveTo(baseX - 3, 0);
+  ctx.lineTo(wideX, -(halfH + pad));
+  ctx.lineTo(tipX + tipExt, 0);
+  ctx.lineTo(wideX, halfH + pad);
+  ctx.closePath();
+  ctx.fillStyle = isUlt ? `rgba(251,113,133,${(0.38 + c * 0.24) * pulse})` : `rgba(253,224,71,${0.32 * pulse})`;
+  ctx.fill();
+  ctx.strokeStyle = isUlt ? `rgba(254,205,211,${0.86 * pulse})` : `rgba(254,240,138,${0.84 * pulse})`;
+  ctx.lineWidth = isUlt ? 2.0 : 1.6;
+  ctx.stroke();
+
+  // Inner luminous core diamond
+  ctx.beginPath();
+  ctx.moveTo(baseX + 2, 0);
+  ctx.lineTo(wideX + 1, -(halfH * 0.52));
+  ctx.lineTo(tipX + (isUlt ? 2 + c * 3 : 1), 0);
+  ctx.lineTo(wideX + 1, halfH * 0.52);
+  ctx.closePath();
+  ctx.fillStyle = isUlt ? `rgba(255,255,255,${(0.68 + c * 0.25) * pulse})` : `rgba(254,249,195,${0.68 * pulse})`;
+  ctx.fill();
+
+  if (isUlt) {
+    // Converging charge chevrons hugging the spear neck
+    const chevrons = c > 0.45 ? 2 : 1;
+    ctx.strokeStyle = `rgba(254,240,138,${(0.65 + c * 0.3) * pulse})`;
+    ctx.lineWidth = 1.8;
+    for (let i = 0; i < chevrons; i++) {
+      const cx = baseX - 4 - i * 10;
+      const cy = halfH + 3.5 + i * 2.5 - c * 1.5;
+      ctx.beginPath(); ctx.moveTo(cx - 5, -cy); ctx.lineTo(cx + 4, 0); ctx.lineTo(cx - 5, cy); ctx.stroke();
+    }
+    // Blazing lance tip flare
+    const fx = tipX + 3 + c * 2;
+    const fr = (6.5 + c * 4.5) * pulse;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(fx - fr * 0.9, 0); ctx.lineTo(fx, -fr * 0.38); ctx.lineTo(fx + fr * 1.5, 0); ctx.lineTo(fx, fr * 0.38);
+    ctx.closePath(); ctx.fill();
+  } else {
+    // Crisp 4-point golden tip glint
+    const fx = tipX + 2, fr = 5.5 * pulse;
+    ctx.fillStyle = '#fef9c3';
+    ctx.beginPath();
+    ctx.moveTo(fx - fr * 1.1, 0); ctx.lineTo(fx, -fr * 0.32); ctx.lineTo(fx + fr * 1.1, 0); ctx.lineTo(fx, fr * 0.32);
+    ctx.closePath(); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(fx, -fr * 0.95); ctx.lineTo(fx + fr * 0.25, 0); ctx.lineTo(fx, fr * 0.95); ctx.lineTo(fx - fr * 0.25, 0);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+}
+
 // Draw a crisp hand-inked cel-shaded limb segment between (x1,y1) -> (x2,y2)
 function drawInkedSeg(ctx, x1, y1, x2, y2, width, fill, stroke = INK) {
   ctx.save();
@@ -330,16 +433,20 @@ export function drawHero2D(ctx, h, time, glowSprites) {
     ctx.restore();
   }
 
-  // 3. Vanguard Spear Q Speed-Boost Wind Streaks
+  // 3. Vanguard Spear Q Speed-Boost Wind Streaks (tapered fading trails)
   if (h.cls === 'vanguard' && h.qEmpowerTimer > 0 && !h.downed) {
     ctx.save();
-    ctx.strokeStyle = 'rgba(253, 224, 71, 0.78)';
-    ctx.lineWidth = 2.6;
+    ctx.lineWidth = 1.8;
     ctx.lineCap = 'round';
     for (let s = 0; s < 3; s++) {
-      const sy = h.y - 14 - s * 17;
-      const sx = h.x - h.facing * (14 + ((time * 180 + s * 19) % 30));
-      ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx - h.facing * 26, sy); ctx.stroke();
+      const sy = h.y - 16 - s * 16;
+      const sx = h.x - h.facing * (16 + ((time * 180 + s * 19) % 28));
+      const ex = sx - h.facing * 28;
+      const g = ctx.createLinearGradient(sx, sy, ex, sy);
+      g.addColorStop(0, 'rgba(253, 224, 71, 0.72)');
+      g.addColorStop(1, 'rgba(253, 224, 71, 0)');
+      ctx.strokeStyle = g;
+      ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, sy); ctx.stroke();
     }
     ctx.restore();
   }
@@ -378,38 +485,31 @@ export function drawHero2D(ctx, h, time, glowSprites) {
     ctx.restore();
   }
 
-  // 5. ARCHER Q (LỘN NÉ): CRISP COMPACT FORWARD CIRCULAR SOMERSAULT ROLL (Matches Cung thủ.jpg ROLL DODGE!)
+  // 5. ARCHER Q (LỘN NÉ): Aerodynamic emerald-white wind-ribbon swirl wrapping the full articulated rolling rig!
   if (h.cls === 'archer' && h.rollTimer > 0 && !h.downed) {
-    const p = 1 - h.rollTimer / 0.34;
+    const p = 1 - Math.max(0, Math.min(1, h.rollTimer / 0.34));
     const rot = p * Math.PI * 2 * h.rollDir;
-    const cy = h.y - (24 + Math.sin(p * Math.PI) * 12) * profile.scale;
-
+    const cy = h.y - (24 + Math.sin(p * Math.PI) * 14) * profile.scale;
+    const fade = Math.sin(p * Math.PI);
     ctx.save();
     ctx.translate(h.x, cy);
     ctx.scale(profile.scale, profile.scale);
-    ctx.save();
     ctx.globalCompositeOperation = 'lighter';
+    ctx.lineCap = 'round';
+    // Outer translucent white-silver slipstream ribbon
     ctx.strokeStyle = '#e2e8f0';
-    ctx.lineWidth = 4.2; ctx.lineCap = 'round'; ctx.globalAlpha = 0.85;
-    ctx.beginPath(); ctx.arc(0, 0, 27, rot - Math.PI * 1.05 * h.rollDir, rot, h.rollDir < 0); ctx.stroke();
+    ctx.lineWidth = 4.0; ctx.globalAlpha = 0.42 + fade * 0.40;
+    ctx.beginPath(); ctx.arc(0, 0, 29, rot - Math.PI * 1.15 * h.rollDir, rot, h.rollDir < 0); ctx.stroke();
+    // Inner teal-emerald wind arc
     ctx.strokeStyle = '#5eead4';
-    ctx.lineWidth = 2.6;
-    ctx.beginPath(); ctx.arc(0, 0, 22, rot - Math.PI * 0.65 * h.rollDir, rot, h.rollDir < 0); ctx.stroke();
+    ctx.lineWidth = 2.6; ctx.globalAlpha = 0.50 + fade * 0.38;
+    ctx.beginPath(); ctx.arc(0, 0, 23, rot - Math.PI * 0.78 * h.rollDir, rot + 0.15 * h.rollDir, h.rollDir < 0); ctx.stroke();
+    // Crisp trailing velocity wisps behind the somersault
+    ctx.strokeStyle = 'rgba(153,246,228,0.55)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(-h.rollDir * 16, -9); ctx.lineTo(-h.rollDir * 34, -9); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-h.rollDir * 14, 10); ctx.lineTo(-h.rollDir * 30, 10); ctx.stroke();
     ctx.restore();
-
-    ctx.rotate(rot);
-    // Curled ranger body + hood + orange goggles + quiver spinning!
-    ctx.fillStyle = isBlue ? '#2f6b47' : '#85351e';
-    ctx.strokeStyle = INK; ctx.lineWidth = 2.6;
-    ctx.beginPath(); ctx.arc(0, 0, 17, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = isBlue ? '#3e8e5d' : '#a84325';
-    ctx.beginPath(); ctx.arc(6 * h.rollDir, -5, 10.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#fbbf24';
-    ctx.beginPath(); ctx.arc(11 * h.rollDir, -5, 3.0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#47301e';
-    roundRectPath(ctx, -13 * h.rollDir - 5, 5, 12, 8, 3); ctx.fill(); ctx.stroke();
-    ctx.restore();
-    return;
   }
 
   // 6. MAIN ARTICULATED 2D INK CEL-SHADED HERO BODY (Reference Proportions!)
@@ -579,14 +679,11 @@ export function drawHero2D(ctx, h, time, glowSprites) {
             thrustOff = 16;
           }
           ctx.rotate(ang);
-          // Exact calibrated spear shaft center ABOVE hanging red tassel (pivotX=0.44, pivotY=0.37!)
-          drawWeaponSprite(ctx, 'vanguard_spear', 106, 35, 0.44, 0.37, thrustOff, 0);
+          // Exact calibrated spear shaft centerline (v=0.498 -> pivotY=0.50) so blade & aura align 1:1 with hand!
+          drawWeaponSprite(ctx, 'vanguard_spear', 106, 35, 0.44, 0.50, thrustOff, 0);
           if (h.qEmpowerTimer > 0 || h.spearUltAiming) {
-            ctx.save(); ctx.globalCompositeOperation = 'lighter';
-            ctx.strokeStyle = h.spearUltAiming ? '#fb7185' : '#fde047';
-            ctx.lineWidth = 7.0 + Math.sin(time * 24) * 2.0; ctx.globalAlpha = 0.78;
-            ctx.beginPath(); ctx.moveTo(6 + thrustOff, 0); ctx.lineTo(64 + thrustOff, 0); ctx.stroke();
-            ctx.restore();
+            const x0 = thrustOff - 106 * 0.44;
+            drawSpearAura(ctx, x0 + 77.0, x0 + 88.5, x0 + 104.9, 6.5, h.spearUltAiming, h.spearUltCharge || 0, time);
           }
         } else {
           // War Hammer — exact wooden shaft grip pivot (pivotX=0.33, pivotY=0.50!)
@@ -828,6 +925,18 @@ export function drawHero2D(ctx, h, time, glowSprites) {
     }
   };
 
+  // Overhead Ult Magic Circles (Mage 0.75s channel & Cleric instant divine circle!)
+  if (h.cls === 'mage' && h.mageUltCastTimer > 0 && !h.downed) {
+    const chProg = Math.max(0, Math.min(1, 1 - h.mageUltCastTimer / 0.75));
+    const mw = h.mageUltCastWeapon || CLASSES.mage.weapons[h.weaponIdx].id;
+    const cKey = mw === 'staff_ice' ? 'magic_circle_ice' : (mw === 'staff_lightning' ? 'magic_circle_lightning' : 'magic_circle_fire');
+    const cGlow = mw === 'staff_ice' ? glowSprites?.cyan : (mw === 'staff_lightning' ? glowSprites?.violet : glowSprites?.orange);
+    drawOverheadMagicCircle(ctx, cKey, cGlow, -88 - floatOff, Math.min(1, chProg / 0.22), Math.min(1, 0.35 + chProg * 0.9), time, 90);
+  } else if (h.cls === 'cleric' && h.clericUltVfxTimer > 0 && !h.downed) {
+    const el = Math.max(0, 1.45 - h.clericUltVfxTimer);
+    drawOverheadMagicCircle(ctx, 'magic_circle_cleric', glowSprites?.amber, -84, Math.min(1, el / 0.16), Math.min(1, h.clericUltVfxTimer / 0.38), time, 84);
+  }
+
   const usedCutoutRig =
     tryDrawCutoutRig2D(ctx, h, time, rigAnim, drawRigWeaponLayer, glowSprites) ||
     tryDrawBlenderSheet2D(ctx, h, time, rigAnim, drawRigWeaponLayer) ||
@@ -865,24 +974,29 @@ export function drawHero2D(ctx, h, time, glowSprites) {
     const robeLine = isBlue ? '#1d4ed8' : '#9f1239';
     const emblemCol = isBlue ? '#10b981' : '#e11d48';
 
-    // Golden Angel Wings on Ultimate R (Uses Blender angel_wings.png if loaded, else crisp inked wings!)
-    if (h.attackAnimMax >= 0.5 && h.attackAnim > 0 && !h.downed) {
-      const wPulse = Math.min(1, h.attackAnim / 0.55);
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = 0.65 + wPulse * 0.32;
+    // Feathered Angel Wings on Ultimate R (Crisp source-over preservation!)
+    if ((h.clericUltVfxTimer > 0 || (h.attackAnimMax >= 0.5 && h.attackAnim > 0)) && !h.downed) {
+      const t = h.clericUltVfxTimer > 0 ? h.clericUltVfxTimer : h.attackAnim;
+      const elapsed = Math.max(0, 1.45 - t);
+      const unfurl = h.clericUltVfxTimer > 0 ? Math.min(1, elapsed / 0.20) : 1;
+      const fade = h.clericUltVfxTimer > 0 ? Math.min(1, t / 0.38) : Math.min(1, t / 0.25);
+      const flapY = 1 + Math.sin(time * 7.5) * 0.06;
       const wingTex = getVfx('angel_wings');
+      ctx.save();
+      ctx.translate(-2, torsoTopY + 8);
+      if (glowSprites?.amber) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = 0.32 * fade;
+        ctx.drawImage(glowSprites.amber, -62, -46, 124, 92);
+        ctx.restore();
+      }
+      ctx.scale(0.35 + 0.65 * unfurl, flapY * (0.86 + 0.14 * unfurl));
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 0.96 * fade;
       if (wingTex) {
-        ctx.drawImage(wingTex, -62, torsoTopY - 34, 108, 72);
-      } else {
-        ctx.fillStyle = '#fef08a'; ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 2.2;
-        ctx.beginPath();
-        ctx.moveTo(-6, torsoTopY + 6);
-        ctx.quadraticCurveTo(-30, torsoTopY - 26, -48, torsoTopY - 14);
-        ctx.quadraticCurveTo(-36, torsoTopY - 1, -40, torsoTopY + 6);
-        ctx.quadraticCurveTo(-28, torsoTopY + 10, -30, torsoTopY + 18);
-        ctx.quadraticCurveTo(-16, torsoTopY + 16, -6, torsoTopY + 15);
-        ctx.closePath(); ctx.fill(); ctx.stroke();
+        const wW = 128, wH = wW * (wingTex.height / Math.max(1, wingTex.width));
+        ctx.drawImage(wingTex, -wW * 0.5, -wH * 0.52, wW, wH);
       }
       ctx.restore();
     }
@@ -2131,11 +2245,8 @@ function drawVanguardWeapon(ctx, h, time, shoulderY, localAim, swing, teamMain, 
     }
 
     if (h.qEmpowerTimer > 0 || h.spearUltAiming) {
-      ctx.save(); ctx.globalCompositeOperation = 'lighter';
-      ctx.strokeStyle = h.spearUltAiming ? '#fb7185' : '#fde047';
-      ctx.lineWidth = 7.5 + Math.sin(time * 24) * 2.2; ctx.globalAlpha = 0.78;
-      ctx.beginPath(); ctx.moveTo(24 + thrustOff, 0); ctx.lineTo(82 + thrustOff, 0); ctx.stroke();
-      ctx.restore();
+      const x0 = 14 + thrustOff - 108 * 0.34;
+      drawSpearAura(ctx, x0 + 78.5, x0 + 90.1, x0 + 106.9, 6.7, h.spearUltAiming, h.spearUltCharge || 0, time);
     }
   } else if (wId === 'hammer') {
     if (isSupermanFlight) {

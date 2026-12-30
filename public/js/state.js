@@ -51,6 +51,7 @@ export const state = {
   healCircles: [],
   blizzardZones: [],
   thunderStrikes: [],
+  eruption: null,
   lightningArcs: [],
   reviveBeams: [],
   shockwaves: [],
@@ -94,10 +95,12 @@ export function pushNetEvent(ev) {
   }
 }
 
-export function spawnPickupOnSide(side, mapId = state.activeMapId) {
+// Use both sides equally, and reserve distinct surfaces for active pickups.
+export function spawnPickupOnSide(side, mapId = state.activeMapId, occupied = []) {
   const map = getMap(mapId);
   const pool = side === 'left' ? map.pickupLeft : map.pickupRight;
-  const spot = pool[Math.floor(Math.random() * pool.length)];
+  const free = pool.filter(p => !occupied.some(q => q.active && q.x === p.x && q.y === p.y));
+  const spot = free[Math.floor(Math.random() * free.length)];
   return { side, x: spot.x, y: spot.y, active: true, respawnTimer: 0 };
 }
 
@@ -232,6 +235,11 @@ export function createHero(slot, mapId = state.activeMapId, withSpawnPrep = fals
     leapTargetY: 0,
     leapTimer: 0,
     ultFloatTimer: 0,
+    mageUltCastTimer: 0,
+    mageUltCastWeapon: '',
+    mageUltCastX: 0,
+    mageUltCastY: 0,
+    clericUltVfxTimer: 0,
 
     // Status Effects
     stun: 0,
@@ -282,6 +290,7 @@ export function resetMatchWorld(slots, mode, mapId, durationMin) {
   state.healCircles = [];
   state.blizzardZones = [];
   state.thunderStrikes = [];
+  state.eruption = null;
   state.lightningArcs = [];
   state.reviveBeams = [];
   state.shockwaves = [];
@@ -293,10 +302,13 @@ export function resetMatchWorld(slots, mode, mapId, durationMin) {
   state.mapHazardTimer = mapId === 'farum' ? 3.8 : 5.0;
   state.skyDragonTimer = mapId === 'farum' ? 1.8 : 999;
   state.remoteInputs.clear();
-  state.healthPickups = [
-    spawnPickupOnSide('left', state.activeMapId),
-    spawnPickupOnSide('right', state.activeMapId),
-  ];
+  state.healthPickups = [];
+  const pairs = state.activeMapId === 'erdtree' ? 3 : 1;
+  for (let i = 0; i < pairs; i++) {
+    for (const side of ['left', 'right']) {
+      state.healthPickups.push(spawnPickupOnSide(side, state.activeMapId, state.healthPickups));
+    }
+  }
 
   const useSpawnPrep = mode === '3v3';
   state.heroes = slots.map(s => createHero(s, state.activeMapId, useSpawnPrep));

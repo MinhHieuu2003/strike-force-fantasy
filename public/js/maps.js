@@ -1,3 +1,4 @@
+import { BRAZIERS } from './mapSources.js';
 import { WORLD_W, WORLD_H } from './constants.js';
 
 export const MAP_LIST = [
@@ -101,7 +102,7 @@ const layout = {
       ['ground', 21, 8,  2, 275, 193, 275],
       ['landing', 22, 10,  255, 280, 414, 280],
     ],
-    spawns: [['west',17,51],['c',983,1050]],
+    spawns: [['ground',27,118],['c',983,1050]],
     heal: [[['a',302],['landing',315],['top',485]],[['east',753],['c',788],['balcony',928]]],
     climbs: [[353,'landing','a'],[575,'mid','top'],[723,'c','east']],
     air: [[151,23,81,205,-833],[475,21,132,225,-830],[646.5,7,138,261,-745]],
@@ -118,7 +119,7 @@ const layout = {
       ['reast', 18, 10,  933, 119, 958, 84, 991, 73, 1022, 82, 1046, 119],
     ],
     spawns: [['main',61,121],['main',960,1020]],
-    heal: [[['main',284],['floor',362],['a',386]],[['main',728],['floor',772],['b',680]]],
+    heal: [[['main',162],['floor',115],['main',284],['floor',362],['a',386],['main',488],['ra',380]],[['main',728],['floor',772],['b',680],['rb',712],['main',894],['floor',947],['floor',607]]],
     climbs: [[532,'floor','main',13]],
     air: [[191,15,83,201,-925],[892,17,86,204,-925],[316,16,135,212,-805],[772,17,118,220,-855]],
   },
@@ -150,7 +151,7 @@ const layout = {
     ],
     spawns: [['west',71,143],['descent',1019,1066]],
     heal: [[['a',398],['b',346],['west',311]],[['d',653],['c',710],['low',686]]],
-    lights: [[419,57],[632,57]],
+    lights: BRAZIERS,
     chimney: [67.5,154],
     climbs: [[346,'west','a'],[735,'low','d']],
   },

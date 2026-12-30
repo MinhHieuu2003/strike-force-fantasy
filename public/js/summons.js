@@ -103,6 +103,21 @@ export function dissolveOwnerAllSummons(ownerId) {
 
 function beginSummonDeath(s, api = null, isExpiry = false) {
   if (s.dying) return true;
+  if (s.kind === 'golem' && !s.isColossus) {
+    s.dying = true;
+    s.hp = 0;
+    s.shield = 0;
+    s.vx *= 0.25;
+    s.isCommandFlying = false;
+    s.attackPending = false;
+    s.animState = 'death';
+    s.animTime = 0;
+    s.deathTimer = 0.88;
+    if (api?.spawnParticles) {
+      api.spawnParticles(s.x, s.y - 24, 12, s.team === 'blue' ? '#93c5fd' : '#fca5a5', 130, 3.4, 160);
+    }
+    return true;
+  }
   const family = s.kind === 'skel_melee' ? 'skel_melee'
     : (s.kind === 'skel_archer' ? 'skel_archer'
     : (s.kind === 'golem' ? 'golem_colossus' : null));
@@ -139,7 +154,7 @@ export function spawnSummon(owner, kind, x, y, opts = {}) {
 
   const isBlue = owner.team === 'blue';
   const presets = {
-    golem:       { hp: 185, life: 16,   speed: 122, halfW: 26, height: 70, scale: 1.05, isUlt: false, flying: false, attackCd: 1.25 },
+    golem:       { hp: 185, life: 16,   speed: 122, halfW: 22, height: 56, scale: 0.86, isUlt: false, flying: false, attackCd: 1.25 },
     skel_melee:  { hp: 80,  life: 14,   speed: 265, halfW: 16, height: 64, scale: 1.0,  isUlt: false, flying: false, attackCd: 1.05 },
     skel_archer: { hp: 80,  life: 14,   speed: 220, halfW: 16, height: 64, scale: 1.0,  isUlt: false, flying: false, attackCd: 1.45 },
     drake:       { hp: 190, life: 12.0, speed: 275, halfW: isBlue ? 56 : 48, height: 74, scale: isBlue ? 1.15 : 1.18, isUlt: true, flying: true, attackCd: 1.40 },
@@ -493,6 +508,12 @@ export function updateSummons(dt, api) {
 
     // --- v14 TEAM-SPECIFIC ELEMENTAL WINGED DRAGON (Blue: 20f Sky Dragon Blue, Red: 9f Drake Red!) ---
     if (s.kind === 'drake') {
+      // Lock strictly onto ONE target (prioritize owner's Ấn Chỉ Huy, else keep locked target if alive, else nearest)
+      if (!isMarkedTarget) {
+        const locked = s.dragonTargetId ? enemies.find(e => e.id === s.dragonTargetId) : null;
+        if (locked) target = locked;
+      }
+      if (target) s.dragonTargetId = target.id;
       s.animState = 'fly';
       // Phase 0: Swoop rapidly down from the sky to engage target!
       if (s.descending) {
@@ -605,42 +626,54 @@ export function updateSummons(dt, api) {
           const prog = clamp((s.iceBreathElapsed || 0) / 2.0, 0, 1);
           const tickDmg = Math.round((8 + prog * 15) * dmgMult);
 
-          state.heroes.forEach(en => {
-            if (en.team === s.team || en.downed || en.spawnPrepTimer > 0) return;
+          // Strictly single-target Ice Breath: prioritize marked/locked enemy in cone, else single closest enemy!
+          const inCone = state.heroes.filter(en => {
+            if (en.team === s.team || en.downed || en.spawnPrepTimer > 0) return false;
             const dxE = en.x - curMouth.x, dyE = (en.y - 34 * profile.scale) - curMouth.y;
-            const distE = Math.hypot(dxE, dyE);
-            if (distE > coneLen) return;
+            if (Math.hypot(dxE, dyE) > coneLen) return false;
             const closeBubble = Math.hypot(en.x - s.x, (en.y - 34 * profile.scale) - (s.y - 24)) <= 105;
             if (!closeBubble) {
               let aDiff = Math.atan2(dyE, dxE) - s.iceBreathAngle;
               while (aDiff > Math.PI) aDiff -= Math.PI * 2;
               while (aDiff < -Math.PI) aDiff += Math.PI * 2;
-              if (Math.abs(aDiff) > coneHalf) return;
+              if (Math.abs(aDiff) > coneHalf) return false;
             }
-            if (api.isRollingDodging(en)) { api.applyDamage(en, owner, tickDmg); return; }
-            en.slow = Math.max(en.slow, 2.2);
-            const firstHit = !s.iceBreathFrozenIds.has(en.id);
-            if (firstHit) {
-              s.iceBreathFrozenIds.add(en.id);
-              en.freeze = Math.max(en.freeze, 1.35);
-              api.playSfx('freeze');
-              api.spawnParticles(en.x, en.y - 34 * profile.scale, 14, '#bae6fd', 140, 4.0, 50);
+            return true;
+          });
+          const breathTarget = inCone.find(en => en.commandMark > 0 && en.commandMarkOwnerId === s.ownerId)
+            || inCone.find(en => s.dragonTargetId && en.id === s.dragonTargetId)
+            || inCone.sort((a, b) => Math.hypot(a.x - curMouth.x, a.y - curMouth.y) - Math.hypot(b.x - curMouth.x, b.y - curMouth.y))[0];
+          if (breathTarget) {
+            if (api.isRollingDodging(breathTarget)) {
+              api.applyDamage(breathTarget, owner, tickDmg);
+            } else {
+              breathTarget.slow = Math.max(breathTarget.slow, 2.2);
+              const firstHit = !s.iceBreathFrozenIds.has(breathTarget.id);
+              if (firstHit) {
+                s.iceBreathFrozenIds.add(breathTarget.id);
+                breathTarget.freeze = Math.max(breathTarget.freeze, 1.35);
+                api.playSfx('freeze');
+                api.spawnParticles(breathTarget.x, breathTarget.y - 34 * profile.scale, 14, '#bae6fd', 140, 4.0, 50);
+              }
+              api.applyDamage(breathTarget, owner, tickDmg, {
+                pierceShield: true,
+                statusTag: firstHit ? 'ĐÓNG BĂNG' : '',
+                color: prog > 0.55 ? '#38bdf8' : '#7dd3fc',
+              });
             }
-            api.applyDamage(en, owner, tickDmg, {
-              pierceShield: true,
-              statusTag: firstHit ? 'ĐÓNG BĂNG' : '',
-              color: prog > 0.55 ? '#38bdf8' : '#7dd3fc',
+          } else {
+            // Only hit at most 1 enemy summon when no enemy hero is inside the breath cone
+            const sm = state.summons.find(sm2 => {
+              if (sm2.team === s.team || sm2.hp <= 0 || sm2.dying) return false;
+              const dxS = sm2.x - curMouth.x, dyS = (sm2.y - 26) - curMouth.y;
+              if (Math.hypot(dxS, dyS) > coneLen) return false;
+              let aDiff = Math.atan2(dyS, dxS) - s.iceBreathAngle;
+              while (aDiff > Math.PI) aDiff -= Math.PI * 2;
+              while (aDiff < -Math.PI) aDiff += Math.PI * 2;
+              return Math.abs(aDiff) <= coneHalf;
             });
-          });
-          state.summons.forEach(sm => {
-            if (sm.team === s.team || sm.hp <= 0 || sm.dying) return;
-            const dxS = sm.x - curMouth.x, dyS = (sm.y - 26) - curMouth.y;
-            if (Math.hypot(dxS, dyS) > coneLen) return;
-            let aDiff = Math.atan2(dyS, dxS) - s.iceBreathAngle;
-            while (aDiff > Math.PI) aDiff -= Math.PI * 2;
-            while (aDiff < -Math.PI) aDiff += Math.PI * 2;
-            if (Math.abs(aDiff) <= coneHalf) damageSummon(sm, owner, tickDmg + 4, api);
-          });
+            if (sm) damageSummon(sm, owner, tickDmg + 4, api);
+          }
         }
 
         if (s.iceBreathTimer <= 0) s.attackCd = 0.65;
@@ -689,6 +722,8 @@ export function updateSummons(dt, api) {
             dmg: Math.round(48 * dmgMult),
             chainDmg: Math.round(24 * dmgMult),
             hitRadius: 68,
+            isDragonSingle: true,
+            singleTargetId: target ? target.id : null,
           });
         }
       } else if (target && s.attackCd <= 0) {
@@ -704,6 +739,7 @@ export function updateSummons(dt, api) {
           api.spawnParticles(curMouth.x, curMouth.y, 12, '#fde047', 140, 3.8, -20);
           state.projectiles.push({
             kind: 'drake_meteor', team: s.team, owner, ownerId: s.ownerId,
+            targetId: target.id,
             x: curMouth.x, y: curMouth.y,
             startX: curMouth.x, startY: curMouth.y, maxDist: 780,
             vx: Math.cos(ang) * 800, vy: Math.sin(ang) * 800,
@@ -739,7 +775,7 @@ export function updateSummons(dt, api) {
         : (s.kind === 'skel_archer' ? 'skel_archer'
         : (s.kind === 'golem' && s.isColossus ? 'golem_colossus' : null));
       const clip = family ? getClipMeta(family, 'attack') : null;
-      const impactTime = clip ? ((clip.impactIdx || 0) / clip.fps) : 0.16;
+      const impactTime = clip ? ((clip.impactIdx || 0) / clip.fps) : (s.kind === 'golem' && !s.isColossus ? 0.30 : 0.16);
       if (elapsed >= impactTime) {
         s.attackPending = false;
         const lockedTarget = state.heroes.find(e => e.id === s.attackTargetId && !e.downed) || target;
@@ -799,8 +835,8 @@ export function updateSummons(dt, api) {
     }
 
     if (s.hp <= 0) {
-      if (s.kind === 'skel_melee' || s.kind === 'skel_archer' || (s.kind === 'golem' && s.isColossus)) {
-        beginSummonDeath(s);
+      if (s.kind === 'skel_melee' || s.kind === 'skel_archer' || s.kind === 'golem') {
+        beginSummonDeath(s, api, false);
       } else {
         state.summons.splice(i, 1);
       }
@@ -826,7 +862,7 @@ export function updateSummons(dt, api) {
     if (s.kind === 'golem' && dist <= (s.isColossus ? 128 * s.scale : 84 * s.scale) && Math.abs(dy) <= 84 * s.scale) {
       s.facing = dx >= 0 ? 1 : -1;
       const clip = s.isColossus ? getClipMeta('golem_colossus', 'attack') : null;
-      const dur = clip ? (clip.count / clip.fps) : 0.44;
+      const dur = clip ? (clip.count / clip.fps) : 0.52;
       s.attackDuration = dur;
       s.attackAnim = dur;
       s.attackCd = Math.max(dur + 0.25, s.baseAttackCd / spdMult);
@@ -993,72 +1029,194 @@ export function drawSummon2D(ctx, s, time, glows) {
   //     + Authentic GIF Stone-Crumble Collapse when dying or expiring!
   // -------------------------------------------------------------------------
   else if (s.kind === 'golem') {
-    if (s.dying) {
-      const sheet = getCreatureSheet('golem_colossus', isBlue ? 'golem_colossus_blue_sheet' : 'golem_colossus_red_sheet');
-      if (sheet) {
-        const { bmp, meta } = sheet;
-        const fIdx = resolveClipFrame(meta, 'death', s.animTime, time + s.id);
-        const targetBodyH = 74;
-        const drawH = targetBodyH / Math.max(0.2, meta.bodyHNorm || 0.888);
-        const drawW = drawH * (meta.frameW / Math.max(1, meta.frameH));
-        const dx = -drawW * (meta.anchorXNorm || 0.308);
-        const dy = -drawH * (meta.footYNorm || 1.0) + 2;
-        drawSheetFrame(ctx, bmp, meta, fIdx, dx, dy, drawW, drawH, true);
-      }
-    } else {
-    const isMov = Math.abs(s.vx || 0) > 16;
-    const bob = isMov ? Math.abs(Math.sin(s.runPhase || 0)) * 3.6 : Math.sin(time * 3.4 + s.id) * 1.1;
-    // Crisp 2-stage punch curve: 0..0.36 windup pullback -> 0.36..1.0 explosive forward smash!
-    let punchTilt = 0, punchX = 0, sqX = 1, sqY = 1;
-    if (s.attackAnim > 0) {
-      const p = 1 - clamp(s.attackAnim / Math.max(0.1, s.attackDuration || 0.44), 0, 1);
-      if (p < 0.36) {
-        const w = p / 0.36;
-        punchTilt = -0.14 * w;
-        punchX = -4.5 * w;
-        sqX = 1 - 0.05 * w;
-        sqY = 1 + 0.06 * w;
-      } else {
-        const f = (p - 0.36) / 0.64;
-        const thrust = Math.sin(f * Math.PI);
-        punchTilt = 0.22 * thrust;
-        punchX = 10.5 * thrust;
-        sqX = 1 + 0.09 * thrust;
-        sqY = 1 - 0.06 * thrust;
-      }
-    }
-    const tilt = (isMov ? Math.sin(s.runPhase || 0) * 0.055 : 0) + punchTilt;
+    const partsSheet = getVfx(isBlue ? 'golem_q_blue_parts' : 'golem_q_red_parts');
     const gTex = getVfx(isBlue ? 'golem_blue' : 'golem_red');
+    const cw = 260, ch = 256, drawH = 58, k = drawH / ch, drawW = cw * k;
+    const ox = -drawW * 0.5, oy = -drawH + 2;
+    const prevSmooth = ctx.imageSmoothingEnabled;
+    ctx.imageSmoothingEnabled = false;
 
-    if (glowSpr) {
-      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.30;
-      ctx.drawImage(glowSpr, -40, -72 - bob, 80, 72); ctx.restore();
-    }
+    if (s.dying) {
+      // Model-exact Q Golem 5-part stone-crumble disintegration (NO Colossus morph!)
+      const p = clamp((s.animTime || 0) / 0.88, 0, 1);
+      const stoneFill = isBlue ? '#566278' : '#764e3a';
+      const stoneHi = isBlue ? '#7b8aa5' : '#9c6a50';
+      const crackCol = isBlue ? '#7dd3fc' : '#fb923c';
+      const fade = p < 0.74 ? 1 : clamp(1 - (p - 0.74) / 0.26, 0, 1);
 
-    if (gTex) {
-      const drawH = 74;
-      const drawW = drawH * (gTex.width / Math.max(1, gTex.height));
-      const prevSmooth = ctx.imageSmoothingEnabled;
-      ctx.imageSmoothingEnabled = false;
-      ctx.save();
-      ctx.translate(punchX, -bob);
-      ctx.rotate(tilt);
-      ctx.scale(sqX, sqY);
-      ctx.drawImage(gTex, -drawW * 0.5, -drawH + 2, drawW, drawH);
-      ctx.restore();
+      if (p < 0.20) {
+        // Phase 1: Fracture shudder + glowing rune cracks across Q Golem chest
+        const sh = Math.sin(p * 110) * 2.4;
+        ctx.save();
+        ctx.translate(sh, 0);
+        if (gTex) ctx.drawImage(gTex, ox, oy, drawW, drawH);
+        else if (partsSheet) {
+          for (const ci of [3, 1, 0, 4, 2]) ctx.drawImage(partsSheet, ci * cw, 0, cw, ch, ox, oy, drawW, drawH);
+        }
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = crackCol; ctx.lineWidth = 1.9; ctx.globalAlpha = 0.7 + p * 1.5;
+        ctx.beginPath();
+        ctx.moveTo(-6, -34); ctx.lineTo(1, -26); ctx.lineTo(-4, -18);
+        ctx.moveTo(1, -26); ctx.lineTo(9, -22);
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        // Phase 2 & 3: 5 real stone parts break apart, drop with gravity bounce & dissolve into rubble!
+        const t = clamp((p - 0.20) / 0.54, 0, 1);
+        const dropEase = (tt) => tt < 0.55
+          ? (tt / 0.55) * (tt / 0.55)
+          : 1 - Math.sin(((tt - 0.55) / 0.45) * Math.PI) * 0.20 * (1 - tt);
+        const parts = [
+          { idx: 3, px: 88,  py: 196, dx: -16, dy: 8,  rot: -1.15 }, // leg_b
+          { idx: 4, px: 162, py: 196, dx: 18,  dy: 8,  rot: 1.25  }, // leg_f
+          { idx: 1, px: 82,  py: 104, dx: -26, dy: 28, rot: -1.65 }, // arm_b
+          { idx: 2, px: 190, py: 130, dx: 28,  dy: 22, rot: 1.75  }, // arm_f
+          { idx: 0, px: 130, py: 180, dx: -2,  dy: 14, rot: 0.24  }, // body/head
+        ];
+        ctx.save();
+        ctx.globalAlpha = fade;
+        if (partsSheet) {
+          for (const pt of parts) {
+            const jx = ox + pt.px * k;
+            const jy = oy + pt.py * k;
+            const et = dropEase(t);
+            ctx.save();
+            ctx.translate(jx + pt.dx * t, jy + pt.dy * et);
+            ctx.rotate(pt.rot * Math.min(1, t * 1.15));
+            ctx.drawImage(partsSheet, pt.idx * cw, 0, cw, ch, -pt.px * k, -pt.py * k, drawW, drawH);
+            ctx.restore();
+          }
+        } else if (gTex) {
+          ctx.translate(0, 12 * dropEase(t));
+          ctx.scale(1 + 0.14 * t, Math.max(0.25, 1 - 0.68 * t));
+          ctx.drawImage(gTex, ox, oy, drawW, drawH);
+        }
+        // 8 deterministic inked stone rubble chunks bouncing outward along the floor
+        for (let i = 0; i < 8; i++) {
+          const dir = (i % 2 === 0 ? 1 : -1);
+          const sp = 14 + (i % 4) * 11;
+          const rx = dir * sp * Math.min(1, t * 1.25) + ((s.id * 7 + i * 13) % 7 - 3);
+          const jump = Math.abs(Math.sin(Math.min(1, t * 1.55) * Math.PI * 1.6 + i * 0.4)) * (16 - i * 1.1) * (1 - t);
+          const sz = 4.2 + (i % 3) * 2.1;
+          ctx.save();
+          ctx.translate(rx, -sz * 0.5 - jump);
+          ctx.rotate(dir * (t * 4.5 + i));
+          ctx.fillStyle = i % 2 === 0 ? stoneFill : stoneHi;
+          ctx.strokeStyle = INK; ctx.lineWidth = 1.6;
+          ctx.fillRect(-sz * 0.5, -sz * 0.5, sz, sz * 0.85);
+          ctx.strokeRect(-sz * 0.5, -sz * 0.5, sz, sz * 0.85);
+          ctx.restore();
+        }
+        ctx.restore();
+      }
       ctx.imageSmoothingEnabled = prevSmooth;
     } else {
-      ctx.fillStyle = isBlue ? '#64748b' : '#57534e'; ctx.strokeStyle = INK; ctx.lineWidth = 2.4;
-      ctx.beginPath(); ctx.roundRect(-24, -66 - bob, 48, 66, 8); ctx.fill(); ctx.stroke();
+    const isMov = Math.abs(s.vx || 0) > 16;
+    const stridePhase = s.runPhase || 0;
+    const bob = isMov ? Math.abs(Math.sin(stridePhase)) * 3.8 : Math.sin(time * 3.4 + s.id) * 1.1;
+
+    // 2-Leg Alternating Heavy Stone Stride + 2-Arm Overhead Slam Choreography!
+    let legBAng = 0, legFAng = 0, legBLift = 0, legFLift = 0;
+    let armBAng = 0, armFAng = 0, bodyTilt = 0, bodyX = 0, bodyLift = 0, sqX = 1, sqY = 1;
+
+    if (isMov && s.attackAnim <= 0) {
+      const sw = Math.sin(stridePhase);
+      legBAng = -sw * 0.42;
+      legFAng = sw * 0.42;
+      legBLift = Math.max(0, -Math.cos(stridePhase)) * 5.0;
+      legFLift = Math.max(0, Math.cos(stridePhase)) * 5.0;
+      armBAng = sw * 0.24;
+      armFAng = -sw * 0.24;
+      bodyTilt = 0.06 + Math.sin(stridePhase) * 0.045;
     }
+
+    if (s.attackAnim > 0) {
+      const p = 1 - clamp(s.attackAnim / Math.max(0.1, s.attackDuration || 0.52), 0, 1);
+      if (p < 0.46) {
+        const w = p / 0.46;
+        const ease = w * w * (3 - 2 * w);
+        armBAng = -1.95 * ease;
+        armFAng = -1.95 * ease;
+        bodyTilt = -0.15 * ease;
+        bodyX = -4 * ease;
+        bodyLift = 4.5 * ease;
+        sqX = 1 - 0.05 * ease;
+        sqY = 1 + 0.07 * ease;
+      } else if (p < 0.66) {
+        const f = (p - 0.46) / 0.20;
+        armBAng = -1.95 + f * 2.50;
+        armFAng = -1.95 + f * 2.50;
+        bodyTilt = -0.15 + f * 0.36;
+        bodyX = -4 + f * 12;
+        bodyLift = 4.5 - f * 6.5;
+        sqX = 1 + 0.10 * f;
+        sqY = 1 - 0.08 * f;
+      } else {
+        const r = (p - 0.66) / 0.34;
+        const kk = 1 - r;
+        armBAng = 0.55 * kk;
+        armFAng = 0.55 * kk;
+        bodyTilt = 0.21 * kk;
+        bodyX = 8 * kk;
+        bodyLift = -2 * kk;
+        sqX = 1 + 0.10 * kk;
+        sqY = 1 - 0.08 * kk;
+      }
+    }
+
+    if (glowSpr) {
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.26;
+      ctx.drawImage(glowSpr, -34, -60 - bob, 68, 60); ctx.restore();
+    }
+
+    if (partsSheet) {
+      const drawPart = (cellIdx, px, py, ang, liftY = 0) => {
+        ctx.save();
+        ctx.translate(ox + px * k, oy + py * k - liftY);
+        ctx.rotate(ang);
+        ctx.drawImage(partsSheet, cellIdx * cw, 0, cw, ch, -px * k, -py * k, drawW, drawH);
+        ctx.restore();
+      };
+
+      ctx.save();
+      ctx.translate(bodyX, -bob - bodyLift);
+      ctx.scale(sqX, sqY);
+      // 1. Back leg (hip pivot 88, 196)
+      drawPart(3, 88, 196, legBAng, legBLift);
+      // 2. Front leg (hip pivot 162, 196)
+      drawPart(4, 162, 196, legFAng, legFLift);
+      // 3. Welded upper-body group (arm_b -> body -> arm_f share the EXACT waist pivot 130, 186 so shoulders NEVER split!)
+      const waistX = ox + 130 * k;
+      const waistY = oy + 186 * k;
+      ctx.save();
+      ctx.translate(waistX, waistY);
+      ctx.rotate(bodyTilt);
+      ctx.translate(-waistX, -waistY);
+      drawPart(1, 82, 104, armBAng, 0);
+      drawPart(0, 130, 180, 0, 0);
+      drawPart(2, 190, 130, armFAng, 0);
+      ctx.restore();
+      ctx.restore();
+    } else if (gTex) {
+      ctx.save();
+      ctx.translate(bodyX, -bob);
+      ctx.rotate(bodyTilt);
+      ctx.scale(sqX, sqY);
+      ctx.drawImage(gTex, ox, oy, drawW, drawH);
+      ctx.restore();
+    } else {
+      ctx.fillStyle = isBlue ? '#64748b' : '#57534e'; ctx.strokeStyle = INK; ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.roundRect(-20, -54 - bob, 40, 54, 8); ctx.fill(); ctx.stroke();
+    }
+    ctx.imageSmoothingEnabled = prevSmooth;
 
     if (s.shield > 0) {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       ctx.strokeStyle = '#fde047'; ctx.lineWidth = 3.5;
-      ctx.beginPath(); ctx.arc(0, -38, 40, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, -32, 34, 0, Math.PI * 2); ctx.stroke();
       ctx.fillStyle = 'rgba(253,224,71,0.12)';
-      ctx.beginPath(); ctx.arc(0, -38, 40, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(0, -32, 34, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
     }
     }

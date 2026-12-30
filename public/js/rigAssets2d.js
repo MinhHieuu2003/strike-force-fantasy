@@ -719,16 +719,66 @@ export function tryDrawCutoutRig2D(ctx, h, time, anim, drawWeaponLayerFn, glowSp
   const legsBehindTorso = isDress || !!meta.legsBehindTorso;
   const has2BoneArm = slots.has('arm_f_upper') && slots.has('arm_f_lower') && rm.arm_f_upper && rm.arm_f_lower;
 
-  // Compact 360° roll animation for ANY hero when rolling!
+  // Full-body articulated tucked somersault roll (all limbs + cape + head + torso!)
   if (h.rollTimer > 0 && !h.downed) {
     const p = 1 - Math.max(0, Math.min(1, h.rollTimer / 0.34));
+    // Smooth 3-phase roll: dive-tuck (0..0.18) -> full 360 spin (0.18..0.82) -> springy landing (0.82..1.0)
+    const tuck = p < 0.18 ? (p / 0.18) : (p > 0.82 ? Math.max(0, 1 - (p - 0.82) / 0.18) : 1);
+    const spinP = Math.max(0, Math.min(1, (p - 0.10) / 0.78));
+    const spinAng = spinP * Math.PI * 2;
+    const arcLift = Math.sin(p * Math.PI) * 14;
+    const pivotY = -24 - arcLift;
+
     ctx.save();
-    ctx.translate(0, -28 - Math.sin(p * Math.PI) * 10);
-    ctx.rotate(p * Math.PI * 2);
-    ctx.scale(0.84, 0.84);
-    const tp = rm.torso, hp = rm.head;
-    drawRigPart(ctx, slots.get('torso'), 0, 8, 0.4, scale, tp.pivotX, tp.pivotY);
-    drawRigPart(ctx, slots.get('head'), 4, -12, 0.35, scale, hp.pivotX, hp.pivotY);
+    ctx.translate(0, pivotY);
+    ctx.rotate(spinAng);
+    ctx.translate(0, 29); // center torso/hips cleanly around spin axis
+    ctx.scale(0.92 + (1 - tuck) * 0.08, 0.92 + (1 - tuck) * 0.08);
+
+    // 1. Cape trailing snugly behind spin
+    if (rm.cape_cloth) {
+      const cp = rm.cape_cloth;
+      drawRigPart(ctx, slots.get('cape_cloth'), cp.attachX, cp.attachY, -0.55 * tuck, scale, cp.pivotX, cp.pivotY);
+    }
+    // 2. Back leg tucked tightly toward chest with bent knee!
+    if (rm.leg_b) {
+      const lp = rm.leg_b;
+      drawArticulatedLeg(ctx, lp, slots.get('leg_b'), splitLegs?.get('leg_b'), lp.attachX + 1 * tuck, lp.attachY - 3 * tuck, -0.95 * tuck, 1.85 * tuck, scale);
+    }
+    // 3. Back arm tucked across chest
+    if (rm.arm_b) {
+      const ab = rm.arm_b;
+      drawRigPart(ctx, slots.get('arm_b'), ab.attachX, ab.attachY, -0.65 * tuck, scale, ab.pivotX, ab.pivotY);
+    }
+    // 4. Torso curled forward
+    if (rm.torso) {
+      const tp = rm.torso;
+      drawRigPart(ctx, slots.get('torso'), tp.attachX, tp.attachY + 2 * tuck, 0.25 * tuck, scale, tp.pivotX, tp.pivotY);
+    }
+    // 5. Front leg tucked tightly with knee drawn up!
+    if (rm.leg_f) {
+      const lp = rm.leg_f;
+      drawArticulatedLeg(ctx, lp, slots.get('leg_f'), splitLegs?.get('leg_f'), lp.attachX + 2 * tuck, lp.attachY - 4 * tuck, -1.15 * tuck, 2.05 * tuck, scale);
+    }
+    // 6. Head tucked chin-in
+    if (rm.head) {
+      const hp = rm.head;
+      drawRigPart(ctx, slots.get('head'), hp.attachX + 2 * tuck, hp.attachY + 3 * tuck, 0.48 * tuck, scale, hp.pivotX, hp.pivotY);
+    }
+    // 7. Front arm tucked cleanly alongside torso
+    if (has2BoneArm) {
+      const up = rm.arm_f_upper, lw = rm.arm_f_lower;
+      const uRot = -0.85 * tuck;
+      const lRot = -1.65 * tuck;
+      drawRigPart(ctx, slots.get('arm_f_upper'), up.attachX + 2 * tuck, up.attachY + 2 * tuck, uRot, scale, up.pivotX, up.pivotY);
+      const uLen = (meta.armIK?.upperLen || 9.2);
+      const elX = up.attachX + 2 * tuck - Math.sin(uRot) * uLen * 0.72;
+      const elY = up.attachY + 2 * tuck + Math.cos(uRot) * uLen * 0.72;
+      drawRigPart(ctx, slots.get('arm_f_lower'), elX, elY, lRot, scale, lw.pivotX, lw.pivotY);
+    } else if (rm.arm_f) {
+      const af = rm.arm_f;
+      drawRigPart(ctx, slots.get('arm_f'), af.attachX, af.attachY, -0.75 * tuck, scale, af.pivotX, af.pivotY);
+    }
     ctx.restore();
     return true;
   }
@@ -1359,13 +1409,30 @@ export function tryDrawCutoutRig2D(ctx, h, time, anim, drawWeaponLayerFn, glowSp
       ctx.drawImage(haloTex, -29, -29, 58, 58);
     }
     ctx.restore();
-  } else if (h.cls === 'cleric' && h.attackAnimMax >= 0.5 && h.attackAnim > 0 && !h.downed && rm.torso) {
+  } else if (h.cls === 'cleric' && (h.clericUltVfxTimer > 0 || (h.attackAnimMax >= 0.5 && h.attackAnim > 0)) && !h.downed && rm.torso) {
     const wingTex = getVfx('angel_wings');
     if (wingTex) {
+      const maxT = 1.45;
+      const t = h.clericUltVfxTimer > 0 ? h.clericUltVfxTimer : h.attackAnim;
+      const elapsed = Math.max(0, maxT - t);
+      const unfurl = h.clericUltVfxTimer > 0 ? Math.min(1, elapsed / 0.20) : 1;
+      const fade = h.clericUltVfxTimer > 0 ? Math.min(1, t / 0.38) : Math.min(1, t / 0.25);
+      const flapY = 1 + Math.sin(time * 7.5) * 0.06;
+      const sx = 0.35 + 0.65 * unfurl;
+      const wW = 128, wH = wW * (wingTex.height / Math.max(1, wingTex.width));
       ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = 0.86;
-      ctx.drawImage(wingTex, rm.torso.attachX - 54, rm.torso.attachY - 46, 102, 68);
+      ctx.translate(rm.torso.attachX - 1, rm.torso.attachY - 12);
+      if (glowSprites?.amber) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = 0.34 * fade;
+        ctx.drawImage(glowSprites.amber, -62, -46, 124, 92);
+        ctx.restore();
+      }
+      ctx.scale(sx, flapY * (0.86 + 0.14 * unfurl));
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 0.96 * fade;
+      ctx.drawImage(wingTex, -wW * 0.5, -wH * 0.52, wW, wH);
       ctx.restore();
     }
   }

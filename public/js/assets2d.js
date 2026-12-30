@@ -1,6 +1,6 @@
 // GPU ImageBitmap Asset Loader for Transparent Skill VFX, Wind Columns & Authentic GIF Creature Sprite Sheets (Zero-Stutter 60/144 FPS!)
 
-const ASSET_VER = '?v=27';
+const ASSET_VER = '?v=29';
 const VFX_MANIFEST = {
   village_props: './assets/maps/trap-kit.webp' + ASSET_VER,
   bone_guard: './assets/creatures/bone-guard.webp' + ASSET_VER,
@@ -50,6 +50,12 @@ const VFX_MANIFEST = {
   fire_meteor_ult: './assets/vfx/fire_meteor_ult.png' + ASSET_VER,
   thunder_ult_bolt: './assets/vfx/thunder_ult_bolt.png' + ASSET_VER,
   farum_sky_bolt: './assets/vfx/farum_sky_bolt.png' + ASSET_VER,
+  magic_circle_fire: './assets/vfx/magic_circle_fire.png' + ASSET_VER,
+  magic_circle_ice: './assets/vfx/magic_circle_ice.png' + ASSET_VER,
+  magic_circle_lightning: './assets/vfx/magic_circle_lightning.png' + ASSET_VER,
+  magic_circle_cleric: './assets/vfx/magic_circle_cleric.png' + ASSET_VER,
+  golem_q_blue_parts: './assets/creatures/golem_q_blue_parts.png' + ASSET_VER,
+  golem_q_red_parts: './assets/creatures/golem_q_red_parts.png' + ASSET_VER,
   blink_rune: './assets/vfx/blink_rune.png' + ASSET_VER,
   shockwave_gold: './assets/vfx/shockwave_gold.png' + ASSET_VER,
 };
