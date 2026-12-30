@@ -207,9 +207,20 @@ class SoundEngine {
       this.musicBus.gain.cancelScheduledValues(this.ctx.currentTime);
       this.musicBus.gain.value = .55;
     }
+    this.stopAnnouncement();
+  }
+
+  stopAnnouncement() {
     if (this.announcement) {
-      window.speechSynthesis?.cancel();
+      const { node, gain } = this.announcement;
+      const now = this.ctx.currentTime;
+      gain.gain.setTargetAtTime(0, now, .006);
+      node.stop(now + .03);
       this.announcement = null;
+    }
+    if (this.spokenLine) {
+      window.speechSynthesis.cancel();
+      this.spokenLine = null;
     }
   }
 
@@ -231,8 +242,10 @@ class SoundEngine {
     node.onended = () => {
       this.active.delete(node);
       if (node === this.fanfare) this.fanfare = null;
+      if (node === this.announcement?.node) this.announcement = null;
     };
     node.start(this.ctx.currentTime + delay, start, length);
+    return { node, gain };
   }
 
   // Short feedback on first click and on browsers that cannot decode the pack.
@@ -282,7 +295,12 @@ class SoundEngine {
     if (local && now < this.selfVoiceUntil) return;
     if (local) this.selfVoiceUntil = now + .3;
     this.layer(bus, [voice, 1, local ? 1.08 : .78]);
-    this.voiceUntil = now + CUES[voice][1];
+    this.duckMusic(CUES[voice][1]);
+  }
+
+  duckMusic(seconds) {
+    const now = this.ctx.currentTime;
+    this.voiceUntil = Math.max(this.voiceUntil, now + seconds);
     const volume = this.musicBus.gain;
     volume.cancelScheduledValues(now);
     volume.setTargetAtTime(.34, now, .035);
@@ -291,16 +309,24 @@ class SoundEngine {
 
   playAnnouncer(kind) {
     if (this.sfxMuted || typeof window === 'undefined' || document.hidden) return;
-    this.play(kind);
-    if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
     const phrase = { double: 'Double Kill!', triple: 'Triple Kill!', clean: 'Clean! Team Wipe!' }[kind];
-    if (!phrase) return;
-    if (this.announcement) window.speechSynthesis.cancel();
-    const line = this.announcement = new SpeechSynthesisUtterance(phrase);
+    if (typeof phrase !== 'string') return;
+    this.unlock();
+    this.stopAnnouncement();
+    if (this.bank) {
+      // The call and its impacts are one clip. Keep it centred, at a fixed
+      // pitch and outside the combat sound cap even in a crowded fight.
+      this.announcement = this.layer(this.fxBus, [kind, 1, 1.1]);
+      this.duckMusic(CUES[kind][1] - .4);
+      return;
+    }
+    // The platform voice is only needed before decoding or on a failed load.
+    if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
+    const line = this.spokenLine = new SpeechSynthesisUtterance(phrase);
     line.lang = 'en-US';
     line.pitch = .75;
-    line.volume = .7;
-    line.onend = line.onerror = () => { if (this.announcement === line) this.announcement = null; };
+    line.volume = .9;
+    line.onend = line.onerror = () => { if (this.spokenLine === line) this.spokenLine = null; };
     window.speechSynthesis.speak(line);
   }
 }

@@ -45,4 +45,7 @@ export const CUES = {
   dragonFanfare: [69.11, 3.4],
   millstream: [72.69, 8.0],
   forgefire: [80.97, 8.0],
+  double: [89.15, 2.1464],
+  triple: [91.3764, 2.363],
+  clean: [93.8194, 3.0589],
 };

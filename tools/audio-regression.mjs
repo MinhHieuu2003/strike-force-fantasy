@@ -5,7 +5,7 @@ import { CLASSES } from '../public/js/constants.js';
 import { playTrapCues, SPIKE_PERIOD, STONE_PERIOD } from '../public/js/mapTraps.js';
 import { MAP_LIST, getMap } from '../public/js/maps.js';
 import { resetMatchWorld, state } from '../public/js/state.js';
-import { updateCombatSystems, updateHero, triggerAttack, triggerSkillQ, triggerUltR, launchVanguardSpearUlt } from '../public/js/combat.js';
+import { triggerAnnouncer, updateCombatSystems, updateHero, triggerAttack, triggerSkillQ, triggerUltR, launchVanguardSpearUlt } from '../public/js/combat.js';
 import { buildWorldSnapshot, applyWorldSnapshot } from '../public/js/net.js';
 import { audio } from '../public/js/audio.js';
 import { CASTS, EFFECTS } from '../public/js/audioPalette.js';
@@ -135,5 +135,20 @@ const rogue = setup('assassin', 0);
 state.heroes[1].downed = true;
 triggerUltR(rogue, 1605, 875);
 assert.equal(heard.length, 0);
+// A local banner must produce one matching announcer event on each peer.
+const calls = [];
+audio.playAnnouncer = kind => calls.push([state.myClientId, kind]);
+for (const kind of ['double', 'triple', 'clean']) {
+  assert(CUES[kind]?.[1] > 0);
+  const h = setup('vanguard', 0);
+  triggerAnnouncer(kind, h.name, h.team);
+  const snapshot = JSON.parse(JSON.stringify(buildWorldSnapshot()));
+  assert(!buildWorldSnapshot().ev);
+  state.myClientId = 'other';
+  state.myHero = state.heroes[1];
+  applyWorldSnapshot(snapshot);
+  assert.deepEqual(calls.splice(0), [['host', kind], ['other', kind]]);
+}
+console.log('PASS: double, triple and clean announcements on host and client');
 console.log('PASS: 6 map themes, lobby, 18 weapons, 12 voice cues, 36 cast events on host and client, rejected casts and spear release');
 
